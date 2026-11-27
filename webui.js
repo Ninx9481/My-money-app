@@ -1047,7 +1047,7 @@
     img.src = url;
   }
   function openQR() {
-    const c = $c(); if (!c || !c.qr) return;
+    const c = $c(); if (!c || !c.qr) { showToast('Please reload the page to get the latest version'); return; }
     const m = modal(L('Receive money (QR)'));
     const amt = h('input', { class: 'w-note', type: 'text', inputmode: 'decimal', placeholder: L('Amount (optional)'), autocomplete: 'off', 'aria-label': L('Amount (optional)') });
     const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), autocomplete: 'off', maxlength: 120 });
@@ -1087,7 +1087,7 @@
     arl: [['', 'All', '#8e8e93']]
   };
   function openFare() {
-    const c = $c(); if (!c || !c.fareInfo || !c.fare) return;
+    const c = $c(); if (!c || !c.fareInfo || !c.fare) { showToast('Please reload the page to get the latest version'); return; }
     const d = c.fareInfo(), th = isTh();
     const m = modal(d.title || L('MRT · BTS fares'));
     const sts = (d.st || []).map(s => ({ i: s.i, name: th ? s.th : s.en, code: s.code, ln: s.ln || '', search: (s.th + ' ' + s.en + ' ' + s.code).toLowerCase() }));

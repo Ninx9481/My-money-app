@@ -54,7 +54,8 @@ const DEFAULTS = {
   accounts: ['Main account', 'Second account'],
   expense: ['🍜 Food', '☕ Coffee & drinks', '🛒 Groceries', '🏠 Rent & housing', '💡 Bills & internet', '🛍️ Shopping', '💊 Health', '🎬 Entertainment', '🎁 Gifts & donations', '📚 Education', '🧾 Other'],
   income: ['💼 Salary', '🧑‍💻 Side income', '🎁 Gifts received', '📈 Interest & investments', '💰 Other'],
-  travel: ['🚇 BTS/MRT', '🚕 Taxi/Grab', '🏍️ Motorcycle taxi', '🚌 Bus/Songthaew', '⛽ Fuel', '🛣️ Tolls & parking', '🧳 Other'],
+  travel: ['🚇 BTS/MRT', '✈️ Airport Link', '🚕 Taxi/Grab', '🏍️ Motorcycle taxi', '🚌 Bus/Songthaew', '⛽ Fuel', '🛣️ Tolls & parking', '🧳 Other'],
+  merchants: ['🛵 Grab', '🛍️ Shopee', '🛵 LINE MAN', '🏪 7-Eleven', '☕ Starbucks'],
   people: []
 };
 
@@ -64,7 +65,7 @@ const LEGACY_DEFAULTS = {
   accounts: ['บัญชีหลัก', 'บัญชีรอง'],
   expense: ['🍜 อาหาร', '☕ กาแฟ/เครื่องดื่ม', '🛒 ของใช้', '🏠 ที่พัก/ค่าเช่า', '💡 ค่าน้ำ/ไฟ/เน็ต', '🛍️ ช้อปปิ้ง', '💊 สุขภาพ', '🎬 บันเทิง', '🎁 ของขวัญ/ทำบุญ', '📚 การเรียน', '🧾 อื่นๆ'],
   income: ['💼 เงินเดือน', '🧑‍💻 งานเสริม', '🎁 ได้รับ/ของขวัญ', '📈 ดอกเบี้ย/ลงทุน', '💰 อื่นๆ'],
-  travel: ['🚇 BTS/MRT', '🚕 แท็กซี่/แกร็บ', '🏍️ วินมอไซค์', '🚌 รถเมล์/สองแถว', '⛽ น้ำมัน', '🛣️ ทางด่วน/ที่จอดรถ', '🧳 อื่นๆ']
+  travel: ['🚇 BTS/MRT', '✈️ แอร์พอร์ตลิงก์', '🚕 แท็กซี่/แกร็บ', '🏍️ วินมอไซค์', '🚌 รถเมล์/สองแถว', '⛽ น้ำมัน', '🛣️ ทางด่วน/ที่จอดรถ', '🧳 อื่นๆ']
 };
 // Old entries saved with Thai default names are displayed in English.
 const LEGACY_NAMES = {
@@ -87,7 +88,7 @@ function migrate(s) {
 }
 
 /* ================= state ================= */
-let cfg = Object.assign({ url: '', key: '', theme: 'auto', lang: 'auto', weekStart: 1, faceLock: false, notify: false }, LS.get('cfg', {}));
+let cfg = Object.assign({ url: '', key: '', theme: 'auto', lang: 'auto', weekStart: 1, faceLock: false, notify: false, sumWeek: false, sumMonth: false }, LS.get('cfg', {}));
 /* ---------- language: Thai when the device is Thai (or chosen), otherwise English ---------- */
 function curLang() {
   if (cfg.lang === 'th' || cfg.lang === 'en') return cfg.lang;
@@ -128,12 +129,13 @@ const ui = {
   card: '',
   account: LS.get('lastAccount', ''),
   category: '',
+  merchant: '', merOpen: false,   // shop / app picked on the Add page (saved at the start of the note)
   date: todayStr(),
   range: 'day',
   anchor: new Date(),
   entriesOpen: LS.get('entriesOpen', false),
   from: '', to: '',
-  recentN: 50, q: '', billTab: 'all', budEdit: false, budDraft: {}, settingsSub: '',
+  recentN: 50, q: '', billTab: 'all', cmpMode: 'same', topMode: 'total', budEdit: false, budDraft: {}, settingsSub: '',
   balEdit: false,
   accOpen: false, catOpen: false,   // Add page: show every account / category, or only the starred ones
   debtView: 'person',   // Debts tab: By person | By item
@@ -151,6 +153,20 @@ const saveQueue = () => LS.set('queue', queue);
     settings = m.s; saveSettingsLocal();
     queue = queue.filter(o => o.op !== 'saveSettings');
     queue.push({ op: 'saveSettings', settings }); saveQueue();
+  }
+}
+
+{ // one-time: add the Airport Link travel type to a list that was saved before it existed
+  if (!LS.get('migARL', false) && Array.isArray(settings.travel)) {
+    LS.set('migARL', true);
+    if (!settings.travel.some(x => /ARL|Airport|แอร์พอร์ต/i.test(String(x)))) {
+      const arr = settings.travel.slice();
+      let at = -1; arr.forEach((x, i) => { if (/BTS|MRT/i.test(String(x))) at = i; });
+      arr.splice(at + 1, 0, '✈️ Airport Link');
+      settings = Object.assign({}, settings, { travel: arr }); saveSettingsLocal();
+      queue = queue.filter(o => o.op !== 'saveSettings');
+      queue.push({ op: 'saveSettings', settings }); saveQueue();
+    }
   }
 }
 
@@ -181,10 +197,17 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 
 /* ================= toast ================= */
 let toastTimer;
+function toastKind(m) {      // ok (green ✓) · warn (orange !) · err (red ✕): picks the icon of the iPhone app's glass toast
+  m = String(m);
+  if (/^✓|^(Saved|Deleted|Synced|Signed|Recorded|Uploaded|Restored|Settings saved|Budget saved|Marked|Slip read|Reset|Defaults)/i.test(m)) return 'ok';
+  if (/couldn't|can't|didn't|isn't a|unavailable|error|failed|wrong/i.test(m)) return 'err';
+  return 'warn';
+}
 function toast(msg) {
+  const kind = toastKind(msg);
   msg = T(msg);
-  const nh = NATIVE && (ui.page === 'entry' || !IOS) && chromeH();
-  if (nh) { nh.postMessage({ toast: String(msg) }); return; }   // the Add page is native, so its toast is native too
+  const nh = NATIVE && chromeH();
+  if (nh) { nh.postMessage({ toast: String(msg), kind }); return; }   // in the iPhone app every toast is native
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -259,6 +282,7 @@ function cardStatus(c) {
 }
 // Starred items (Settings › list › ★) are the only chips the Add page shows until the chevron is tapped.
 const favOf = key => ((settings.fav && settings.fav[key]) || []);
+const merchantNames = () => (settings.merchants || DEFAULTS.merchants).map(m => parseItem(m).name);
 function favChips(names, key, selected, open) {
   const fav = favOf(key).filter(n => names.includes(n));
   if (!fav.length) return names;                                   // nothing starred yet → show everything
@@ -348,7 +372,7 @@ function addEntry() {
     account: effMethod() === 'account' ? ui.account : effMethod() === 'card' ? CARD_PFX + ui.card : '',
     category: travel ? TRAVEL : (ui.category || NONE),
     sub: travel ? ui.category : '',
-    note: $('#note').value.trim(),
+    note: ((ui.mode === 'expense' || travel) && ui.merchant) ? [ui.merchant, $('#note').value.trim()].filter(Boolean).join(' · ') : $('#note').value.trim(),
     travel: travel ? 1 : 0,
     createdAt: new Date().toISOString()
   };
@@ -357,13 +381,14 @@ function addEntry() {
   queue.push({ op: 'add', tx: t });
   saveTx(); saveQueue();
   if (ui.mode !== 'transfer') LS.set('lastAccount', ui.account);
+  slipRemember(t);
 
   $('#amount').value = '';
   sizeAmount();
   $('#note').value = '';
   $('#amount').blur(); $('#note').blur();
-  entryClear++; entryFill = '';
-  ui.category = '';
+  entryClear++; entryFill = ''; entryNote = '';
+  ui.category = ''; ui.merchant = ''; ui.merOpen = false;
   ui.date = todayStr();
   renderEntry();
   toast('✓ Saved ' + baht(amt));
@@ -1421,10 +1446,10 @@ async function scheduleReminders() {
     const ids = ((pend && pend.notifications) || []).map(n => ({ id: n.id }));
     if (ids.length) await nat('LocalNotifications', 'cancel', { notifications: ids });
     try { await nat('LocalNotifications', 'removeAllDeliveredNotifications'); } catch (e) {}
-    if (!cfg.notify) return;
     const out = [];
     const now = Date.now();
-    subsList().forEach(x => {
+    summaryNotifs(now).forEach(n => out.push(n));
+    if (cfg.notify) subsList().forEach(x => {
       if (x.remind < 0) return;
       let d = parseYmd(x.next);
       const step = x.cycle === 'year' ? 12 : 1, count = isCard(x) ? x.plan.length : (x.cycle === 'year' ? 3 : 12);
@@ -1442,6 +1467,40 @@ async function scheduleReminders() {
     const list = out.slice(0, 60).map((n, i) => ({ id: i + 1, title: n.title, body: n.body, schedule: n.schedule }));   // iOS keeps at most 64 pending
     if (list.length) await nat('LocalNotifications', 'schedule', { notifications: list });
   } catch (e) { /* ignore */ }
+}
+
+/* ---- weekly / monthly summary reminders. They are scheduled ahead of time, so they carry no numbers: tapping one opens the app, where the summary is calculated live. ---- */
+function summaryNotifs(now) {
+  const th = curLang() === 'th', out = [];
+  if (cfg.sumWeek) {
+    const endDay = (Number(cfg.weekStart) + 6) % 7;   // the last day of the week that starts on cfg.weekStart
+    const d = new Date(); d.setHours(19, 0, 0, 0);
+    for (let k = 0, n = 0; k < 60 && n < 8; k++, d.setDate(d.getDate() + 1)) {
+      if (d.getDay() !== endDay || d.getTime() <= now + 60000) continue;
+      const fire = new Date(d.getTime()); n++;
+      out.push({ title: th ? 'สรุปสัปดาห์นี้พร้อมแล้ว' : 'Your weekly summary is ready', body: th ? 'เปิด Lemoney เพื่อดูยอดใช้ และหมวดที่เปลี่ยนไปจากสัปดาห์ก่อน' : 'Open Lemoney to see what you spent and what changed from last week.', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+    }
+  }
+  if (cfg.sumMonth) {
+    const t = new Date();
+    for (let k = 0, n = 0; k < 6 && n < 3; k++) {
+      const fire = new Date(t.getFullYear(), t.getMonth() + k, 1, 9, 0, 0);
+      if (fire.getTime() <= now + 60000) continue;
+      n++;
+      const label = F_MONTH.format(new Date(fire.getFullYear(), fire.getMonth() - 1, 1));
+      out.push({ title: th ? 'สรุปเดือน ' + label : label + ' summary is ready', body: th ? 'เปิด Lemoney เพื่อดูว่าเดือนที่แล้วใช้ไปเท่าไร เทียบกับเดือนก่อนหน้า' : 'Open Lemoney to see how last month went compared with the one before.', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+    }
+  }
+  return out;
+}
+async function setSummaryNotify(key, on) {
+  if (on) {
+    try {
+      const r = await nat('LocalNotifications', 'requestPermissions');
+      if (!r || r.display !== 'granted') { toast('Allow notifications for Money in iPhone Settings'); return; }
+    } catch (err) { toast('Notifications unavailable'); return; }
+  }
+  cfg[key] = !!on; saveCfg(); scheduleReminders();
 }
 
 function markNativeSegs() {
@@ -1542,15 +1601,18 @@ function renderSubs() {
 function cardDueItems() {
   return cardsList().map(c => ({ c, st: cardStatus(c) })).filter(k => k.st.billed > 0 && k.st.due && k.st.dueIn <= 3).map(k => ({ name: k.c.name + ' card', next: ymd(k.st.due) }));
 }
+function dueLabel() {
+  const due = dueSubs().concat(cardDueItems());
+  if (!due.length) return '';
+  const parts = due.slice(0, 2).map(x => x.name + ' · ' + dueText(daysUntil(x.next), x.next).toLowerCase());
+  return parts.join('  |  ') + (due.length > 2 ? '  +' + (due.length - 2) + ' more' : '');
+}
 function renderDue() {
   const due = dueSubs().concat(cardDueItems());
   const b = $('#dueBanner');
   b.hidden = !due.length || ui.page !== 'entry';
   $('#subsDot').hidden = !due.length;
-  if (due.length) {
-    const parts = due.slice(0, 2).map(x => x.name + ' · ' + dueText(daysUntil(x.next), x.next).toLowerCase());
-    b.textContent = parts.join('  |  ') + (due.length > 2 ? '  +' + (due.length - 2) + ' more' : '');
-  }
+  if (due.length) b.textContent = dueLabel();
 }
 
 function saveSubs(arr) {
@@ -1656,7 +1718,7 @@ function payCard(id) {
   ui.mode = 'transfer'; ui.to = cardKey(c); ui.from = accountNames()[0] || CASH_KEY; if (ui.from === ui.to) ui.from = '';
   ui.category = ''; entryClear++;
   const amt = st.billed > 0 ? st.billed : st.owedNow;
-  entryFill = amt > 0 ? String(amt) : ''; $('#amount').value = entryFill; sizeAmount();
+  entryFill = amt > 0 ? String(amt) : ''; entryNote = ''; $('#amount').value = entryFill; $('#note').value = ''; sizeAmount();
   showPage('entry'); renderEntry();
 }
 
@@ -1884,11 +1946,12 @@ function sheetAction() {
 }
 
 /* ================= settings sheet ================= */
-const LIST_KEYS = { accounts: '#edAccounts', expense: '#edExpense', income: '#edIncome', travel: '#edTravel', people: '#edPeople' };
+const LIST_KEYS = { accounts: '#edAccounts', expense: '#edExpense', income: '#edIncome', travel: '#edTravel', merchants: '#edMerchants', people: '#edPeople' };
 let draft = {};
 let scrollSeq = 0;
-const cloneLists = src => { const d = {}; Object.keys(LIST_KEYS).forEach(k => { d[k] = (src[k] || []).slice(); }); return d; };
+const cloneLists = src => { const d = {}; Object.keys(LIST_KEYS).forEach(k => { d[k] = (src[k] || (k === 'merchants' ? DEFAULTS.merchants : [])).slice(); }); return d; };
 function renderEditor(key) {
+  if (!$(LIST_KEYS[key])) return;      // lists that only exist in the iPhone app's native pages have no web editor
   $(LIST_KEYS[key]).innerHTML = draft[key].map((raw, i) =>
     `<span class="chip ed"><span class="nm">${esc(parseItem(raw).name)}</span><button type="button" data-rm="${i}" aria-label="Remove ${esc(parseItem(raw).name)}">×</button></span>`
   ).join('') + '<button type="button" class="chip add" data-add>+ Add new</button>';
@@ -2023,12 +2086,36 @@ function profileModel(colors) {
     rows: [{ type: 'row', title: 'Next deploy from Mac in', value: dl.text, vk: dl.bad ? 'neg' : 'muted' },
       { type: 'row', title: 'Expires on', value: new Date(dl.end).toLocaleString(loc, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), vk: 'muted', light: true }] });
   if (window.__build) secs.push({ rows: [{ type: 'row', title: 'App build', value: String(window.__build), vk: 'muted', light: true }] });
+  { const st = chromeSync.state, bad = st === 'err';
+    secs.push({ header: { title: 'Sync' }, footer: st === 'warn' ? 'The small icon next to the title shows when entries are waiting to upload. They upload by themselves once you are back online.' : bad ? 'The small red icon next to the title means something needs attention.' : '',
+      rows: [{ type: 'row', id: 'psync', tap: true, title: 'Sync now', value: chromeSync.text || '', vk: bad ? 'neg' : 'muted', chevron: 'right', light: true }] }); }
   secs.push({ rows: [{ type: 'row', id: 'tax', tap: true, title: 'Tax', value: '', vk: 'muted', chevron: 'right', light: true }, { type: 'row', id: 'settings', tap: true, title: 'Settings', value: '', vk: 'muted', chevron: 'right', light: true }] });
   return { page: 'profile', colors, sections: secs };
 }
 setInterval(() => { if (ui.page === 'profile' && !document.hidden) pushChrome(); }, 15000);
+/* ---------- home-screen widget: daily spending + the PromptPay payload, sent to native (which shares it with the widget) ---------- */
+let widgetTimer = 0, widgetLast = '';
+function widgetData() {
+  const pr = settings.profile || {}, from = new Date(); from.setDate(from.getDate() - 40);
+  const fromS = ymd(from), days = {};
+  tx.forEach(t => { if (t.type === 'expense' && t.date >= fromS) days[t.date] = (days[t.date] || 0) + (Number(t.amount) || 0); });
+  Object.keys(days).forEach(k => { days[k] = Math.round(days[k] * 100) / 100; });
+  return { days, qr: ppPayload(pr.pp, ''), name: profileName() || '', th: curLang() === 'th' };
+}
+function scheduleWidget() {
+  clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(() => {
+    try {
+      const h = chromeH(); if (!h) return;
+      const w = widgetData(), j = JSON.stringify(w);
+      if (j === widgetLast) return;
+      widgetLast = j; h.postMessage({ widget: w });
+    } catch (e) { /* ignore */ }
+  }, 600);
+}
 function pushChrome() {
   if (!NATIVE) return;
+  scheduleWidget();
   try {
     const bg = getComputedStyle(document.body).backgroundColor;
     const h = chromeH();
@@ -2038,7 +2125,7 @@ function pushChrome() {
       h.postMessage(trDeep({
         lang: curLang(),
         page: ui.page, title: settingsTitle(), back: !!SUBPAGE[ui.page],
-        tabs: !SUBPAGE[ui.page], due: !$('#subsDot').hidden,
+        tabs: !SUBPAGE[ui.page], due: !$('#subsDot').hidden, dueN: dueSubs().length + cardDueItems().length,
         entry: ui.page === 'entry' ? entryState() : null,
         screen: open ? screenModel() : null,
         form: (open && sheet) ? formModel() : null,
@@ -2053,7 +2140,7 @@ function pushChrome() {
 }
 
 /* ---------- native Add page: state out, actions in ---------- */
-let entryFill = '', entryClear = 0, entryFocus = 0, colorCache = { key: '', v: null };
+let entryNote = '', entryFill = '', entryClear = 0, entryFocus = 0, colorCache = { key: '', v: null };
 function rgbOf(cssVar) {
   const d = document.createElement('div');
   d.style.cssText = 'position:absolute;visibility:hidden;background:var(' + cssVar + ')';
@@ -2083,16 +2170,18 @@ function entryState() {
     accounts: (!isTr && ui.method === 'account' && names.length > 1) ? favChips(names, 'accounts', ui.account, ui.accOpen) : [],
     account: ui.account,
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
+    fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
+    mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
     cats: isTr ? [] : favChips(listFor(ui.mode).map(c => parseItem(c).name), ui.mode, ui.category, ui.catOpen), category: ui.category,
     ends: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n }))) : [], toEnds: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n })), cnames.map(n => ({ v: CARD_PFX + n, n }))) : [], from: ui.from, to: ui.to,
     date: ui.date, saveTitle: $('#saveBtn').textContent,
-    due: !$('#dueBanner').hidden ? $('#dueBanner').textContent : '',
-    setup: !hasBackend(), clear: entryClear, fill: entryFill, focus: entryFocus,
+    due: ui.page === 'entry' ? dueLabel() : '',   // computed here, not read from the DOM: the DOM banner is refreshed a moment after a page change
+    setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
     colors, accent: colors[ui.mode]
   };
 }
 function entryAction(kind, v) {
-  if (kind === 'account' || kind === 'category') v = unT(v);
+  if (kind === 'account' || kind === 'category' || kind === 'merchant') v = unT(v);
   switch (kind) {
     case 'mode': ui.mode = v; ui.category = ''; ui.catOpen = false; renderEntry(); break;
     case 'method': ui.method = v; renderEntry(); break;
@@ -2103,6 +2192,9 @@ function entryAction(kind, v) {
     case 'category':
       if (v === '__more__' || v === '__less__') { ui.catOpen = v === '__more__'; renderEntry(); break; }
       ui.category = ui.category === v ? '' : v; ui.catOpen = false; renderEntry(); break;
+    case 'merchant':
+      if (v === '__more__' || v === '__less__') { ui.merOpen = v === '__more__'; renderEntry(); break; }
+      ui.merchant = ui.merchant === v ? '' : v; ui.merOpen = false; renderEntry(); break;
     case 'from': ui.from = v; if (ui.to === ui.from) ui.to = ''; renderEntry(); break;
     case 'to': ui.to = v; if (ui.from === ui.to) ui.from = ''; renderEntry(); break;
     case 'swap': [ui.from, ui.to] = [ui.to, ui.from]; renderEntry(); break;
@@ -2143,6 +2235,74 @@ function daySections(list, all) {
     const dayExp = sum(all.filter(x => x.date === g.date && x.type === 'expense'));
     return { header: { title: dateLabel(g.date), trailing: dayExp ? 'Spent ' + baht(dayExp) : '' }, rows: g.items.map(t => txRow(t, mp)) };
   });
+}
+
+/* ---- vs previous period (same days so far, or the whole period) ---- */
+function prevPeriod(range, p) {
+  if (range === 'week') { const a = addDays(parseYmd(p.s), -7); return { s: ymd(a), e: ymd(addDays(a, 6)) }; }
+  if (range === 'month') { const a = new Date(p.y, p.m - 1, 1); return { s: ymd(a), e: ymd(new Date(a.getFullYear(), a.getMonth() + 1, 0)) }; }
+  if (range === 'year') return { s: `${p.y - 1}-01-01`, e: `${p.y - 1}-12-31` };
+  return null;
+}
+const catKey = t => t.travel ? TRAVEL : (tn(t.category) || NONE);
+function compareSections(p, cur) {
+  const pv = prevPeriod(ui.range, p); if (!pv) return [];
+  const th = curLang() === 'th', same = cur && ui.cmpMode !== 'full';
+  let curE = p.e, prevE = pv.e;
+  if (same) {
+    const n = Math.round((parseYmd(todayStr()) - parseYmd(p.s)) / 86400000);
+    curE = todayStr(); const lim = ymd(addDays(parseYmd(pv.s), n)); if (lim < prevE) prevE = lim;
+  }
+  const a = tx.filter(t => t.type === 'expense' && t.date >= p.s && t.date <= curE);
+  const b = tx.filter(t => t.type === 'expense' && t.date >= pv.s && t.date <= prevE);
+  if (!a.length && !b.length) return [];
+  const ca = new Map(), cb = new Map();
+  a.forEach(t => ca.set(catKey(t), (ca.get(catKey(t)) || 0) + t.amount));
+  b.forEach(t => cb.set(catKey(t), (cb.get(catKey(t)) || 0) + t.amount));
+  const delta = (x, y) => {
+    const d = x - y;
+    if (!y) return x ? { cap: th ? 'ใหม่' : 'New', ck: 'over' } : { cap: '', ck: '' };
+    if (!d) return { cap: th ? 'เท่าเดิม' : 'Same', ck: '' };
+    const pc = Math.round(Math.abs(d) / y * 100);
+    return { cap: (d > 0 ? '↑ ' : '↓ ') + baht(Math.abs(d)) + ' (' + pc + '%)', ck: d > 0 ? 'over' : '' };
+  };
+  const mk = (title, x, y) => { const dl = delta(x, y); return { type: 'row', title, sub: (th ? 'ก่อนหน้า ' : 'Before ') + baht(y), value: baht(x), caption: dl.cap, ck: dl.ck }; };
+  const names = [...new Set([...ca.keys(), ...cb.keys()])].sort((m, n) => ((ca.get(n) || 0) - (cb.get(n) || 0)) - ((ca.get(m) || 0) - (cb.get(m) || 0)) || (ca.get(n) || 0) - (ca.get(m) || 0));
+  const rows = [mk('Total', sum(a), sum(b))].concat(names.map(k => mk(k, ca.get(k) || 0, cb.get(k) || 0)));
+  const secs = [];
+  const head = { title: ui.range === 'week' ? 'vs last week' : ui.range === 'year' ? 'vs last year' : 'vs last month' };
+  if (cur) secs.push({ header: head, rows: [{ type: 'seg', id: 'cmp', plain: true, sel: same ? 'same' : 'full', items: segItems([['same', 'Same days'], ['full', 'Whole period']]) }] });
+  secs.push(cur ? { rows } : { header: head, rows });
+  return secs;
+}
+
+/* ---- Top shops (the shop picked on the Add page is saved at the start of the note) ---- */
+function shopOf(t) {
+  const note = String(t.note || '');
+  const names = merchantNames().slice().sort((x, y) => y.length - x.length);
+  for (const n of names) {
+    if (note === n) return { shop: n, rest: '' };
+    if (note.startsWith(n + ' · ')) return { shop: n, rest: note.slice(n.length + 3) };
+  }
+  return { shop: '', rest: note };
+}
+function topSections(exp) {
+  if (!exp.length) return [];
+  const th = curLang() === 'th', mode = ui.topMode || 'total';
+  const NOSHOP = 'No shop';
+  let rows;
+  if (mode === 'big') {
+    rows = exp.slice().sort((x, y) => y.amount - x.amount).slice(0, 8).map(t => {
+      const o = shopOf(t);
+      return { type: 'row', title: o.shop || o.rest || catKey(t), sub: F_DM.format(parseYmd(t.date)) + ((o.shop && o.rest) ? ' · ' + o.rest : ''), value: baht(t.amount), vk: 'neg' };
+    });
+  } else {
+    const g = new Map();
+    exp.forEach(t => { const k = shopOf(t).shop || NOSHOP, r = g.get(k) || { n: 0, v: 0 }; r.n++; r.v += t.amount; g.set(k, r); });
+    rows = [...g.entries()].sort((x, y) => mode === 'count' ? (y[1].n - x[1].n || y[1].v - x[1].v) : y[1].v - x[1].v).slice(0, 8).map(([k, r]) => ({
+      type: 'row', title: k, sub: th ? r.n + ' ครั้ง · เฉลี่ย ' + baht(Math.round(r.v / r.n)) : r.n + (r.n === 1 ? ' visit' : ' visits') + ' · avg ' + baht(Math.round(r.v / r.n)), value: baht(r.v), vk: 'neg' }));
+  }
+  return [{ header: { title: 'Top shops' }, rows: [{ type: 'seg', id: 'topm', plain: true, sel: mode, items: segItems([['total', 'Total'], ['count', 'Most visits'], ['big', 'Biggest']]) }] }, { rows }];
 }
 
 function summaryModel(colors) {
@@ -2209,6 +2369,10 @@ function summaryModel(colors) {
     if (travel.length) secs.push({ header: { title: 'Travel', trailing: baht(sum(travel)) }, rows: [comp(groupSum(travel, t => tn(t.sub) || 'Other'))] });
   }
 
+  /* vs previous period · top shops */
+  if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
+  topSections(exp).forEach(x => secs.push(x));
+
   /* entries (collapsible) / monthly table */
   const open = !!ui.entriesOpen;
   if (ui.range === 'year') {
@@ -2237,11 +2401,16 @@ function summaryModel(colors) {
   return { page: 'summary', colors, nonce: screenNonce, sections: secs };
 }
 
-const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['people', 'People']];
+const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['merchants', 'Shops & apps'], ['people', 'People']];
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
-  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
+  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
 const settingsTitle = () => (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : TITLES[ui.page];
+const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
+function fareSummary() {
+  const t = ['mrt', 'bts', 'arl'].map(userFareType);
+  return t[0] === t[1] && t[1] === t[2] ? FARE_TL[t[0]] : 'Custom';
+}
 function settingsModel(colors) {
   const secs = [];
   const sub = ui.settingsSub;
@@ -2254,11 +2423,13 @@ function settingsModel(colors) {
       rows: [{ type: 'switch', id: 'face', title: 'Face ID lock', on: !!cfg.faceLock }] });
   secs.push({ footer: 'Sends an iPhone notification at 9:00 before each subscription is due, using the reminder you set for it.',
       rows: [{ type: 'switch', id: 'notify', title: 'Subscription reminders', on: !!cfg.notify }] });
+      secs.push({ footer: 'Reminds you to open your summary: on the last day of your week at 19:00, and on the 1st of each month at 9:00. The notification has no numbers; the summary is worked out when you open the app.',
+        rows: [{ type: 'switch', id: 'sumw', title: 'Weekly summary', on: !!cfg.sumWeek }, { type: 'switch', id: 'summ', title: 'Monthly summary', on: !!cfg.sumMonth }] });
     }
     const nav = (key, value) => ({ type: 'row', id: 'sub:' + key, tap: true, title: SET_SUBS[key][0], value, vk: 'muted', chevron: 'right', light: true });
     const nOpen = Object.keys(openingMap()).filter(k => Number(openingMap()[k])).length;
     secs.push({ header: { title: 'Your data' }, rows: [nav('open', nOpen ? String(nOpen) : '')].concat(SETTINGS_LISTS.reduce((a, [key]) => { a.push(nav(key, String((draft[key] || []).length))); if (key === 'accounts') a.push(nav('cards', String(cardsList().length || ''))); return a; }, [])) });
-    secs.push({ rows: [nav('tax', ''), nav('backup', '')] });
+    secs.push({ rows: [nav('fare', fareSummary()), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : ''), nav('tax', ''), nav('backup', '')] });
     if (!fbUser) secs.push({ rows: [nav('connect', cfg.url ? 'Connected' : 'Not set')] });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
@@ -2284,6 +2455,22 @@ function settingsModel(colors) {
     secs.push({ rows: [{ type: 'button', id: 'cadd', title: '+ Add a credit card', glass: true }] });
     return Object.assign({ page: 'settings:cards', sections: secs }, base);
   }
+  if (sub === 'fare') {
+    const fseg = (sys, head, foot) => secs.push({ header: { title: head }, footer: foot,
+      rows: [{ type: 'seg', id: 'ftype:' + sys, plain: true, sel: userFareType(sys), items: segItems([['general', 'General'], ['student', 'Student'], ['senior', 'Senior']]) }] });
+    fseg('mrt', 'MRT', 'Used by the fare calculator when you record a trip. Senior (60+) pays half. Student pays 10% less on the Blue and Purple lines; the Yellow and Pink lines have no student discount. Fares follow the MRTA tables. Children up to 120 cm and people with a disability ride free on the Blue Line.');
+    fseg('bts', 'BTS (including the Gold Line)', 'Student pays 70% and senior 50% of the regular fare; on the core section these are estimates. The Gold Line is 17 baht, or 9 for seniors, with no student discount.');
+    fseg('arl', 'Airport Rail Link', 'Student 20% off, senior 50% off (rounded up when it is not a whole baht). Pick the type for each system separately; on the fare calculator you can also tick “regular fare” for a day without your card.');
+    return Object.assign({ page: 'settings:fare', sections: secs }, base);
+  }
+  if (sub === 'pay') {
+    const pr = settings.profile || {}, names = accountNames();
+    secs.push({ footer: 'Phone number (10 digits) or national ID (13 digits). The QR button at the top shows a QR to receive money.',
+      rows: [{ type: 'field', id: 'ppid', lazy: true, title: 'PromptPay number', kbd: 'number', placeholder: '08x-xxx-xxxx', value: String(pr.pp || '') }] });
+    secs.push({ header: { title: 'Money received goes to' }, footer: 'When you confirm a received payment on the QR screen, it is added as income to this account.',
+      rows: names.length ? [{ type: 'chips', id: 'ppacc', sel: ppAccount(), items: chipItems(names.map(n => ({ v: n, n }))) }] : [{ type: 'empty', text: 'No accounts yet' }] });
+    return Object.assign({ page: 'settings:pay', sections: secs }, base);
+  }
   if (sub === 'account') return accountModel(base);
   if (sub === 'backup') return backupModel(base);
   if (sub === 'tax') return taxModel(base);
@@ -2300,7 +2487,7 @@ function settingsModel(colors) {
     return Object.assign({ page: 'settings:connect', sections: secs }, base);
   }
   // a list: drag the handles to reorder, tap − to remove
-  const starable = sub === 'accounts' || sub === 'expense' || sub === 'income' || sub === 'travel';
+  const starable = sub === 'accounts' || sub === 'expense' || sub === 'income' || sub === 'travel' || sub === 'merchants';
   const rows = (draft[sub] || []).map((raw, i) => {
     const r = IOS ? { type: 'row', icon: sub === 'accounts' ? '' : parseItem(raw).icon, title: parseItem(raw).name, del: 'li:' + sub + ':' + i, move: sub }
                   : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: sub === 'accounts' ? '' : parseItem(raw).icon, title: parseItem(raw).name, move: sub };
@@ -2953,6 +3140,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'profile') {
       if (v === 'photo') { const hh = chromeH(); if (hh) hh.postMessage({ photo: 1 }); }
       else if (v === 'rmphoto') setProfile({ photo: '' });
+      else if (v === 'psync') $('#syncBtn').click();
       else if (v === 'settings') { ui.viaProfile = true; $('#settingsBtn').click(); }
       else if (v === 'tax') { ui.viaProfile = true; openSettings('tax'); }
     }
@@ -3001,15 +3189,24 @@ function screenAction(kind, v) {
     else if (ui.page === 'debts' && v === 'add') openDebtForm('split');
   }
   else if (kind === 'search') { ui.q = String(v); ui.recentN = 50; renderRecent(); }
+  else if (kind === 'chip') { if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); } }
   else if (kind === 'seg') {
     if (o.id === 'btab') { ui.billTab = ['bill', 'sub', 'card'].includes(o.v) ? o.v : 'all'; render(); }
     else if (o.id === 'amode') { acct.mode = o.v === 'up' ? 'up' : 'in'; acct.msg = ''; }
     else if (o.id === 'dview') { ui.debtView = o.v === 'item' ? 'item' : 'person'; render(); }
     else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; render(); }
     else if (o.id === 'range') { ui.range = o.v; ui.budEdit = false; renderSummary(); }
-    else if (o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; markSettingsSegs(); render(); }
+    else if (o.id === 'cmp') { ui.cmpMode = o.v === 'full' ? 'full' : 'same'; render(); }
+    else if (o.id === 'topm') { ui.topMode = ['count', 'big'].includes(o.v) ? o.v : 'total'; render(); }
+    else if (o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; markSettingsSegs(); render(); scheduleReminders(); }
     else if (o.id === 'theme') { cfg.theme = o.v; saveCfg(); applyTheme(); markSettingsSegs(); }
-    else if (o.id === 'week') { cfg.weekStart = Number(o.v); saveCfg(); markSettingsSegs(); }
+    else if (String(o.id).startsWith('ftype:')) {
+      const sys = String(o.id).slice(6); if (!['mrt', 'bts', 'arl'].includes(sys)) return;
+      const ft = { mrt: userFareType('mrt'), bts: userFareType('bts'), arl: userFareType('arl') };
+      ft[sys] = ['student', 'senior'].includes(o.v) ? o.v : 'general';
+      setProfile({ fareTypes: ft }); render();
+    }
+    else if (o.id === 'week') { cfg.weekStart = Number(o.v); saveCfg(); markSettingsSegs(); scheduleReminders(); }
     else if (o.id === 'taxst') { setTax({ status: o.v === 'married' ? 'married' : 'single' }); render(); }
     else if (String(o.id).startsWith('taxm:')) { const c = taxCfg(); setTax({ map: Object.assign({}, c.map, { [String(o.id).slice(5)]: o.v }) }); render(); }
   }
@@ -3024,6 +3221,7 @@ function screenAction(kind, v) {
     else if (id === 'em') acct.email = val;
     else if (id === 'pw') acct.pass = val;
     else if (id === 'pname') setProfile({ name: val.trim() });
+    else if (id === 'ppid') setProfile({ pp: val.replace(/\D/g, '').slice(0, 15) });
     else if (id.startsWith('tx:')) { setTax({ [id.slice(3)]: val.replace(/[^\d.]/g, '') }); render(); }
     else if (id === 'url') $('#cfgUrl').value = val;
     else if (id === 'key') $('#cfgKey').value = val;
@@ -3038,6 +3236,8 @@ function screenAction(kind, v) {
   else if (kind === 'toggle') {
     if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') setNotify(!!o.on).then(refreshScreen);
+    else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
+    else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
   }
   pushChrome();
 }
@@ -3059,6 +3259,397 @@ function askAlert(title, message, buttons) {
     resolve(confirm(T(title) + (message ? '\n' + T(message) : '')) ? primary.id : cancel.id);
   });
 }
+/*SLIP-PARSER-BEGIN*/
+/* ================= bank-slip reader: OCR lines in, a plain object out (no DOM, no storage) ================= */
+const SlipParser = (() => {
+  const TH_DIG = '๐๑๒๓๔๕๖๗๘๙';
+  const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+    january: 1, february: 2, march: 3, april: 4, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+    'มค': 1, 'กพ': 2, 'มีค': 3, 'เมย': 4, 'พค': 5, 'มิย': 6, 'กค': 7, 'สค': 8, 'กย': 9, 'ตค': 10, 'พย': 11, 'ธค': 12,
+    'มกราคม': 1, 'กุมภาพันธ์': 2, 'มีนาคม': 3, 'เมษายน': 4, 'พฤษภาคม': 5, 'มิถุนายน': 6, 'กรกฎาคม': 7, 'สิงหาคม': 8, 'กันยายน': 9, 'ตุลาคม': 10, 'พฤศจิกายน': 11, 'ธันวาคม': 12 };
+  // wallets first (a line like "KTB G-WALLET" is a wallet, not Krungthai)
+  const BANKS = [
+    ['gwallet', ['gwallet', 'จีวอลเล็ต']], ['truemoney', ['truemoney', 'ทรูมันนี่', 'ทรูมนี่']], ['paotang', ['เป๋าตัง', 'paotang']],
+    ['dime', ['dime']], ['mymo', ['mymo']], ['make', ['makeby', 'make']],
+    ['promptpay', ['พร้อมเพย์', 'promptpay']],
+    ['kbank', ['kbank', 'กสิกร', 'kplus']], ['krungthai', ['krungthai', 'กรุงไทย', 'ktb']], ['gsb', ['ออมสิน', 'gsb']],
+    ['scb', ['ไทยพาณิชย์', 'scb']], ['bbl', ['กรุงเทพ', 'bangkokbank', 'bbl']], ['ttb', ['ทหารไทย', 'ธนชาต', 'ttb']], ['bay', ['กรุงศรี', 'krungsri']]
+  ];
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9ก-๙]/g, '');
+  const digitsOf = s => String(s || '').replace(/[๐-๙]/g, c => TH_DIG.indexOf(c));
+  const isDateLine = l => /\d{1,2}\s*[A-Za-zก-๙.]{2,}\s*\d{2,4}/.test(l) && /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ม\.?ค|ก\.?พ|มี\.?ค|เม\.?ย|พ\.?ค|มิ\.?ย|ก\.?ค|ส\.?ค|ก\.?ย|ต\.?ค|พ\.?ย|ธ\.?ค)/i.test(l) || /\d{1,2}:\d{2}/.test(l);
+  const REF_LABEL = /(transaction\s*id|รหัสอ้างอิง|เลขที่สลิป|เลขที่รายการ|reference|ref\s*no|ref\.)/i;
+  const FEE_LABEL = /(fee|ค่าธรรมเนียม)/i;
+  const AMT_LABEL = /(amount|จำนวนเงิน|จำนวน|โอนเงิน|ยอด)/i;
+  const STOP_LABEL = /^(จาก|ถึง|ไปยัง|from|to)\s*:?$/i;
+  const LEAD_LABEL = /^(จาก|ถึง|ไปยัง|from|to)\s*:?\s+/i;
+
+  function bankOf(text) {
+    const n = norm(text);
+    for (const [id, keys] of BANKS) if (keys.some(k => n.includes(k))) return id;
+    return '';
+  }
+  function parseAmount(lines) {
+    const cands = [];
+    lines.forEach((l, i) => {
+      const line = digitsOf(l);
+      if (REF_LABEL.test(line)) return;
+      const re = /(?<![A-Za-z0-9.,*\-])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![A-Za-z0-9*])/g;
+      let m;
+      while ((m = re.exec(line))) {
+        const raw = m[1].replace(/,/g, '');
+        if (raw.length > 8) continue;
+        const v = parseFloat(raw + (m[2] ? '.' + m[2] : ''));
+        if (!(v > 0)) continue;
+        const after = line.slice(m.index + m[0].length, m.index + m[0].length + 10);
+        const hasUnit = /^\s*(บาท|baht|thb)/i.test(after);
+        const prev = i > 0 ? digitsOf(lines[i - 1]) : '';
+        const labelHere = AMT_LABEL.test(line), labelPrev = AMT_LABEL.test(prev) && !FEE_LABEL.test(prev);
+        if (/:/.test(line) && !hasUnit && !labelHere) continue;                 // times
+        if (isDateLine(line) && !hasUnit) continue;
+        let score = 0;
+        if (hasUnit) score += 5;
+        if (labelHere) score += 3;
+        if (labelPrev) score += 3;
+        if (m[2]) score += 2;
+        if (FEE_LABEL.test(line) && !hasUnit) score -= 6;
+        if (score < 4) continue;                                               // a bare number with no unit/label is not an amount
+        cands.push({ v, score, i });
+      }
+    });
+    cands.sort((a, b) => b.score - a.score || b.v - a.v);
+    return cands.length ? cands[0].v : 0;
+  }
+  function yearOf(y) {
+    y = parseInt(y, 10);
+    if (y >= 2400) return y - 543;
+    if (y >= 1000) return y;
+    return y >= 58 ? 2500 + y - 543 : 2000 + y;            // 69 → 2569 → 2026 · 26 → 2026 · 25 → 2025
+  }
+  function parseDate(lines) {
+    const txt = digitsOf(lines.join('\n'));
+    const re = /(\d{1,2})\s*([A-Za-zก-๙][A-Za-zก-๙.\s]{0,10}?)\s*(\d{4}|\d{2})(?!\d)/g;
+    let m;
+    while ((m = re.exec(txt))) {
+      const key = m[2].toLowerCase().replace(/[.\s]/g, '');
+      const mon = MONTHS[key];
+      const d = parseInt(m[1], 10);
+      if (!mon || d < 1 || d > 31) continue;
+      const y = yearOf(m[3]);
+      if (y < 2000 || y > 2100) continue;
+      return y + '-' + String(mon).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+    return '';
+  }
+  function parseRef(lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const m = l.match(/(?:transaction\s*id|รหัสอ้างอิง|เลขที่สลิป|เลขที่รายการ|ref(?:erence)?(?:\s*no)?\.?)\s*[:：]?\s*([A-Za-z0-9]{6,})/i);
+      if (m) return m[1].toUpperCase();
+      if (REF_LABEL.test(l) && lines[i + 1]) { const n = lines[i + 1].replace(/\s/g, ''); if (/^[A-Za-z0-9]{6,}$/.test(n)) return n.toUpperCase(); }
+    }
+    return '';
+  }
+  const cleanName = s => String(s || '').replace(/^(นางสาว|นาง|นาย|น\.ส\.|mr\.?|mrs\.?|ms\.?|miss)\s*/i, '').replace(/[*•]+/g, '').replace(/\s+/g, ' ').trim();
+  const nameKey = s => norm(cleanName(s));
+
+  function accountLine(l) {
+    let t = digitsOf(l).replace(LEAD_LABEL, '');
+    if (REF_LABEL.test(t) || isDateLine(t) || /(บาท|baht|thb)/i.test(t)) return null;
+    const lab = t.indexOf(':');
+    let rest = lab >= 0 ? t.slice(lab + 1) : t;
+    rest = rest.trim();
+    if (!/^[\dxX*•\-\s]{3,}$/.test(rest)) {
+      // the account number can share a row with artwork text on the right ("xxx-x-x2180-x Kuromi"): take the number-like token
+      const m = rest.match(/(?:^|\s)((?=[\dxX*•\-]*[-xX*•])[\dxX*•](?:[\dxX*•]|-(?=[\dxX*•])){4,})(?=\s|$)/);
+      if (!m || (m[1].match(/\d/g) || []).length < 2) return null;
+      rest = m[1];
+    }
+    const digits = rest.replace(/\D/g, '');
+    if (digits.length < 2 || /^\d{1,3}(,\d{3})+/.test(rest)) return null;
+    return { digits, label: lab >= 0 ? t.slice(0, lab) : '' };
+  }
+  function parseEnds(lines) {
+    const rows = lines.map(l => ({ raw: l, text: digitsOf(l).replace(LEAD_LABEL, '').trim(), acct: accountLine(l) }));
+    const ends = [];
+    let prevAcct = -1;
+    rows.forEach((r, i) => {
+      if (!r.acct) return;
+      const block = [];
+      for (let j = i - 1; j > prevAcct && j >= i - 4; j--) {
+        const t = rows[j].text, rawj = rows[j].raw.trim();
+        if (STOP_LABEL.test(rawj)) break;
+        if (/(สำเร็จ|completed|transfer|ทำรายการ|จำนวนเงิน|amount|บาท|baht|รหัสอ้างอิง|transaction|เติมเงิน|top\s*up)/i.test(t) || isDateLine(t)) break;
+        if (!/[A-Za-zก-๙]/.test(t)) break;
+        block.unshift(t);
+      }
+      const bankTxt = block.concat([r.acct.label]).join(' ');
+      const bank = bankOf(bankTxt);
+      let nameLines = block.filter(t => !(bankOf(t) && norm(t).length <= 18));
+      if (!nameLines.length) nameLines = block.filter(t => bankOf(t) === 'gwallet' || bankOf(t) === 'truemoney' || bankOf(t) === 'dime');
+      // a name can wrap onto a second line ("... เม้น" / "ท์ กรุ๊ป"): keep up to two lines above the bank line
+      const name = nameLines.slice(0, 2).join(' ').trim();
+      const last3 = r.acct.digits.slice(-3);
+      ends.push({ name, bank, digits: r.acct.digits, last3, key: (bank || '') + ':' + last3, blockText: bankTxt });
+      prevAcct = i;
+    });
+    return ends.slice(0, 2);
+  }
+  function parse(linesIn) {
+    const lines = (linesIn || []).map(s => String(s).replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const txt = digitsOf(lines.join('\n'));
+    const ends = parseEnds(lines);
+    const from = ends[0] || null, to = ends[1] || null;
+    const sameName = !!(from && to && from.name && to.name && (() => {
+      const a = nameKey(from.name), b = nameKey(to.name);
+      return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a));
+    })());
+    return {
+      amount: parseAmount(lines), date: parseDate(lines), ref: parseRef(lines),
+      from, to, sameName, topup: /top\s*up|เติมเงิน/i.test(txt), lines: lines.length
+    };
+  }
+  return { parse, nameKey, cleanName, bankOf, norm };
+})();
+/*SLIP-PARSER-END*/
+
+/* ---------- slip → Add form ---------- */
+const SLIP_WALLETS = { gwallet: ['gwallet'], truemoney: ['truemoney', 'true'], paotang: ['paotang', 'เป๋าตัง'], dime: ['dime'], mymo: ['mymo'], make: ['make'] };
+function slipResolve(end) {
+  if (!end) return '';
+  const names = accountNames();
+  const map = LS.get('slipMap', {});
+  const ok = a => (a && names.includes(a)) ? a : '';
+  let a = ok(map[end.key]);
+  if (!a) {      // the same last digits seen before, with or without the bank name: use it when it points to one account only
+    const hits = new Set(Object.keys(map).filter(k => k.split(':')[1] === end.last3 && (!end.bank || !k.split(':')[0] || !map[k]) ).map(k => ok(map[k])).filter(Boolean));
+    if (hits.size === 1) a = [...hits][0];
+  }
+  if (!a && SLIP_WALLETS[end.bank]) {      // a wallet named on the slip: the account with the same name
+    const al = SLIP_WALLETS[end.bank];
+    a = names.find(n => { const k = SlipParser.norm(n); return al.some(x => k === x || k.includes(x)); }) || '';
+  }
+  return a;
+}
+function slipRemember(t) {
+  const sl = ui.slip; if (!sl) return;
+  ui.slip = null;
+  const map = LS.get('slipMap', {});
+  const put = (end, acct) => { if (end && acct && acct !== CASH_KEY && !String(acct).startsWith(CARD_PFX)) map[end.key] = acct; };
+  if (t.type === 'transfer') { put(sl.from, t.account); put(sl.to, t.sub === TO_CASH ? '' : t.sub); }
+  else if (t.type === 'income') put(sl.to, t.account);
+  else if (t.method !== 'cash') put(sl.from, t.account);
+  LS.set('slipMap', map);
+  if (t.type === 'expense' && sl.merchant && t.category && t.category !== NONE) {
+    const cats = LS.get('slipCats', {}); cats[SlipParser.nameKey(sl.merchant)] = t.category; LS.set('slipCats', cats);
+  }
+  if (sl.ref) { const refs = LS.get('slipRefs', []).filter(x => x !== sl.ref); refs.push(sl.ref); LS.set('slipRefs', refs.slice(-300)); }
+}
+/* PromptPay (Thai QR payment) payload: EMV-QR with the PromptPay merchant block and a CRC-16/CCITT checksum */
+function crc16(str) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i) << 8;
+    for (let k = 0; k < 8; k++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+function ppAccount() { const pr = settings.profile || {}, n = accountNames(); return n.includes(pr.ppAcc) ? pr.ppAcc : (n[0] || ''); }
+function ppPayload(id, amount) {
+  id = String(id || '').replace(/\D/g, '');
+  const tlv = (t, v) => t + String(v.length).padStart(2, '0') + v;
+  let sub;
+  if (id.length === 10 && id[0] === '0') sub = tlv('01', '0066' + id.slice(1));        // mobile number
+  else if (id.length === 13) sub = tlv('02', id);                                        // national ID / tax ID
+  else if (id.length === 15) sub = tlv('03', id);                                        // e-wallet ID
+  else return '';
+  const amt = Number(amount);
+  const hasAmt = isFinite(amt) && amt > 0;
+  let p = tlv('00', '01') + tlv('01', hasAmt ? '12' : '11') + tlv('29', tlv('00', 'A000000677010111') + sub) + tlv('58', 'TH') + tlv('53', '764') + (hasAmt ? tlv('54', amt.toFixed(2)) : '');
+  p += '6304';
+  return p + crc16(p);
+}
+function applySlip(lines, thai) {
+  const r = SlipParser.parse(lines);
+  if (r.from && !r.to) {      // the receiver block was not found: look for a wallet's name anywhere on the slip
+    const all = SlipParser.norm((lines || []).join(' '));
+    const w = ['gwallet', 'truemoney', 'paotang', 'เป๋าตัง'].find(x => all.includes(x));
+    if (w) { const b = ({ 'เป๋าตัง': 'paotang' })[w] || w; r.to = { name: '', bank: b, digits: '', last3: '', key: b + ':', blockText: '' }; }
+  }
+  if (!lines || !lines.length) { toast("Couldn't read this image"); return; }
+  if (!(r.amount > 0)) { toast("Couldn't find an amount on this slip"); return; }
+  if (ui.page !== 'entry') showPage('entry');
+  const fa = slipResolve(r.from), ta = slipResolve(r.to);
+  // a receiver that is the wallet product itself (e.g. "KTB G-WALLET", no person's title) = topping up an own wallet, even if no account with that name exists yet
+  const walletGeneric = !!(r.to && SLIP_WALLETS[r.to.bank] && !/\b(mr|mrs|ms|miss)\b\.?|นาย|นาง|น\.ส\./i.test(r.to.name || ''));
+  const walletTo = !!(r.to && SLIP_WALLETS[r.to.bank] && (ta || walletGeneric));
+  let kind = 'expense';
+  if ((fa && ta && fa !== ta) || r.sameName || r.topup || walletTo) kind = 'transfer';
+  else if (ta && !fa) kind = 'income';
+  let note = '';
+  ui.slip = { ref: r.ref, from: r.from, to: r.to, merchant: kind === 'expense' && r.to ? r.to.name : '' };
+  if (kind === 'transfer') { ui.mode = 'transfer'; ui.from = fa; ui.to = (ta && ta !== fa) ? ta : ''; }
+  else if (kind === 'income') { ui.mode = 'income'; ui.method = 'account'; ui.account = ta; note = r.from ? SlipParser.cleanName(r.from.name) : ''; }
+  else {
+    ui.mode = 'expense'; ui.method = 'account'; if (fa) ui.account = fa; note = r.to ? SlipParser.cleanName(r.to.name) : '';
+    const rk = r.to ? SlipParser.nameKey(r.to.name) : '';
+    const hit = rk && merchantNames().find(n => { const k = SlipParser.norm(n); return k.length >= 3 && (rk.includes(k) || k.includes(rk)); });
+    if (hit) { ui.merchant = hit; note = ''; }      // the receiver is one of your shops / apps: pick it instead of typing the name
+  }
+  ui.category = ''; ui.catOpen = false;
+  if (kind !== 'expense') ui.merchant = '';
+  if (kind === 'expense' && r.to) {
+    const c = LS.get('slipCats', {})[SlipParser.nameKey(r.to.name)];
+    if (c && listFor('expense').some(x => parseItem(x).name === c)) ui.category = c;
+  }
+  if (r.date) ui.date = r.date;
+  entryFill = String(Math.round(r.amount * 100) / 100); entryNote = note;
+  $('#amount').value = entryFill; $('#note').value = note; sizeAmount();
+  entryClear++;
+  renderEntry();
+  const missing = kind === 'transfer' ? (!fa || !ta) : kind === 'income' ? !ta : !fa;
+  const dup = r.ref && LS.get('slipRefs', []).includes(r.ref);
+  toast(dup ? 'This slip was already added' : missing ? 'Slip read · pick the account (I’ll remember it)' : thai === false ? 'Slip read (English only on this iPhone) · check and save' : 'Slip read · check and save');
+}
+
+/* ---- MRT fares: Blue Line (Chaloem Ratchamongkhon) + Purple Line (Chalong Ratchatham) · tables from the MRTA fare infographic ---- */
+const MRT_BL = [['ท่าพระ','Tha Phra'],['จรัญฯ 13','Charan 13'],['ไฟฉาย','Fai Chai'],['บางขุนนนท์','Bang Khun Non'],['บางยี่ขัน','Bang Yi Khan'],['สิรินธร','Sirindhorn'],['บางพลัด','Bang Phlat'],['บางอ้อ','Bang O'],['บางโพ','Bang Pho'],['เตาปูน','Tao Poon'],['บางซื่อ','Bang Sue'],['กำแพงเพชร','Kamphaeng Phet'],['สวนจตุจักร','Chatuchak Park'],['พหลโยธิน','Phahon Yothin'],['ลาดพร้าว','Lat Phrao'],['รัชดาภิเษก','Ratchadaphisek'],['สุทธิสาร','Sutthisan'],['ห้วยขวาง','Huai Khwang'],['ศูนย์วัฒนธรรมแห่งประเทศไทย','Thailand Cultural Centre'],['พระราม 9','Phra Ram 9'],['เพชรบุรี','Phetchaburi'],['สุขุมวิท','Sukhumvit'],['ศูนย์การประชุมแห่งชาติสิริกิติ์','Queen Sirikit National Convention Centre'],['คลองเตย','Khlong Toei'],['ลุมพินี','Lumphini'],['สีลม','Si Lom'],['สามย่าน','Sam Yan'],['หัวลำโพง','Hua Lamphong'],['วัดมังกร','Wat Mangkon'],['สามยอด','Sam Yot'],['สนามไชย','Sanam Chai'],['อิสรภาพ','Itsaraphap'],['บางไผ่','Bang Phai'],['บางหว้า','Bang Wa'],['เพชรเกษม 48','Phetkasem 48'],['ภาษีเจริญ','Phasi Charoen'],['บางแค','Bang Khae'],['หลักสอง','Lak Song']];
+const MRT_PP = [['คลองบางไผ่','Khlong Bang Phai'],['ตลาดบางใหญ่','Talad Bang Yai'],['สามแยกบางใหญ่','Sam Yaek Bang Yai'],['บางพลู','Bang Phlu'],['บางรักใหญ่','Bang Rak Yai'],['บางรักน้อยท่าอิฐ','Bang Rak Noi Tha It'],['ไทรม้า','Sai Ma'],['สะพานพระนั่งเกล้า','Phra Nang Klao Bridge'],['แยกนนทบุรี 1','Yaek Nonthaburi 1'],['บางกระสอ','Bang Krasor'],['ศูนย์ราชการนนทบุรี','Nonthaburi Civic Center'],['กระทรวงสาธารณสุข','Ministry of Public Health'],['แยกติวานนท์','Yaek Tiwanon'],['วงศ์สว่าง','Wong Sawang'],['บางซ่อน','Bang Son']];   // PP01-PP15; PP16 is Tao Poon (Blue BL10)
+const MRT_PK = [['แคราย','Khrai'],['สนามบินน้ำ','Sanambin Nam'],['สามัคคี','Samakkhi'],['กรมชลประทาน','Royal Irrigation Department'],['แยกปากเกร็ด','Yaek Pak Kret'],['เลี่ยงเมืองปากเกร็ด','Pak Kret Bypass'],['แจ้งวัฒนะ-ปากเกร็ด 28','Chaeng Watthana-Pak Kret 28'],['ศรีรัช','Si Rat'],['เมืองทองธานี','Muang Thong Thani'],['อิมแพ็ค เมืองทองธานี','Impact Muang Thong Thani'],['ทะเลสาบเมืองทองธานี','Lake Muang Thong Thani'],['แจ้งวัฒนะ 14','Chaeng Watthana 14'],['ศูนย์ราชการเฉลิมพระเกียรติ','Government Complex'],['โทรคมนาคมแห่งชาติ','National Telecom'],['หลักสี่','Lak Si'],['ราชภัฏพระนคร','Rajabhat Phranakhon'],['วัดพระศรีมหาธาตุ','Wat Phra Sri Mahathat'],['รามอินทรา 3','Ram Inthra 3'],['ลาดปลาเค้า','Lat Pla Khao'],['รามอินทรา กม.4','Ram Inthra Km. 4'],['มัยลาภ','Maiyalap'],['วัชรพล','Vacharaphol'],['รามอินทรา กม.6','Ram Inthra Km. 6'],['คู้บอน','Khu Bon'],['รามอินทรา กม.9','Ram Inthra Km. 9'],['วงแหวนรามอินทรา','Outer Ring Road-Ram Inthra'],['นพรัตน์','Nopparat'],['บางชัน','Bang Chan'],['เศรษฐบุตรบำเพ็ญ','Setthabutbamphen'],['ตลาดมีนบุรี','Min Buri Market'],['มีนบุรี','Min Buri']];      // Pink: PK02-PK10, MT01, MT02, PK11-PK30 (PK01 is Nonthaburi Civic Center, Purple PP11)
+const MRT_YL = [['ภาวนา','Phawana'],['โชคชัย 4','Chok Chai 4'],['ลาดพร้าว 71','Lat Phrao 71'],['ลาดพร้าว 83','Lat Phrao 83'],['มหาดไทย','Mahat Thai'],['ลาดพร้าว 101','Lat Phrao 101'],['บางกะปิ','Bang Kapi'],['แยกลำสาลี','Yaek Lam Sali'],['ศรีกรีฑา','Si Kritha'],['หัวหมาก','Hua Mak'],['กลันตัน','Kalantan'],['ศรีนุช','Si Nut'],['ศรีนครินทร์ 38','Srinagarindra 38'],['สวนหลวง ร.9','Suan Luang Rama IX'],['ศรีอุดม','Si Udom'],['ศรีเอี่ยม','Si Iam'],['ศรีลาซาล','Si La Salle'],['ศรีแบริ่ง','Si Bearing'],['ศรีด่าน','Si Dan'],['ศรีเทพา','Si Thepha'],['ทิพวัล','Thipphawan'],['สำโรง','Samrong']];      // Yellow: YL02-YL23 (YL01 is Lat Phrao, Blue BL15)
+let MRT_ALL = MRT_BL.concat(MRT_PP, MRT_PK, MRT_YL);      // 0-37 Blue (BL01-BL38) · 38-52 Purple (PP01-PP15) · 53-83 Pink · 84-105 Yellow · then BTS 106-165
+const MRT_TP = 9;                            // Tao Poon: BL10 = PP16, where the two lines meet
+const MRT_FARE = [0, 17, 20, 22, 25, 27, 29, 32, 34, 37, 39, 42, 44];     // Blue, general, by stations travelled (12 or more = 44)
+const MRT_PP_FARE = [[14],[17,14],[20,17,14],[23,20,17,14],[25,22,19,16,14],[27,24,21,18,16,14],[30,27,24,21,19,17,14],[33,30,27,24,22,20,17,14],[36,33,30,27,25,23,20,17,14],[38,35,32,29,27,25,22,19,16,14],[40,37,34,31,29,27,24,21,18,16,14],[42,40,37,34,32,30,27,24,21,19,17,14],[42,42,39,36,34,32,29,26,23,21,19,16,14],[42,42,42,39,37,35,32,29,26,24,22,19,17,14],[42,42,42,42,40,38,35,32,29,27,25,22,20,17,14],[42,42,42,42,42,41,38,35,32,30,28,25,23,20,17,16]];   // Purple, general: row = PP station number, column = the other one (lower triangle)
+const MRT_YL_FARE = [[15],[19,15],[23,19,15],[27,24,21,15],[30,26,23,18,15],[33,29,26,22,19,15],[36,31,28,24,22,18,15],[39,36,31,27,25,22,19,15],[42,39,35,30,28,25,23,18,15],[45,42,39,33,31,28,26,23,19,15],[45,45,43,38,36,32,30,27,24,21,15],[45,45,45,42,40,37,33,30,27,24,19,15],[45,45,45,45,44,41,39,35,31,28,24,21,15],[45,45,45,45,45,44,42,38,35,31,27,24,18,15],[45,45,45,45,45,45,45,41,38,35,30,27,22,18,15],[45,45,45,45,45,45,45,45,42,39,35,31,27,24,21,15],[45,45,45,45,45,45,45,45,45,42,38,33,29,26,23,18,15],[45,45,45,45,45,45,45,45,45,45,41,38,33,30,27,23,19,15],[45,45,45,45,45,45,45,45,45,45,45,42,38,35,31,27,24,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,41,38,35,30,28,24,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,44,41,38,33,30,27,23,18,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,42,38,36,31,27,24,21,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,43,40,36,32,28,25,21,15]];      // Yellow, general (lower triangle, same layout as Purple)
+const MRT_PK_FARE = [[15],[18,15],[23,19,15],[28,25,21,15],[30,28,24,18,15],[34,30,26,22,18,15],[37,34,29,25,22,18,15],[41,38,34,29,26,23,19,15],[44,41,38,32,29,27,24,19,15],[45,44,40,36,32,29,26,23,18,15],[45,45,45,40,38,35,31,27,24,21,15],[45,45,45,43,40,37,34,29,26,23,18,15],[45,45,44,39,36,34,30,26,23,19,25,27,15],[45,45,45,41,39,36,32,28,25,22,27,29,18,15],[45,45,45,44,41,39,36,31,28,25,29,32,21,18,15],[45,45,45,45,43,41,38,34,30,27,32,35,23,21,18,15],[45,45,45,45,45,43,40,36,32,29,35,37,26,23,21,18,15],[45,45,45,45,45,45,43,39,36,32,38,40,28,26,24,21,18,15],[45,45,45,45,45,45,45,41,38,35,39,42,30,28,26,23,21,17,15],[45,45,45,45,45,45,45,45,43,40,44,45,36,34,30,28,26,23,21,15],[45,45,45,45,45,45,45,45,45,42,45,45,39,37,34,31,29,26,24,18,15],[45,45,45,45,45,45,45,45,45,44,45,45,41,39,36,34,31,28,26,21,17,15],[45,45,45,45,45,45,45,45,45,45,45,45,44,42,40,37,35,31,29,25,22,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,44,42,40,37,35,32,27,24,22,18,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,42,40,37,36,30,27,25,22,18,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,43,41,39,34,30,28,25,22,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,44,43,38,35,32,29,26,23,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,42,39,37,34,30,28,24,21,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,44,42,38,36,32,29,25,21,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,44,41,38,36,32,28,24,18,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,42,39,36,32,27,23,19,15],[45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,45,42,39,35,30,25,23,18,15]];      // Pink, general: rows and columns follow PK01-PK10, MT01, MT02, PK11-PK30
+const MRT_CHAIN = ['y', 'b', 'p', 'k'];      // the lines meet in this order: Yellow–Blue at Lat Phrao, Blue–Purple at Tao Poon, Purple–Pink at Nonthaburi Civic Center
+const MRT_IC = [{ y: 0, b: 14 }, { b: 9, p: 15 }, { p: 10, k: 0 }];      // the interchange station's place on each line, between chain neighbours 0-1, 1-2, 2-3
+const G = (g, st, se) => ({ general: g, student: st, senior: se });
+const MRT_DISC = { bp: G(14, 13, 7), pb: G(14, 13, 7), by: G(15, 15, 8), yb: G(14, 13, 7), pk: G(15, 15, 8), kp: G(14, 13, 7) };      // interchange discount on one EMV card, by the direction of the change
+const mrtAdj = (() => {      // Blue: Tha Phra (0) joins Charan 13 (1), Itsaraphap (31) and Bang Phai (32): the line is a loop plus a western tail
+  const n = MRT_BL.length, g = Array.from({ length: n }, () => []), ln = (a, b) => { g[a].push(b); g[b].push(a); };
+  for (let i = 0; i < 31; i++) ln(i, i + 1);
+  ln(31, 0); ln(0, 32);
+  for (let i = 32; i < n - 1; i++) ln(i, i + 1);
+  return g;
+})();
+function mrtHops(a, b) {     // fewest stations between two Blue stations (breadth-first over the loop)
+  if (a === b) return 0;
+  const d = new Array(MRT_BL.length).fill(-1); d[a] = 0; const q = [a];
+  while (q.length) { const x = q.shift(); for (const y of mrtAdj[x]) if (d[y] < 0) { d[y] = d[x] + 1; if (y === b) return d[y]; q.push(y); } }
+  return 0;
+}
+let fareForceGen = false;   // "no discount card today": the next fare is worked out at the regular price
+const userFareType = sys => { const pr = settings.profile || {}, t = (pr.fareTypes && pr.fareTypes[sys]) || pr.fareType; return t === 'student' || t === 'senior' ? t : 'general'; };   // one passenger type per system (older saves had a single one)
+const fareType = sys => fareForceGen ? 'general' : userFareType(sys);
+const fareSysOf = i => i >= ARL0 ? 'arl' : i >= 106 ? 'bts' : 'mrt';
+const mrtPay = (base, ty, ln) => ty === 'student' ? ((ln === 'b' || ln === 'p') ? Math.floor((base * 9 + 5) / 10) : base) : ty === 'senior' ? Math.ceil(base / 2) : base;   // senior 50% off; student 10% off on Blue and Purple only (Yellow and Pink have none), to the nearest baht
+const mrtLines = i => i >= 106 ? {} : i < 38 ? (i === 9 ? { b: i, p: 15 } : i === 14 ? { b: i, y: 0 } : { b: i }) : i < 53 ? (i === 48 ? { p: i - 38, k: 0 } : { p: i - 38 }) : i < 84 ? { k: i - 52 } : { y: i - 83 };   // station → its position on each line it is on
+const MRT_MAT = { p: MRT_PP_FARE, y: MRT_YL_FARE, k: MRT_PK_FARE };
+function mrtLeg(line, a, b) {
+  if (line === 'b') { const hops = mrtHops(a, b); return { line, hops, base: MRT_FARE[Math.min(hops, 12)] || 0 }; }
+  return { line, hops: Math.abs(a - b), base: a === b ? 0 : MRT_MAT[line][Math.max(a, b)][Math.min(a, b)] };
+}
+function mrtFare(a, b) {
+  if (a >= ARL0 || b >= ARL0) {
+    const th = curLang() === 'th';
+    if (!(a >= ARL0 && b >= ARL0)) return { hops: 0, base: 0, fare: 0, type: fareType('arl'), approx: false, detail: th ? 'แอร์พอร์ตลิงก์คิดค่าโดยสารแยกจากรถไฟฟ้าสายอื่น' : 'Airport Rail Link is charged separately from the other lines', note: th ? 'เลือกสองสถานีของแอร์พอร์ตลิงก์' : 'Pick two Airport Rail Link stations.' };
+    const h = Math.abs(a - b), base = 15 + 5 * (h - 1), ty = fareType('arl');
+    const fare = ty === 'student' ? Math.round(base * 0.8) : ty === 'senior' ? Math.ceil(base / 2) : base;      // student 20% off, senior 50% off (ARL fare table)
+    const tl = ty === 'student' ? (th ? 'นักเรียน/นักศึกษา' : 'Student') : ty === 'senior' ? (th ? 'ผู้สูงอายุ' : 'Senior') : (th ? 'บุคคลทั่วไป' : 'General');
+    const approx = ty === 'senior' && base % 10 !== 0;      // half of 15/25/35/45 is not a whole baht: the rounding is a guess
+    return { hops: h, base, fare, type: ty, approx, detail: (th ? h + ' สถานี · แอร์พอร์ตลิงก์ · ' : h + (h === 1 ? ' station' : ' stations') + ' · Airport Rail Link · ') + tl, note: (approx ? (th ? 'ผู้สูงอายุลด 50% ปัดเศษเป็นค่าประมาณ · ' : 'Senior 50% off; the rounding is estimated · ') : '') + (th ? 'นักเรียนลด 20% ผู้สูงอายุลด 50% จากราคาทั่วไป' : 'Students 20% off, seniors 50% off the standard fare.') };
+  }
+  if (a >= 106 && b >= 106) return btsFare(a, b);
+  if (a >= 106 || b >= 106) { const th = curLang() === 'th'; return { hops: 0, base: 0, fare: 0, type: fareType('mrt'), approx: false, detail: th ? 'BTS กับ MRT คิดค่าโดยสารแยกกัน' : 'BTS and MRT are charged separately', note: th ? 'เลือกสองสถานีในระบบเดียวกัน (MRT หรือ BTS)' : 'Pick two stations in the same system (MRT or BTS).' }; }
+  const A = mrtLines(a), B = mrtLines(b), ty = fareType('mrt'), th = curLang() === 'th', CH = l => MRT_CHAIN.indexOf(l);
+  let best = null;
+  for (const la in A) for (const lb in B) { const d = Math.abs(CH(la) - CH(lb)); if (!best || d < best.d) best = { la, lb, d }; }
+  const dir = CH(best.lb) >= CH(best.la) ? 1 : -1, lines = [];
+  for (let c = CH(best.la); ; c += dir) { lines.push(MRT_CHAIN[c]); if (c === CH(best.lb)) break; }
+  const ic = (l1, l2, ln) => MRT_IC[Math.min(CH(l1), CH(l2))][ln];
+  const legs = [];
+  let disc = 0, discGen = 0;
+  lines.forEach((ln, k) => {
+    legs.push(mrtLeg(ln, k === 0 ? A[ln] : ic(lines[k - 1], ln, ln), k === lines.length - 1 ? B[ln] : ic(ln, lines[k + 1], ln)));
+    if (k > 0) { const d = MRT_DISC[lines[k - 1] + ln]; disc += d[ty]; discGen += d.general; }
+  });
+  const base = legs.reduce((s, l) => s + l.base, 0) - discGen;        // general total
+  const fare = legs.reduce((s, l) => s + mrtPay(l.base, ty, l.line), 0) - disc;
+  const NAMES = { b: ['สายสีน้ำเงิน', 'Blue Line'], p: ['สายสีม่วง', 'Purple Line'], y: ['สายสีเหลือง', 'Yellow Line'], k: ['สายสีชมพู', 'Pink Line'] };
+  const ln = l => NAMES[l][th ? 0 : 1];
+  const tl = ty === 'student' ? (th ? 'นักเรียน/นักศึกษา' : 'Student') : ty === 'senior' ? (th ? 'ผู้สูงอายุ' : 'Senior') : (th ? 'บุคคลทั่วไป' : 'General');
+  const st = n => th ? n + ' สถานี' : n + (n === 1 ? ' station' : ' stations');
+  const detail = legs.length === 1
+    ? st(legs[0].hops) + ' · ' + ln(legs[0].line) + ' · ' + tl
+    : legs.map(l => ln(l.line) + ' ' + mrtPay(l.base, ty, l.line)).join(' + ') + ' − ' + (th ? 'ส่วนลดเปลี่ยนสาย ' : 'interchange discount ') + disc + ' · ' + tl;
+  const note = legs.length === 1 ? (th ? 'เปลี่ยนประเภทผู้โดยสารได้ในตั้งค่า' : 'Change the passenger type in Settings.')
+    : (th ? 'ส่วนลดเปลี่ยนสายใช้เมื่อแตะบัตร EMV ใบเดียวกันทุกสาย' : 'The interchange discount applies when you tap the same EMV card on every line.');
+  return { hops: legs.reduce((s, l) => s + l.hops, 0), base, fare, type: ty, approx: false, detail, note };
+}
+
+/* ---- BTS Sukhumvit + Silom: core fare by stations (17–47), extensions N9–N24 · E10–E23 · S9–S12 by the extension table, combined trips capped ---- */
+const BTS_SK = [['คูคต','Khu Khot'],['แยก คปอ.','Yaek Kor Por Aor'],['พิพิธภัณฑ์กองทัพอากาศ','Royal Thai Air Force Museum'],['โรงพยาบาลภูมิพลอดุลยเดช','Bhumibol Adulyadej Hospital'],['สะพานใหม่','Saphan Mai'],['สายหยุด','Sai Yut'],['พหลโยธิน 59','Phahon Yothin 59'],['วัดพระศรีมหาธาตุ','Wat Phra Sri Mahathat'],['กรมทหารราบที่ 11','11th Infantry Regiment'],['บางบัว','Bang Bua'],['กรมป่าไม้','Royal Forest Department'],['มหาวิทยาลัยเกษตรศาสตร์','Kasetsart University'],['เสนานิคม','Sena Nikhom'],['รัชโยธิน','Ratchayothin'],['พหลโยธิน 24','Phahon Yothin 24'],['ห้าแยกลาดพร้าว','Ha Yaek Lat Phrao'],['หมอชิต','Mo Chit'],['สะพานควาย','Saphan Khwai'],['อารีย์','Ari'],['สนามเป้า','Sanam Pao'],['อนุสาวรีย์ชัยสมรภูมิ','Victory Monument'],['พญาไท','Phaya Thai'],['ราชเทวี','Ratchathewi'],['สยาม','Siam'],['ชิดลม','Chit Lom'],['เพลินจิต','Phloen Chit'],['นานา','Nana'],['อโศก','Asok'],['พร้อมพงษ์','Phrom Phong'],['ทองหล่อ','Thong Lo'],['เอกมัย','Ekkamai'],['พระโขนง','Phra Khanong'],['อ่อนนุช','On Nut'],['บางจาก','Bang Chak'],['ปุณณวิถี','Punnawithi'],['อุดมสุข','Udom Suk'],['บางนา','Bang Na'],['แบริ่ง','Bearing'],['สำโรง','Samrong'],['ปู่เจ้า','Pu Chao'],['ช้างเอราวัณ','Chang Erawan'],['โรงเรียนนายเรือ','Royal Thai Naval Academy'],['ปากน้ำ','Pak Nam'],['ศรีนครินทร์','Srinagarindra'],['แพรกษา','Phraek Sa'],['สายลวด','Sai Luat'],['เคหะฯ','Kheha']];      // north to south: N24…N9, N8, N7, N5…N1, CEN (Siam), E1…E23 (47 stations; N6 was never built)
+const BTS_SL = [['สนามกีฬาแห่งชาติ','National Stadium'],['ราชดำริ','Ratchadamri'],['ศาลาแดง','Sala Daeng'],['ช่องนนทรี','Chong Nonsi'],['เซนต์หลุยส์','Saint Louis'],['สุรศักดิ์','Surasak'],['สะพานตากสิน','Saphan Taksin'],['กรุงธนบุรี','Krung Thon Buri'],['วงเวียนใหญ่','Wongwian Yai'],['โพธิ์นิมิตร','Pho Nimit'],['ตลาดพลู','Talat Phlu'],['วุฒากาศ','Wutthakat'],['บางหว้า','Bang Wa']];      // Silom: W1, S1…S12 (Siam is the junction)
+const BTS0 = 106, BTS_N = BTS_SK.length;      // station numbers 106-152 Sukhumvit · 153-165 Silom
+const BTS_CORE = [0, 17, 25, 28, 32, 35, 40, 43, 47];      // core section (N8–E9, W1–S8), general, by stations travelled (8 or more = 47)
+const BTS_EXT = [0, 17, 19, 22, 24, 27, 29, 32, 34, 37, 39, 42, 44, 45];      // extension, general, by stations beyond the core (13 or more = 45)
+const BTS_CAP = { general: 65, student: 60, senior: 33 };      // combined core + extension fares never exceed this
+const btsCoord = i => { const j = i - BTS0; return j < BTS_N ? { s: 0, p: j } : { s: 1, p: j === BTS_N ? 0 : j - BTS_N + 1 }; };      // Silom: W1 = 0, Siam = 1, S1 = 2 … S12 = 13
+function btsHops(a, b) {
+  const A = btsCoord(a), B = btsCoord(b);
+  if (A.s === B.s) return Math.abs(A.p - B.p);
+  return A.s === 0 ? Math.abs(A.p - 23) + Math.abs(1 - B.p) : Math.abs(B.p - 23) + Math.abs(1 - A.p);
+}
+function btsZone(i) {      // core station, or an extension station with its distance from the core boundary (N8 · E9 · S8)
+  const c = btsCoord(i);
+  if (c.s === 0) return c.p < 16 ? { core: false, br: 'n', h: 16 - c.p, entry: BTS0 + 16 } : c.p > 32 ? { core: false, br: 'e', h: c.p - 32, entry: BTS0 + 32 } : { core: true, entry: i };
+  return c.p > 9 ? { core: false, br: 's', h: c.p - 9, entry: BTS0 + BTS_N + 8 } : { core: true, entry: i };
+}
+const BTS_NC = ['N24','N23','N22','N21','N20','N19','N18','N17','N16','N15','N14','N13','N12','N11','N10','N9','N8','N7','N5','N4','N3','N2','N1','CEN'];
+const btsCode = i => i >= BTS_G0 ? 'G' + (i - BTS_G0 + 1) : (() => { const c = btsCoord(i); return c.s === 0 ? (c.p < 24 ? BTS_NC[c.p] : 'E' + (c.p - 23)) : (c.p === 0 ? 'W1' : 'S' + (c.p - 1)); })();
+const BTS_GD = [['กรุงธนบุรี (สายสีทอง)','Krung Thon Buri (Gold)'],['เจริญนคร','Charoen Nakhon'],['คลองสาน','Khlong San']];      // Gold Line phase 1, G1-G3: 17 baht flat (9 for seniors), its own fare
+const BTS_G0 = BTS0 + BTS_N + 13;      // station numbers 166-168
+const ARL_ST = [['พญาไท','Phaya Thai'],['ราชปรารภ','Ratchaprarop'],['มักกะสัน','Makkasan'],['รามคำแหง','Ramkhamhaeng'],['หัวหมาก','Hua Mak'],['บ้านทับช้าง','Ban Thap Chang'],['ลาดกระบัง','Lat Krabang'],['สุวรรณภูมิ','Suvarnabhumi']];      // Airport Rail Link, A8 → A1: 15 baht for 1 station, then +5 per station (45 at most)
+const ARL0 = BTS_G0 + 3;      // station numbers 169-176
+MRT_ALL = MRT_ALL.concat(BTS_SK, BTS_SL, BTS_GD, ARL_ST);
+function btsFare(a, b) {
+  const ga = a >= BTS_G0, gb = b >= BTS_G0, th0 = curLang() === 'th';
+  if (ga || gb) {
+    if (!(ga && gb)) return { hops: 0, base: 0, fare: 0, type: fareType('bts'), approx: false, detail: th0 ? 'สายสีทองคิดค่าโดยสารแยกจาก BTS สายอื่น' : 'The Gold Line is charged separately from the other BTS lines', note: th0 ? 'เลือกสถานีสายสีทองทั้งสองฝั่ง หรือสายสุขุมวิท/สีลมทั้งสองฝั่ง' : 'Pick two Gold Line stations, or two Sukhumvit/Silom stations.' };
+    const ty = fareType('bts'), fare = ty === 'senior' ? 9 : 17, tl = ty === 'student' ? (th0 ? 'นักเรียน/นักศึกษา' : 'Student') : ty === 'senior' ? (th0 ? 'ผู้สูงอายุ' : 'Senior') : (th0 ? 'บุคคลทั่วไป' : 'General');
+    return { hops: Math.abs(a - b), base: 17, fare, type: ty, approx: false, detail: (th0 ? 'สายสีทอง 17 บาทตลอดสาย · ' : 'Gold Line flat fare · ') + tl, note: th0 ? 'ผู้สูงอายุ 60 ปีขึ้นไปและทหารผ่านศึก 9 บาท ไม่มีส่วนลดนักเรียน (ราคามีผล 1 ม.ค. 2569)' : 'Seniors 60+ and veterans pay 9; no student discount (fare effective 1 Jan 2569).' };
+  }
+  const ty = fareType('bts'), th = curLang() === 'th', za = btsZone(a), zb = btsZone(b), parts = [];
+  const ext = h => ({ k: 'ext', hops: h, base: BTS_EXT[Math.min(h, 13)] });
+  if (!za.core && !zb.core && za.br === zb.br) parts.push(ext(Math.abs(za.h - zb.h)));      // both on the same extension: the extension table alone
+  else {
+    if (!za.core) parts.push(ext(za.h));
+    if (!zb.core) parts.push(ext(zb.h));
+    if (za.entry !== zb.entry) {
+      const h = btsHops(za.entry, zb.entry), sp = [BTS0 + BTS_N + 6, BTS0 + BTS_N + 8].every(x => x === za.entry || x === zb.entry);      // Saphan Taksin ↔ Wongwian Yai is 17 in the gazette table
+      parts.unshift({ k: 'core', hops: h, base: sp ? 17 : BTS_CORE[Math.min(h, 8)] });
+    }
+  }
+  const pay = x => ty === 'student' ? Math.ceil(x * 0.7) : ty === 'senior' ? Math.ceil(x / 2) : x;      // 70% / 50% of the general fare (matches the extension table)
+  const sum = ty === 'general' ? parts.reduce((s, x) => s + x.base, 0) : parts.reduce((s, x) => s + pay(x.base), 0);
+  const gen = Math.min(parts.reduce((s, x) => s + x.base, 0), BTS_CAP.general);
+  const cap = BTS_CAP[ty], fare = Math.min(sum, cap), capped = sum > cap;
+  const hasCore = parts.some(x => x.k === 'core');
+  const tl = ty === 'student' ? (th ? 'นักเรียน/นักศึกษา' : 'Student') : ty === 'senior' ? (th ? 'ผู้สูงอายุ' : 'Senior') : (th ? 'บุคคลทั่วไป' : 'General');
+  const hops = parts.reduce((s, x) => s + x.hops, 0), st = n => th ? n + ' สถานี' : n + (n === 1 ? ' station' : ' stations');
+  const nm = { core: th ? 'ช่วงหลัก' : 'Core', ext: th ? 'ต่อขยาย' : 'Extension' };
+  const detail = st(hops) + ' · ' + (parts.length > 1 ? parts.map(x => nm[x.k] + ' ' + pay(x.base)).join(' + ') + (capped ? ' → ' + cap : '') : 'BTS') + ' · ' + tl;
+  const approx = ty !== 'general' && hasCore;
+  const note = (approx ? (th ? 'ส่วนลดช่วงหลักของนักเรียน/ผู้สูงอายุเป็นค่าประมาณ (ส่วนต่อขยายตามตารางจริง) · ' : 'Student/senior discounts on the core section are estimated (extensions follow the table) · ') : '')
+    + (th ? 'ตารางนี้อาจเปลี่ยนตั้งแต่ 1 ม.ค. 2570 (ค่าโดยสารร่วม)' : 'These fares may change from 1 Jan 2027 (unified fare).');
+  return { hops, base: gen, fare, type: ty, approx, detail, note };
+}
+const PKC = ['PK02','PK03','PK04','PK05','PK06','PK07','PK08','PK09','PK10','MT01','MT02'].concat(Array.from({ length: 20 }, (_, k) => 'PK' + (k + 11)));
+const fareCode = i => i >= ARL0 ? 'A' + (8 - (i - ARL0)) : i >= 106 ? btsCode(i) : i === 9 ? 'BL10 · PP16' : i === 14 ? 'BL15 · YL01' : i === 48 ? 'PP11 · PK01' : i < 38 ? 'BL' + String(i + 1).padStart(2, '0') : i < 53 ? 'PP' + String(i - 37).padStart(2, '0') : i < 84 ? PKC[i - 53] : 'YL' + String(i - 82).padStart(2, '0');
+const fareStations = () => MRT_ALL.map((s, i) => ({ i, th: s[0], en: s[1], code: fareCode(i), ln: i >= ARL0 ? 'a' : i >= 166 ? 'g' : i >= 106 ? (i === 129 ? 'ul' : i < 153 ? 'u' : 'l') : Object.keys(mrtLines(i)).join('') }));
+
 window.__chrome = {
   entry: entryAction,
   screen: screenAction,
@@ -3078,6 +3669,41 @@ window.__chrome = {
     if (gf && /^data:image\//.test(String(dataUrl))) { gf.photo = String(dataUrl); pushChrome(); return; }
     if (/^data:image\//.test(String(dataUrl))) { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },
   imported(name, text) { importData(name, text); },
+  qr(amount) {       // called by the native QR sheet: payload for the saved PromptPay number (+ optional amount)
+    const pr = settings.profile || {};
+    return { p: ppPayload(pr.pp, String(amount || '').replace(/[^\d.]/g, '')), name: profileName() || '', id: String(pr.pp || ''), acc: ppAccount() };
+  },
+  fareInfo() {       // the native fare sheet asks for the station list, the saved stations and the passenger type
+    const last = LS.get('fareLast', {});
+    const n = MRT_ALL.length, ok = v => Number.isInteger(v) && v >= 0 && v < n;
+    const th = curLang() === 'th', cat = String(ui.category || ''), isB = /BTS/i.test(cat), isM = /MRT/i.test(cat), isA = /ARL|Airport|แอร์พอร์ต/i.test(cat), sys = isA && !isB && !isM ? 'arl' : isB && !isM ? 'bts' : isM && !isB ? 'mrt' : 'both';
+    const rec = LS.get('fareRecent', []).filter(v => Number.isInteger(v) && v >= 0 && v < n);
+    return { st: fareStations(), recent: rec, from: ok(last.a) ? last.a : -1, to: ok(last.b) ? last.b : -1, type: userFareType(sys === 'arl' ? 'arl' : sys === 'bts' ? 'bts' : 'mrt'), types: { mrt: userFareType('mrt'), bts: userFareType('bts'), arl: userFareType('arl') }, sys, title: sys === 'arl' ? (th ? 'ค่าโดยสารแอร์พอร์ตลิงก์' : 'Airport Rail Link fares') : sys === 'bts' ? (th ? 'ค่าโดยสาร BTS' : 'BTS fares') : sys === 'mrt' ? (th ? 'ค่าโดยสาร MRT' : 'MRT fares') : (th ? 'ค่าโดยสาร MRT · BTS' : 'MRT · BTS fares'), asof: sys === 'arl' ? (th ? 'ตารางค่าโดยสารแอร์พอร์ตลิงก์ 15–45 บาท' : 'Airport Rail Link fares, 15–45 baht') : sys === 'bts' ? (th ? 'ตารางค่าโดยสารจาก BTS (มีผล 1 พ.ย. 2568)' : 'BTS fare tables (effective 1 Nov 2568)') : sys === 'mrt' ? (th ? 'ตารางค่าโดยสารจาก รฟม. (สายสีน้ำเงินมีผล 3 ก.ค. 2569)' : 'MRTA fare tables (Blue Line effective 3 Jul 2569)') : (th ? 'ตารางค่าโดยสารจาก รฟม. และ BTS' : 'Fare tables from MRTA and BTS') };
+  },
+  fare(a, b, regular) { a = Number(a); b = Number(b); const n = MRT_ALL.length; if (!(a >= 0 && a < n && b >= 0 && b < n) || a === b) return { hops: 0, fare: 0, base: 0, type: userFareType(fareSysOf(a)) }; fareForceGen = !!regular; try { return mrtFare(a, b); } finally { fareForceGen = false; } },
+  fareUse(a, b, regular) {    // fill the amount and note of the travel entry with the worked-out fare
+    a = Number(a); b = Number(b); const n = MRT_ALL.length;
+    if (!(a >= 0 && a < n && b >= 0 && b < n) || a === b) return false;
+    LS.set('fareLast', { a, b });
+    LS.set('fareRecent', [b, a].concat(LS.get('fareRecent', []).filter(v => v !== a && v !== b)).slice(0, 6));
+    fareForceGen = !!regular; let r; try { r = mrtFare(a, b); } finally { fareForceGen = false; }
+    const th = curLang() === 'th', nm = i => MRT_ALL[i][th ? 0 : 1];
+    entryFill = String(r.fare); entryNote = (a >= ARL0 ? 'ARL ' : a >= 106 ? 'BTS ' : 'MRT ') + nm(a) + ' → ' + nm(b);
+    $('#amount').value = entryFill; $('#note').value = entryNote; sizeAmount();
+    entryClear++; renderEntry();
+    return true;
+  },
+  openPay() { ui.viaProfile = false; openSettings('pay'); },
+  qrReceive(amount, note) {      // the person confirmed the money arrived: record it as income in the chosen account
+    const amt = parseAmount(String(amount || '')), acc = ppAccount();
+    if (!(amt > 0)) return false;
+    if (!acc) { toast('Add an account in Settings first'); return false; }
+    const t = { id: uid(), date: todayStr(), type: 'income', amount: amt, method: 'account', account: acc, category: NONE, sub: '', note: String(note || '').trim().slice(0, 120) || 'PromptPay', travel: 0, createdAt: new Date().toISOString() };
+    tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); saveQueue();
+    toast('✓ Saved ' + baht(amt)); sync(); render();
+    return true;
+  },
+  slip(lines, thai) { try { applySlip(Array.isArray(lines) ? lines : [], thai); } catch (e) { toast("Couldn't read this slip"); } },
   googleResult(token, err) { googleResult(token, err); },
   auth(kind, v) {
     const o = (v && typeof v === 'object') ? v : {};
@@ -3219,7 +3845,7 @@ $('#listEditors').addEventListener('click', e => {
 });
 const goBack = () => {
   if (ui.page === 'settings' && !ui.leaving) {
-    if (ui.settingsSub === 'tax' && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
+    if ((ui.settingsSub === 'tax' || ui.settingsSub === 'pay') && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
     if (ui.settingsSub) { ui.settingsSub = ui.settingsSub === 'taxinc' ? 'tax' : ''; render(); return; }   // back from a Settings sub-page
     saveSettingsForm(); return;   // going back from Settings = save
   }
