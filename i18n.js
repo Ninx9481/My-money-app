@@ -1,6 +1,7 @@
 /* สร้างโดย i18n/build_i18n.py จาก translations-th.md — อย่าแก้ไฟล์นี้ตรงๆ */
 (function () {
 const TH = {
+"How to use": "วิธีใช้",
 "Fare type": "ประเภทผู้โดยสาร",
 "Passenger type": "ประเภทผู้โดยสาร",
 "General": "บุคคลทั่วไป",

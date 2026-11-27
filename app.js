@@ -2089,7 +2089,7 @@ function profileModel(colors) {
   { const st = chromeSync.state, bad = st === 'err';
     secs.push({ header: { title: 'Sync' }, footer: st === 'warn' ? 'The small icon next to the title shows when entries are waiting to upload. They upload by themselves once you are back online.' : bad ? 'The small red icon next to the title means something needs attention.' : '',
       rows: [{ type: 'row', id: 'psync', tap: true, title: 'Sync now', value: chromeSync.text || '', vk: bad ? 'neg' : 'muted', chevron: 'right', light: true }] }); }
-  secs.push({ rows: [{ type: 'row', id: 'tax', tap: true, title: 'Tax', value: '', vk: 'muted', chevron: 'right', light: true }, { type: 'row', id: 'settings', tap: true, title: 'Settings', value: '', vk: 'muted', chevron: 'right', light: true }] });
+  secs.push({ rows: (window.WEBUI ? [{ type: 'row', id: 'help', tap: true, title: 'How to use', value: '', vk: 'muted', chevron: 'right', light: true }] : []).concat([{ type: 'row', id: 'tax', tap: true, title: 'Tax', value: '', vk: 'muted', chevron: 'right', light: true }, { type: 'row', id: 'settings', tap: true, title: 'Settings', value: '', vk: 'muted', chevron: 'right', light: true }]) });
   return { page: 'profile', colors, sections: secs };
 }
 setInterval(() => { if (ui.page === 'profile' && !document.hidden) pushChrome(); }, 15000);
@@ -2404,12 +2404,55 @@ function summaryModel(colors) {
 const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['merchants', 'Shops & apps'], ['people', 'People']];
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
-  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
+  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
 const settingsTitle = () => (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
   const t = ['mrt', 'bts', 'arl'].map(userFareType);
   return t[0] === t[1] && t[1] === t[2] ? FARE_TL[t[0]] : 'Custom';
+}
+
+/* ================= How to use (web): shown from Profile; the same text feeds the first-run tour in webui.js ================= */
+const HELP = [
+  { id: 'start', t: ['Record an entry', 'บันทึกรายการ'],
+    b: ['Open the Add tab.\n• Pick Expense, Income, Travel or Transfer.\n• Type the amount, choose how you paid (Account, Cash or Credit card), then a category. A shop or app is optional.\n• Add a note or change the date if you need to, then tap Save.\nTip: in Settings, tap ★ next to the accounts, categories and shops you use most. The Add page then shows only those, and the arrow reveals the rest.',
+        'เปิดแท็บ Add (เพิ่ม)\n• เลือก รายจ่าย รายรับ เดินทาง หรือโอนเงิน\n• ใส่จำนวนเงิน เลือกวิธีจ่าย (บัญชี เงินสด หรือบัตรเครดิต) แล้วเลือกหมวด ส่วนร้านค้า/แอพจะเลือกหรือไม่ก็ได้\n• ใส่โน้ตหรือเปลี่ยนวันที่ถ้าต้องการ แล้วกดบันทึก\nเคล็ดลับ: ในตั้งค่า กด ★ ข้างบัญชี หมวด และร้านที่ใช้บ่อย หน้า Add จะแสดงเฉพาะที่ติดดาว และกดลูกศรเพื่อดูที่เหลือ'] },
+  { id: 'travel', t: ['Travel and train fares', 'การเดินทางและค่ารถไฟฟ้า'],
+    b: ['Choose Travel, then a travel type such as MRT, BTS or Airport Link. A "Calculate train fare" button appears.\n• Pick the start and end station. The fare follows the published tables.\n• Tap "Use this fare" to fill in the amount and note.\n• Set your passenger type (General, Student or Senior) for each system in Settings → Fare type.\n• Forgot your discount card today? Tick "No discount card today" to use the regular fare.',
+        'เลือก เดินทาง แล้วเลือกประเภท เช่น MRT, BTS หรือแอร์พอร์ตลิงก์ จะมีปุ่ม "คำนวณค่าโดยสารรถไฟฟ้า"\n• เลือกสถานีต้นทางและปลายทาง ราคาเป็นไปตามตารางที่ประกาศ\n• กด "ใช้ค่าโดยสารนี้" เพื่อเติมจำนวนเงินและโน้ตให้\n• ตั้งประเภทผู้โดยสาร (บุคคลทั่วไป นักเรียน หรือผู้สูงอายุ) แยกตามระบบได้ที่ ตั้งค่า → ประเภทผู้โดยสาร\n• วันไหนลืมบัตรส่วนลด ติ๊ก "วันนี้ไม่มีบัตรส่วนลด" เพื่อคิดราคาปกติ'] },
+  { id: 'bills', t: ['Bills and subscriptions', 'บิลและสมาชิก'],
+    b: ['The Bills tab keeps your regular payments: bills, subscriptions and card installments.\n• Add one with its amount and due day.\n• When you pay, mark it paid. You can enter the real amount for that month.\n• Items that are due soon show up on the Add page.',
+        'แท็บ Bills เก็บรายการที่จ่ายเป็นประจำ ทั้งบิล สมาชิก และผ่อนบัตร\n• เพิ่มรายการพร้อมจำนวนเงินและวันครบกำหนด\n• ตอนจ่ายให้กดว่าจ่ายแล้ว และใส่ยอดจริงของเดือนนั้นได้\n• รายการที่ใกล้ครบกำหนดจะแจ้งไว้ที่หน้า Add'] },
+  { id: 'debts', t: ['Debts and splitting bills', 'หนี้และการหารบิล'],
+    b: ['The Debts tab tracks money you lend, borrow or split.\n• Add a person, then record that you lent, borrowed or split a bill.\n• Switch between By person and By item.\n• Record each payment back until it is settled.',
+        'แท็บ Debts ใช้ติดตามเงินที่ให้ยืม ยืม หรือหารกัน\n• เพิ่มบุคคล แล้วบันทึกว่าให้ยืม ยืม หรือหารบิล\n• สลับดูได้ทั้งตามคน (By person) และตามรายการ (By item)\n• บันทึกการจ่ายคืนทีละครั้งจนเคลียร์ครบ'] },
+  { id: 'summary', t: ['Summary and comparing periods', 'สรุปและเทียบช่วงเวลา'],
+    b: ['The Summary tab has three views: Balance, Summary and Goals.\n• Summary shows Day, Week, Month or Year. Use the arrows to move to another period.\n• Cards compare with the previous period and list your top shops.\n• Tap a bar in a chart to see the details.',
+        'แท็บ Summary มี 3 มุมมอง: Balance, Summary และ Goals\n• มุมมอง Summary ดูได้ตามวัน สัปดาห์ เดือน หรือปี กดลูกศรเพื่อย้ายช่วง\n• มีการ์ดเทียบกับช่วงก่อนหน้าและร้านที่ใช้บ่อยที่สุด\n• กดแท่งในกราฟเพื่อดูรายละเอียด'] },
+  { id: 'goals', t: ['Savings goals and budget', 'เป้าหมายออมและงบประมาณ'],
+    b: ['• Goals: in Summary, choose Goals and add a target. Progress follows the balance of the account you link.\n• Budget: in Summary, tap "Set budget" to set a monthly limit per category.',
+        '• เป้าหมาย: ใน Summary เลือก Goals แล้วเพิ่มเป้าหมาย ความคืบหน้าจะตามยอดของบัญชีที่ผูกไว้\n• งบประมาณ: ใน Summary กด "Set budget" เพื่อตั้งวงเงินรายเดือนแต่ละหมวด'] },
+  { id: 'qr', t: ['PromptPay QR', 'QR พร้อมเพย์'],
+    b: ['• Set your phone or ID number in Settings → PromptPay QR, and choose the account that receives money.\n• Tap the QR button at the top. Type an amount if you want one, and anyone can scan it with a banking app.\n• When the money arrives, tap "Received" to record it as income.',
+        '• ตั้งเบอร์โทรหรือเลขบัตรประชาชนที่ ตั้งค่า → PromptPay QR และเลือกบัญชีที่รับเงิน\n• กดปุ่ม QR ด้านบน ใส่จำนวนเงินถ้าต้องการ แล้วให้อีกฝ่ายสแกนด้วยแอพธนาคาร\n• เมื่อเงินเข้าแล้ว กด "ได้รับเงินแล้ว" เพื่อบันทึกเป็นรายรับ'] },
+  { id: 'backup', t: ['Backup and export', 'สำรองข้อมูลและส่งออก'],
+    b: ['In Settings → Backup & restore you can save a full backup, export your entries as CSV for Excel, and restore from a backup file.',
+        'ใน ตั้งค่า → Backup & restore สำรองข้อมูลทั้งหมด ส่งออกรายการเป็น CSV เพื่อเปิดใน Excel และกู้คืนจากไฟล์สำรองได้'] },
+  { id: 'sync', t: ['Sync and your account', 'การซิงก์และบัญชีของคุณ'],
+    b: ['Sign in with your account and your data syncs by itself. Entries made offline are saved on this device and upload when you are back online. The small dot beside the title shows the status.',
+        'ล็อกอินด้วยบัญชีของคุณ ข้อมูลจะซิงก์เอง รายการที่บันทึกตอนออฟไลน์จะเก็บไว้ในเครื่องก่อน แล้วอัปโหลดเมื่อกลับมาออนไลน์ จุดเล็กข้างชื่อหน้าแสดงสถานะ'] },
+  { id: 'iphone', t: ['iPhone app only', 'เฉพาะแอป iPhone'],
+    b: ['These need the iPhone app: scanning a bank slip, home-screen widgets, reminder and weekly/monthly summary notifications, and the Face ID lock.',
+        'ฟีเจอร์เหล่านี้ใช้ได้เฉพาะแอป iPhone: สแกนสลิปธนาคาร วิดเจ็ตหน้าจอหลัก แจ้งเตือนบิลและสรุปรายสัปดาห์/เดือน และล็อกด้วย Face ID'] }
+];
+window.__help = HELP;
+function helpModel(base) {
+  const th = curLang() === 'th', i = th ? 1 : 0;
+  const secs = [{ footer: th ? 'แตะหัวข้อด้านล่างเพื่ออ่านทีละเรื่อง' : '', rows: [{ type: 'note', text: th ? 'วิธีใช้ Lemoney แบบสั้นๆ' : 'A short guide to Lemoney.', nk: 'help' }] }];
+  HELP.forEach(h => secs.push({ header: { title: h.t[i] }, rows: [{ type: 'note', text: h.b[i], nk: 'help' }] }));
+  secs[0].footer = '';
+  secs.push({ rows: [{ type: 'button', id: 'tour', title: th ? 'ดูแนะนำการใช้งานอีกครั้ง' : 'Show the intro tour again', glass: true }] });
+  return Object.assign({ page: 'settings:help', sections: secs }, base);
 }
 function settingsModel(colors) {
   const secs = [];
@@ -2472,6 +2515,7 @@ function settingsModel(colors) {
     return Object.assign({ page: 'settings:pay', sections: secs }, base);
   }
   if (sub === 'account') return accountModel(base);
+  if (sub === 'help') return helpModel(base);
   if (sub === 'backup') return backupModel(base);
   if (sub === 'tax') return taxModel(base);
   if (sub === 'taxinc') return taxIncomeModel(base);
@@ -3143,6 +3187,7 @@ function screenAction(kind, v) {
       else if (v === 'psync') $('#syncBtn').click();
       else if (v === 'settings') { ui.viaProfile = true; $('#settingsBtn').click(); }
       else if (v === 'tax') { ui.viaProfile = true; openSettings('tax'); }
+      else if (v === 'help' && window.WEBUI) { ui.viaProfile = true; openSettings('help'); }
     }
     else if (ui.page === 'balance') showBalanceDetail(v);
     else if (ui.page === 'settings' && String(v).startsWith('ed:')) { const em = String(v).match(/^ed:(\w+):(\d+)$/); if (em) openListEdit(em[1], Number(em[2])); }
@@ -3158,6 +3203,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'subs') { if (String(v).startsWith('pc:')) payCard(String(v).slice(3)); else if (v === 'addplan') { ui.billTab = 'card'; openSub(''); } else payTap(v); }
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
+    else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
     else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e)).map(e => e.id)); } }
     else if (ui.page === 'settings') {
       const fm = String(v).match(/^fav:(\w+):(\d+)$/);
@@ -3845,7 +3891,7 @@ $('#listEditors').addEventListener('click', e => {
 });
 const goBack = () => {
   if (ui.page === 'settings' && !ui.leaving) {
-    if ((ui.settingsSub === 'tax' || ui.settingsSub === 'pay') && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
+    if ((ui.settingsSub === 'tax' || ui.settingsSub === 'pay' || ui.settingsSub === 'help') && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
     if (ui.settingsSub) { ui.settingsSub = ui.settingsSub === 'taxinc' ? 'tax' : ''; render(); return; }   // back from a Settings sub-page
     saveSettingsForm(); return;   // going back from Settings = save
   }

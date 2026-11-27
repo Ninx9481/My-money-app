@@ -553,3 +553,19 @@ body.webui { margin: 0; background: var(--bg); color: var(--text); overflow: hid
 .w-frow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 16px; text-align: left; font-size: 16px; border-top: 1px solid var(--line); }
 .w-frow:first-child { border-top: 0; } .w-frow small { color: var(--muted); font-size: 13px; flex: none; }
 .w-frow:active { background: var(--chip); }
+
+/* ---------- How to use + first-run tour ---------- */
+.w-note-t.help { white-space: pre-line; color: var(--text); font-size: 14.5px; line-height: 1.55; }
+.w-tour { position: absolute; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.45); animation: wfade .2s; }
+.w-tour-card { position: relative; width: 100%; max-width: 380px; background: var(--card); border-radius: 28px; padding: 34px 24px 22px; text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,.35); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.w-tour-ic { width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--trv) 14%, var(--chip)); color: var(--trv); margin-bottom: 4px; }
+.w-tour-card h2 { margin: 0; font-size: 22px; font-weight: 700; }
+.w-tour-card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); white-space: pre-line; min-height: 92px; }
+.w-tour-skip { position: absolute; top: 14px; right: 18px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.w-tour-skip[hidden] { display: none; }
+.w-tour-dots { display: flex; gap: 6px; margin: 6px 0 4px; }
+.w-tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: width .2s, background .2s; }
+.w-tour-dots i.on { width: 20px; border-radius: 4px; background: var(--trv); }
+.w-tour-btns { display: flex; gap: 10px; width: 100%; }
+.w-tour-back { flex: none; padding: 14px 18px; border-radius: 99px; background: var(--chip); font-weight: 600; font-size: 15px; }
+.w-tour-next { flex: 1; background: var(--trv); box-shadow: none; margin-top: 0; }

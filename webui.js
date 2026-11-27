@@ -269,6 +269,7 @@
 
   function apply(m) {
     document.documentElement.lang = m.lang || 'en';
+    try { maybeTour(m); } catch (err) { /* ignore */ }
     const authOn = !!m.auth;
     authEl.hidden = !authOn;
     root.classList.toggle('gated', authOn);
@@ -1168,7 +1169,56 @@
     main();
   }
 
-  window.WEBUI = { post, version: 1 };
+
+  /* ---------- first-run tour (new accounts) ---------- */
+  const TOUR = [
+    { ic: 'plus', t: ['Record in seconds', 'บันทึกได้ในไม่กี่วินาที'],
+      b: ['Type the amount, pick how you paid and a category, then tap Save.\nUse Travel for trips and Transfer to move money between accounts.', 'ใส่จำนวนเงิน เลือกวิธีจ่ายและหมวด แล้วกดบันทึก\nใช้ "เดินทาง" สำหรับค่าเดินทาง และ "โอนเงิน" เมื่อย้ายเงินระหว่างบัญชี'] },
+    { ic: 'star', t: ['Make it yours', 'ปรับให้เป็นของคุณ'],
+      b: ['Add your own accounts, categories and shops in Profile → Settings.\nTap ★ to pin the ones you use most, so the Add page stays short.', 'เพิ่มบัญชี หมวด และร้านค้าของคุณเองที่ โปรไฟล์ → ตั้งค่า\nกด ★ ที่ตัวที่ใช้บ่อย หน้า Add จะได้สั้นและใช้ง่าย'] },
+    { ic: 'train', t: ['Train fares in one tap', 'ค่ารถไฟฟ้าในไม่กี่แตะ'],
+      b: ['Choose MRT, BTS or Airport Link as the travel type, then "Calculate train fare".\nPick two stations and the fare fills in for you.', 'เลือกประเภทเดินทางเป็น MRT, BTS หรือแอร์พอร์ตลิงก์ แล้วกด "คำนวณค่าโดยสารรถไฟฟ้า"\nเลือกสองสถานี ค่าโดยสารจะถูกเติมให้เอง'] },
+    { ic: 'chart', t: ['See where it goes', 'ดูว่าเงินไปไหน'],
+      b: ['Summary shows your day, week, month or year, and compares it with the last period.\nSet a monthly budget and savings goals to stay on track.', 'แท็บ Summary แสดงตามวัน สัปดาห์ เดือน หรือปี และเทียบกับช่วงก่อนหน้า\nตั้งงบประมาณรายเดือนและเป้าหมายออมเพื่อคุมการใช้จ่าย'] },
+    { ic: 'repeat', t: ['And there is more', 'และยังมีอีกมาก'],
+      b: ['Bills and subscriptions, Debts, and a PromptPay QR to receive money.\nOpen Profile → How to use any time to read more.', 'บิลและสมาชิก หนี้ และ QR พร้อมเพย์สำหรับรับเงิน\nเปิด โปรไฟล์ → วิธีใช้ เมื่อไหร่ก็ได้เพื่ออ่านเพิ่มเติม'] }
+  ];
+  let tourEl = null, tourChecked = false;
+  function tour(force) {
+    if (tourEl) return;
+    const th = isTh(), i = th ? 1 : 0;
+    let n = 0;
+    tourEl = h('div', { class: 'w-tour', role: 'dialog', 'aria-modal': 'true' });
+    const finish = () => { store.set('lm.tour', '1'); if (tourEl) tourEl.remove(); tourEl = null; };
+    const draw = () => {
+      const s = TOUR[n], last = n === TOUR.length - 1;
+      tourEl.textContent = '';
+      tourEl.append(h('div', { class: 'w-tour-card' },
+        h('button', { class: 'w-tour-skip', text: th ? 'ข้าม' : 'Skip', hidden: last, onclick: finish }),
+        h('div', { class: 'w-tour-ic' }, svg(s.ic, false, 34)),
+        h('h2', { text: s.t[i] }),
+        h('p', { text: s.b[i] }),
+        h('div', { class: 'w-tour-dots' }, TOUR.map((_, k) => h('i', { class: k === n ? 'on' : '' }))),
+        h('div', { class: 'w-tour-btns' },
+          n > 0 ? h('button', { class: 'w-tour-back', text: th ? 'ย้อนกลับ' : 'Back', onclick: () => { n--; draw(); } }) : null,
+          h('button', { class: 'w-save w-tour-next', text: last ? (th ? 'เริ่มใช้งาน' : 'Get started') : (th ? 'ถัดไป' : 'Next'), onclick: () => { if (last) finish(); else { n++; draw(); } } }))));
+    };
+    root.appendChild(tourEl); draw();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tourEl && alertEl.hidden) { store.set('lm.tour', '1'); tourEl.remove(); tourEl = null; } });
+  function maybeTour(m) {
+    if (tourChecked || store.get('lm.tour', '') || tourEl) return;
+    if (m.auth || m.page !== 'entry') return;
+    tourChecked = true;
+    setTimeout(() => {
+      if (store.get('lm.tour', '') || tourEl) return;
+      const d = D();
+      if (d && d.tx && d.tx.length) { store.set('lm.tour', '1'); return; }   // already using the app: no tour (it is still in Profile → How to use)
+      if (!authEl.hidden) { tourChecked = false; return; }
+      tour();
+    }, 1800);
+  }
+  window.WEBUI = { post, version: 1, tour };
   window.__chrome_ready = () => { const c = $c(); if (c && c.ready) c.ready(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(window.__chrome_ready, 0)); else setTimeout(window.__chrome_ready, 0);
 })();
