@@ -22,6 +22,12 @@
     'Transfer': 'โอนเงิน', 'Account': 'บัญชี', 'Cash': 'เงินสด', 'Amount': 'จำนวนเงิน', 'From': 'จาก', 'To': 'ถึง', 'Swap': 'สลับ', 'Today': 'วันนี้',
     'Unlock': 'ปลดล็อก', 'OK': 'ตกลง', 'Cancel': 'ยกเลิก', 'Sync data': 'ซิงก์ข้อมูล', 'Recent entries': 'รายการล่าสุด', 'Settings': 'ตั้งค่า',
     'Or sign in with': 'หรือเข้าสู่ระบบด้วย', 'Or sign up with': 'หรือสมัครด้วย', 'Continue with Google': 'ดำเนินการต่อด้วย Google',
+    'Receive money (QR)': 'รับเงิน (QR)', 'Amount (optional)': 'จำนวนเงิน (ไม่ใส่ก็ได้)', 'Share': 'แชร์', 'PromptPay isn’t set up yet': 'ยังไม่ได้ตั้งค่าพร้อมเพย์', 'Open Settings': 'ไปที่ตั้งค่า',
+    'Add your PromptPay number in Settings to show a QR for receiving money.': 'ใส่เลขพร้อมเพย์ในตั้งค่า เพื่อแสดง QR สำหรับรับเงิน', 'Received': 'ได้รับเงินแล้ว', 'Shop / app': 'ร้านค้า/แอพ', 'Scan with any banking app': 'สแกนด้วยแอพธนาคารใดก็ได้',
+    'Recent stations': 'สถานีล่าสุด', 'All stations': 'ทุกสถานี', 'Calculate train fare': 'คำนวณค่าโดยสารรถไฟฟ้า', 'MRT · BTS fares': 'ค่าโดยสาร MRT · BTS', 'Choose station': 'เลือกสถานี', 'Search station': 'ค้นหาสถานี',
+    'Use this fare': 'ใช้ค่าโดยสารนี้', 'Swap stations': 'สลับต้นทาง/ปลายทาง', 'Choose two different stations': 'เลือกสถานีต้นทางและปลายทางที่ต่างกัน', 'Fare type: General': 'ประเภทผู้โดยสาร: บุคคลทั่วไป',
+    'Fare type: Student': 'ประเภทผู้โดยสาร: นักเรียน/นักศึกษา', 'Fare type: Senior': 'ประเภทผู้โดยสาร: ผู้สูงอายุ', 'Change the passenger type in Settings.': 'ปรับประเภทผู้โดยสารได้ในตั้งค่า',
+    'No discount card today (regular fare)': 'วันนี้ไม่มีบัตรส่วนลด (คิดราคาปกติ)', 'Goes to ': 'เงินเข้าบัญชี ', 'Share this QR': 'แชร์ QR นี้',
     'Sign in': 'เข้าสู่ระบบ', 'Create account': 'สร้างบัญชี', 'Forgot password?': 'ลืมรหัสผ่าน?', 'Password': 'รหัสผ่าน', 'Confirm password': 'ยืนยันรหัสผ่าน',
     'Delete goal': 'ลบเป้าหมาย', 'Goal options': 'ตัวเลือกเป้าหมาย', 'Change photo': 'เปลี่ยนรูป', 'Profile': 'โปรไฟล์', 'Edit goal': 'แก้ไขเป้าหมาย', 'Savings goal': 'เป้าหมายออม', 'Your account': 'บัญชีของคุณ',
     'Welcome back': 'ยินดีต้อนรับกลับมา', 'Sync Complete': 'ซิงก์สำเร็จ', 'Choose photo': 'เลือกรูป', 'Edit name': 'แก้ไขชื่อ', 'Create your account': 'สร้างบัญชีของคุณ', 'Sign in to sync your expenses and accounts.': 'เข้าสู่ระบบเพื่อซิงก์รายการและบัญชีของคุณ'
@@ -62,6 +68,8 @@
     grip: '<path d="M8 9h8M8 15h8"/>', grip3: '<path d="M5 7h14M5 12h14M5 17h14"/>', cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
     more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/>',
+    train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/>',
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -160,7 +168,8 @@
   const goalMenu = () => h('button', { class: 'w-ib w-more', 'aria-label': L('Goal options'), onclick: ev => openMenu(ev.currentTarget, [
     { title: L('Edit goal'), icon: 'pencil', run: () => act('goal-edit') },
     { title: L('Delete goal'), icon: 'trash', bad: true, run: () => act('goal-delete') }]) }, svg('more', false, 22));
-  tabBar.append(h('span', { class: 'w-grow' }), sideSet);
+  const sideQr = h('button', { class: 'w-side-set', onclick: () => openQR() }, svg('qr'), h('span', { class: 'sl' }));
+  tabBar.append(h('span', { class: 'w-grow' }), sideQr, sideSet);
 
   let last = {}, lastPage = '', queued = null;
 
@@ -283,6 +292,7 @@
     requestAnimationFrame(moveTabInd);
 
     sideSet.querySelector('.sl').textContent = L('Profile');
+    sideQr.querySelector('.sl').textContent = L('Receive money (QR)');
     sideSet.classList.toggle('on', m.page === 'profile' || String(m.page || '').indexOf('settings') === 0);
     try { renderDesk(m); } catch (e) { rail.textContent = ''; }
     // body
@@ -344,6 +354,7 @@
       right.appendChild(pill);
     }
     if (!sub) {
+      right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Receive money (QR)'), onclick: () => openQR() }, svg('qr')));
       right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Recent entries'), onclick: () => act('recent') }, svg('clock')));
       right.appendChild(avatarBtn());
     }
@@ -608,6 +619,8 @@
       card.appendChild(h('div', { class: 'w-eg' + (via ? '' : ' wide') },
         h('div', { class: 'w-label', text: e.catLabel }),
         chipFlow((e.cats || []).map(n => ({ v: n, n })), e.category, v => send('entry', 'category', v))));
+      if (e.fareOn) card.appendChild(h('button', { class: 'w-farebtn', onclick: () => openFare() }, svg('train', false, 18), h('span', { text: L('Calculate train fare') })));
+      if ((e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
     }
     const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), enterkeyhint: 'done', 'data-rid': 'note', autocomplete: 'off' });
     note.value = prevNote;
@@ -621,7 +634,7 @@
     wrap.appendChild(card);
     main.appendChild(wrap);
     main.scrollTop = st;
-    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = ''; size(); }
+    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); }
     if (e.focus !== entryFocus) { entryFocus = e.focus; amt.focus(); }
     else if (hadFocus) { const n = main.querySelector('[data-rid="' + hadFocus + '"]'); if (n) { n.focus(); } }
   }
@@ -991,6 +1004,168 @@
       authEl.appendChild(box);
       authEl.scrollTop = 0;
     }
+  }
+
+
+  /* ---------- what the iPhone app draws natively: PromptPay QR and MRT · BTS fares (the Shop / app chips are in renderEntry) ---------- */
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (err) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (err) { /* ignore */ } } };
+  const modals = [];
+  function modal(title) {
+    const layer = h('div', { class: 'w-sheet-wrap w-modal enter' });
+    const body = h('div', { class: 'w-sheet-body' });
+    const h2 = h('h2', { text: title || '' });
+    const close = () => { const k = modals.indexOf(api); if (k >= 0) modals.splice(k, 1); layer.remove(); };
+    const api = { body, close, title: t => { h2.textContent = t; }, top: null };
+    layer.append(h('div', { class: 'w-backdrop', onclick: close }),
+      h('div', { class: 'w-sheet', role: 'dialog' }, h('div', { class: 'w-sheet-top' }, h2, h('button', { class: 'w-ib', 'aria-label': L('Close'), onclick: close }, svg('x'))), body));
+    root.appendChild(layer);
+    modals.push(api);
+    return api;
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && modals.length && alertEl.hidden) modals[modals.length - 1].close(); });
+
+  function maskedId(id) {
+    id = String(id || '');
+    if (id.length === 10) return id.slice(0, 3) + '-' + id.slice(3, 6) + '-' + id.slice(6);
+    if (id.length === 13) return id[0] + '-' + id.slice(1, 5) + '-•••••-••-' + id.slice(12);
+    return id;
+  }
+  function qrSvg(p) {
+    if (typeof window.qrcode !== 'function') return '';
+    const q = window.qrcode(0, 'M'); q.addData(p, 'Byte'); q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  }
+  function qrBlob(svgText, done) {
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svgText.replace(/<svg[^>]*>/, m => m.replace(/\s(width|height)="[^"]*"/g, '').replace('<svg', '<svg width="600" height="600"' + (/xmlns=/.test(m) ? '' : ' xmlns="http://www.w3.org/2000/svg"')))], { type: 'image/svg+xml' }));
+    img.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 680;
+      const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 680, 680); x.imageSmoothingEnabled = false; x.drawImage(img, 40, 40, 600, 600);
+      URL.revokeObjectURL(url); cv.toBlob(done, 'image/png');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); done(null); };
+    img.src = url;
+  }
+  function openQR() {
+    const c = $c(); if (!c || !c.qr) return;
+    const m = modal(L('Receive money (QR)'));
+    const amt = h('input', { class: 'w-note', type: 'text', inputmode: 'decimal', placeholder: L('Amount (optional)'), autocomplete: 'off', 'aria-label': L('Amount (optional)') });
+    const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), autocomplete: 'off', maxlength: 120 });
+    const qrBox = h('div', { class: 'w-qrbox' });
+    const nameEl = h('div', { class: 'w-qrname' }), idEl = h('div', { class: 'w-qrid' }), accEl = h('div', { class: 'w-qracc' });
+    const recv = h('button', { class: 'w-save w-qrrecv', onclick: () => { if (c.qrReceive(amt.value, note.value)) m.close(); } }, svg('check', false, 18), h('span', { text: L('Received') }));
+    const shareBtn = h('button', { class: 'w-btn g', text: L('Share'), onclick: () => qrBlob(qrBox.firstChild ? qrBox.innerHTML : '', blob => {
+      if (!blob) return;
+      const f = new File([blob], 'promptpay-qr.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'promptpay-qr.png'; document.body.appendChild(a); a.click(); a.remove(); }
+    }) });
+    const full = h('div', { class: 'w-qrfull' },
+      h('div', { class: 'w-qrcard' }, qrBox, nameEl, idEl, accEl, h('div', { class: 'w-qrhint', text: L('Scan with any banking app') })),
+      amt, note, recv, shareBtn);
+    const empty = h('div', { class: 'w-qrempty' }, h('h3', { text: L('PromptPay isn’t set up yet') }), h('p', { text: L('Add your PromptPay number in Settings to show a QR for receiving money.') }),
+      h('button', { class: 'w-save', text: L('Open Settings'), onclick: () => { m.close(); c.openPay(); } }));
+    m.body.append(full, empty);
+    const refresh = () => {
+      const r = c.qr(amt.value) || {};
+      if (!r.p) { full.hidden = true; empty.hidden = false; return; }
+      full.hidden = false; empty.hidden = true;
+      qrBox.innerHTML = qrSvg(r.p);
+      nameEl.textContent = r.name || ''; nameEl.hidden = !r.name;
+      idEl.textContent = maskedId(r.id);
+      accEl.textContent = r.acc ? L('Goes to ') + r.acc : ''; accEl.hidden = !r.acc;
+      const has = (parseFloat(String(amt.value).replace(/[^\d.]/g, '')) || 0) > 0;
+      note.hidden = !has; recv.hidden = !has;
+    };
+    amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^\d.,]/g, ''); refresh(); });
+    refresh();
+  }
+
+  const FARE_LINES = {
+    mrt: [['', 'All', '#8e8e93'], ['b', 'Blue', '#1a4dcc'], ['p', 'Purple', '#8c40bf'], ['y', 'Yellow', '#e69e00'], ['k', 'Pink', '#ed5494']],
+    bts: [['', 'All', '#8e8e93'], ['u', 'Sukhumvit', '#73b838'], ['l', 'Silom', '#007352'], ['g', 'Gold', '#c7991a']],
+    arl: [['', 'All', '#8e8e93']]
+  };
+  function openFare() {
+    const c = $c(); if (!c || !c.fareInfo || !c.fare) return;
+    const d = c.fareInfo(), th = isTh();
+    const m = modal(d.title || L('MRT · BTS fares'));
+    const sts = (d.st || []).map(s => ({ i: s.i, name: th ? s.th : s.en, code: s.code, ln: s.ln || '', search: (s.th + ' ' + s.en + ' ' + s.code).toLowerCase() }));
+    const byId = {}; sts.forEach(s => { byId[s.i] = s; });
+    const arl = d.sys === 'arl';
+    let a = d.from, b = d.to, regular = false;
+    const known = a >= 0 ? a : b;
+    let bts = d.sys === 'bts' ? true : (d.sys === 'mrt' || arl) ? false : known >= 0 ? (known >= 106 && known < 169) : store.get('lm.fareSys', '0') === '1';
+    const inSys = i => arl ? i >= 169 : bts ? (i >= 106 && i < 169) : i < 106;
+    if (a >= 0 && !inSys(a)) a = -1;
+    if (b >= 0 && !inSys(b)) b = -1;
+    const types = d.types || {};
+    const userType = () => types[arl ? 'arl' : bts ? 'bts' : 'mrt'] || d.type || 'general';
+    let tok = 0;
+
+    function main() {
+      const body = m.body; body.textContent = ''; m.title(d.title || L('MRT · BTS fares'));
+      if (userType() === 'general') regular = false;
+      const stBtn = (isFrom) => {
+        const i = isFrom ? a : b, s = byId[i];
+        return h('button', { class: 'w-fst', onclick: () => pick(isFrom) },
+          h('b', { text: s ? s.name : L('Choose station') }), h('small', { text: L(isFrom ? 'From' : 'To') + (s ? ' · ' + s.code : '') }));
+      };
+      const swap = h('button', { class: 'w-swap', 'aria-label': L('Swap stations'), title: L('Swap stations'), onclick: () => { const t = a; a = b; b = t; main(); } }, svg('swap', false, 18));
+      const fareEl = h('div', { class: 'w-fare', text: '฿ –' }), detailEl = h('div', { class: 'w-faredetail' }), noteEl = h('div', { class: 'w-farenote' });
+      const useBtn = h('button', { class: 'w-save w-fareuse', onclick: () => { if (c.fareUse(a, b, regular)) m.close(); } }, svg('check', false, 18), h('span', { text: L('Use this fare') }));
+      if (d.asof) body.appendChild(h('div', { class: 'w-fareasof', text: d.asof }));
+      if (d.sys === 'both') body.appendChild(seg([{ v: 'mrt', n: 'MRT' }, { v: 'bts', n: 'BTS' }], bts ? 'bts' : 'mrt', v => {
+        bts = v === 'bts'; store.set('lm.fareSys', bts ? '1' : '0');
+        if (a >= 0 && !inSys(a)) a = -1;
+        if (b >= 0 && !inSys(b)) b = -1;
+        main();
+      }, 'accent'));
+      body.appendChild(h('div', { class: 'w-farepair' }, h('div', { class: 'w-farestops' }, stBtn(true), stBtn(false)), swap));
+      body.append(fareEl, detailEl, noteEl);
+      if (userType() !== 'general') {
+        body.appendChild(h('button', { class: 'w-fareregular' + (regular ? ' on' : ''), onclick: () => { regular = !regular; main(); } },
+          h('span', { class: 'bx', html: regular ? '<svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="5" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>' }),
+          h('span', { text: L('No discount card today (regular fare)') })));
+      }
+      body.appendChild(useBtn);
+      tok++;
+      if (!(a >= 0 && b >= 0 && a !== b)) { detailEl.textContent = L('Choose two different stations'); useBtn.disabled = true; return; }
+      const r = c.fare(a, b, regular) || {};
+      const fare = r.fare || 0, hops = r.hops || 0, ty = r.type || 'general';
+      fareEl.textContent = fare <= 0 ? '฿ –' : (r.approx ? '≈ ฿ ' : '฿ ') + fare;
+      const tl = ty === 'student' ? L('Fare type: Student') : ty === 'senior' ? L('Fare type: Senior') : L('Fare type: General');
+      detailEl.textContent = r.detail || ((th ? hops + ' สถานี' : hops + (hops === 1 ? ' station' : ' stations')) + ' · ' + tl);
+      noteEl.textContent = r.note || L('Change the passenger type in Settings.');
+      useBtn.disabled = fare <= 0;
+    }
+
+    function pick(isFrom) {
+      const body = m.body; body.textContent = ''; m.title(L('Choose station'));
+      const lines = arl ? FARE_LINES.arl : bts ? FARE_LINES.bts : FARE_LINES.mrt;
+      const lkey = bts ? 'lm.fareLineBts' : 'lm.fareLine';
+      let li = Math.min(Math.max(parseInt(store.get(lkey, '0'), 10) || 0, 0), lines.length - 1), q = '';
+      const search = h('input', { class: 'w-note w-fsearch', type: 'search', placeholder: L('Search station'), autocomplete: 'off', 'aria-label': L('Search station') });
+      const tabs = h('div', { class: 'w-flines' });
+      const list = h('div', { class: 'w-flist' });
+      const choose = i => { if (isFrom) { a = i; if (b === i) b = -1; } else { b = i; if (a === i) a = -1; } main(); };
+      const row = s => h('button', { class: 'w-frow', onclick: () => choose(s.i) }, h('span', { text: s.name }), h('small', { text: s.code }));
+      const draw = () => {
+        const k = lines[li][0], ql = q.trim().toLowerCase();
+        tabs.textContent = '';
+        if (!arl) lines.forEach((ln, n) => tabs.appendChild(h('button', { class: n === li ? 'on' : '', style: n === li ? 'background:' + ln[2] : '', text: ln[1], onclick: () => { li = n; store.set(lkey, String(n)); draw(); } })));
+        const all = sts.filter(s => inSys(s.i) && (!k || s.ln.indexOf(k) >= 0));
+        const shown = ql ? all.filter(s => s.search.indexOf(ql) >= 0) : all;
+        const rec = ql ? [] : (d.recent || []).filter(i => inSys(i) && byId[i] && (!k || byId[i].ln.indexOf(k) >= 0)).map(i => byId[i]);
+        list.textContent = '';
+        if (rec.length) { list.appendChild(h('div', { class: 'w-fhead', text: L('Recent stations') })); rec.forEach(s => list.appendChild(row(s))); list.appendChild(h('div', { class: 'w-fhead', text: L('All stations') })); }
+        shown.forEach(s => list.appendChild(row(s)));
+      };
+      search.addEventListener('input', () => { q = search.value; draw(); });
+      body.append(h('button', { class: 'w-fback', onclick: () => main() }, svg('back', false, 16), h('span', { text: L('Back') })), search, tabs, list);
+      draw();
+    }
+    main();
   }
 
   window.WEBUI = { post, version: 1 };

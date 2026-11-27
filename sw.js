@@ -1,9 +1,9 @@
 // Service worker: เก็บไฟล์แอพไว้ในเครื่อง เปิดได้แม้ออฟไลน์
 // ถ้าแก้ไฟล์แอพแล้วอัพโหลดใหม่ ให้เปลี่ยนเลข VERSION เพื่อบังคับอัปเดต
-const VERSION = 'v98';
+const VERSION = 'v101';
 const CACHE = 'money-app-' + VERSION;
 const FILES = [
-  './', './index.html', './style.css', './webui.css', './app.js', './webui.js', './i18n.js', './firebase.js',
+  './', './index.html', './style.css', './webui.css', './app.js', './webui.js', './qrcode.min.js', './i18n.js', './firebase.js',
   './auth-google.png', './auth-icons.png',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
 ];
