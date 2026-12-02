@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Lemoney · จ่ายเงิน</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { --bg: #faf6f0; --card: #fffdfa; --text: #1d1c19; --muted: #75716a; --line: #ece6dc; --brand: #0058bc; --ok: #2e7d4f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121317; --card: #1a1c22; --text: #f1f2f5; --muted: #9aa1ad; --line: #2a2d35; --brand: #3b8cff; --ok: #5cc98a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 440px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 40px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 22px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin-bottom: 14px; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; }
+  .total b { font-size: 34px; font-variant-numeric: tabular-nums; }
+  .qr { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .qr .box { background: #fff; padding: 14px; border-radius: 16px; width: 248px; height: 248px; }
+  .qr .box svg { width: 100%; height: 100%; display: block; }
+  .pp { font-weight: 700; color: #1a3c6e; background: #e8f0fb; border-radius: 8px; padding: 2px 10px; font-size: 14px; }
+  .hint { color: var(--muted); font-size: 14px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; padding-top: 0; }
+  .row .d { color: var(--muted); font-size: 13px; }
+  .row .a { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  button { appearance: none; border: 0; width: 100%; border-radius: 999px; padding: 15px; font: 600 17px/1 inherit; font-family: inherit; background: var(--brand); color: #fff; cursor: pointer; }
+  button:active { transform: scale(.98); }
+  .msg { text-align: center; padding: 60px 10px; color: var(--muted); }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main id="app"><div class="msg">กำลังโหลด…</div></main>
+<script src="qrcode.min.js"></script>
+<script>
+(() => {
+  const PROJECT = 'lemoney-72d41', KEY = 'AIzaSyBBwjok179Ql1syq_arAk0YjmGcRkbaSM0';
+  const app = document.getElementById('app');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const id = (location.hash || '').slice(1).replace(/[^a-z0-9]/gi, '');
+  const val = f => f == null ? null : ('stringValue' in f ? f.stringValue : 'doubleValue' in f ? Number(f.doubleValue) : 'integerValue' in f ? Number(f.integerValue)
+    : 'timestampValue' in f ? f.timestampValue : 'arrayValue' in f ? (f.arrayValue.values || []).map(val) : 'mapValue' in f ? obj(f.mapValue.fields || {}) : null);
+  const obj = fields => { const o = {}; Object.keys(fields).forEach(k => { o[k] = val(fields[k]); }); return o; };
+  const show = (th, en) => { app.innerHTML = `<div class="msg">${navigator.language && !/^th/i.test(navigator.language) ? en : th}</div>`; };
+  if (!id) { show('ลิงก์นี้ไม่ถูกต้อง', 'This link is not valid'); return; }
+  fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/shares/${id}?key=${KEY}`)
+    .then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(r.status))
+    .then(doc => {
+      if (!doc) { show('ไม่พบลิงก์นี้ อาจถูกลบไปแล้ว', 'This link was not found. It may have been removed.'); return; }
+      const d = obj(doc.fields || {});
+      const th = d.lang !== 'en';
+      document.documentElement.lang = th ? 'th' : 'en';
+      if (d.exp && new Date(d.exp) < new Date()) { show('ลิงก์นี้หมดอายุแล้ว ขอลิงก์ใหม่จากเพื่อนได้เลย', 'This link has expired. Ask your friend for a new one.'); return; }
+      const fmt = n => { n = Number(n || 0); return '฿' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+      const fdate = s => { if (!s) return ''; const [y, m, dd] = s.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }); };
+      let svg = '';
+      try { const q = window.qrcode(0, 'M'); q.addData(d.qr || '', 'Byte'); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); } catch (e) {}
+      const from = d.from || (th ? 'เพื่อนของคุณ' : 'your friend');
+      const items = (d.items || []).map(it => `<div class="row"><div><div>${esc(it.t)}</div><div class="d">${esc(fdate(it.d))}</div></div><div class="a">${fmt(it.a)}</div></div>`).join('');
+      document.title = 'Lemoney · ' + (th ? 'จ่ายเงินให้ ' : 'Pay ') + from;
+      app.innerHTML = `
+        <div class="brand"><img src="apple-touch-icon.png" alt="">Lemoney</div>
+        <h1>${th ? `สวัสดี ${esc(d.to)} 👋` : `Hi ${esc(d.to)} 👋`}</h1>
+        <p class="sub">${th ? `${esc(from)} ขอเก็บเงินค่าที่หารกันไว้` : `${esc(from)} is collecting for what you split.`}</p>
+        <div class="card total"><span>${th ? 'ยอดที่ต้องจ่าย' : 'Amount to pay'}</span><b>${fmt(d.total)}</b></div>
+        <div class="card qr">
+          <div class="box">${svg}</div>
+          <div><span class="pp">PromptPay</span> <span class="hint">${esc(d.pp || '')}</span></div>
+          <div class="hint">${th ? 'สแกนด้วยแอปธนาคารได้เลย ยอดเงินใส่ไว้ให้แล้ว<br>ถ้าเปิดลิงก์บนมือถือ กดบันทึกรูป QR แล้วเลือกจากแอปธนาคาร' : 'Scan with any Thai banking app. The amount is already filled in.<br>On your phone, save the QR and pick it in your banking app.'}</div>
+          <button id="save">${th ? 'บันทึกรูป QR' : 'Save QR image'}</button>
+        </div>
+        ${items ? `<div class="card">${items}</div>` : ''}
+        <div class="foot">${th ? 'ส่งจากแอป Lemoney · ลิงก์นี้ใช้ได้ 30 วัน' : 'Sent from Lemoney · this link works for 30 days'}</div>`;
+      document.getElementById('save').onclick = () => {
+        const svgEl = app.querySelector('.box svg'); if (!svgEl) return;
+        const s = new XMLSerializer().serializeToString(svgEl);
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas'), W = 720, P = 60;
+          c.width = W; c.height = W + 120;
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, P, P, W - 2 * P, W - 2 * P);
+          g.fillStyle = '#1d1c19'; g.font = '600 34px -apple-system, sans-serif'; g.textAlign = 'center';
+          g.fillText('PromptPay · ' + fmt(d.total), W / 2, W + 30);
+          g.fillStyle = '#75716a'; g.font = '24px -apple-system, sans-serif';
+          g.fillText((th ? 'ให้ ' : 'To ') + from, W / 2, W + 72);
+          c.toBlob(b => {
+            const f = new File([b], 'promptpay-qr.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
+            else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'promptpay-qr.png'; a.click(); }
+          }, 'image/png');
+        };
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.includes('xmlns=') ? s : s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
+      };
+    })
+    .catch(() => show('โหลดไม่ได้ ลองเปิดใหม่อีกครั้ง', "Couldn't load. Try opening the link again."));
+})();
+</script>
+</body>
+</html>
