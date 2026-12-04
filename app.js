@@ -811,25 +811,44 @@ function txPageModel(colors) {
   }
   rows.push(L1('Date', F_FULL.format(parseYmd(t.date))));
   secs.push({ header: { title: 'Details' }, rows });
-  if (isSplit(t)) secs.push({ header: { title: 'Split across categories' }, rows: t.splits.map(p => ({ type: 'row', title: tn(p.c) || NONE, value: baht(p.a), vk: 'muted', light: true })) });
+  if (isSplit(t)) secs.push({ split: true, header: { title: 'Split across categories' }, rows: t.splits.map(p => ({ type: 'row', title: tn(p.c) || NONE, value: baht(p.a), vk: 'muted', light: true })) });
   if (t.note) secs.push({ header: { title: 'Note' }, rows: [{ type: 'row', title: t.note, light: true }] });
   if (t.rc) {
     const img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : '';
     secs.push({ header: { title: 'Receipt' }, rows: [{ type: 'photo', id: 'rcview', tap: !!img, fit: true, photo: img, symbol: 'doc.text.image', title: img ? '' : 'Loading…' }] });
   }
-  secs.push({ rows: [{ type: 'button', id: 'txdel', title: 'Delete', style: 'danger', glass: true }] });
-  return { page: 'txn', colors, sections: secs };
+  secs.push({ rows: [{ type: 'button', id: 'txdel', title: 'Delete', style: 'danger', glass: true }].concat(window.WEBUI ? [{ type: 'button', id: 'txedit', title: 'Edit' }] : []) });
+  return { page: 'txn', colors, sections: secs, web: window.WEBUI ? { type: t.travel ? 'travel' : t.type, icon: info.icon || '', title: info.title, note: t.note || '', splits: isSplit(t) ? t.splits.map(p => ({ n: tn(p.c) || NONE, a: Number(p.a) || 0, v: baht(p.a) })) : null } : undefined };
 }
 function txAction(kind, v) {
   const t = txById(ui.txn); if (!t) return;
   if (kind === 'row' && v === 'rcview') { const h = chromeH(), img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : ''; if (h && img) h.postMessage({ viewImage: img }); }
   else if (kind === 'button' && v === 'txdel') removeTx(t.id);
+  else if (kind === 'button' && v === 'txedit') openEdit(t.id);
   else if (kind === 'delete') removeTx(String(v));
+}
+/* the web's Duplicate button: the Add page filled in like this entry, dated today */
+function dupTx(id) {
+  const t = txById(id); if (!t) return;
+  ui.mode = t.type === 'transfer' ? 'transfer' : t.type === 'income' ? 'income' : t.travel ? 'travel' : 'expense';
+  if (ui.mode === 'transfer') { ui.from = t.method === 'cash' ? CASH_KEY : t.account; ui.to = t.sub === TO_CASH ? CASH_KEY : t.sub; }
+  else {
+    const acc = String(t.account || '');
+    if (t.method === 'cash') ui.method = 'cash';
+    else if (acc.indexOf(CARD_PFX) === 0) { ui.method = 'card'; ui.card = acc.slice(CARD_PFX.length); }
+    else { ui.method = 'account'; if (acc) ui.account = acc; }
+    ui.category = ui.mode === 'travel' ? (t.sub || '') : (isSplit(t) || t.category === NONE ? '' : t.category);
+    ui.sub = ui.mode === 'expense' && !isSplit(t) ? (t.sub || '') : '';
+  }
+  ui.merchant = ''; ui.merOpen = false; ui.catOpen = false; ui.date = todayStr();
+  entryClear++; entryFill = String(t.amount); entryNote = t.note || '';
+  $('#amount').value = entryFill; $('#note').value = entryNote; sizeAmount();
+  showPage('entry'); renderEntry();
 }
 /* ---- one goal's own page ---- */
 const goalById = id => goalsList().find(x => x.id === id);
 function goalName() { const g = goalById(ui.goal); return g ? (g.name || 'Goal') : 'Goal'; }
-function openGoalPage(id) { ui.goal = id; showPage('goal'); }
+function openGoalPage(id) { ui.goalFrom = ui.page === 'profile' ? 'profile' : ''; ui.goal = id; showPage('goal'); }
 function goalPageModel(colors) {
   const g = goalById(ui.goal);
   if (!g) return { page: 'goal', colors, sections: [{ rows: [{ type: 'empty', text: 'Nothing here' }] }] };
@@ -887,6 +906,8 @@ function taxIncomeModel(base) {
   cats.forEach(n => secs.push({ header: { title: n }, rows: [{ type: 'seg', id: 'taxm:' + n, plain: true, sel: c.map[n] || 'none', items: segItems([['none', 'Not taxable'], ['salary', 'Salary'], ['other', 'Other work']]) }] }));
   return Object.assign({ page: 'settings:taxinc', sections: secs }, base);
 }
+const TAX_BR = [[150000, 0], [300000, 5], [500000, 10], [750000, 15], [1000000, 20], [2000000, 25], [5000000, 30], [Infinity, 35]];
+const taxTop = net => { for (const [cap, r] of TAX_BR) if (net <= cap) return r + '%'; return '35%'; };
 function taxModel(base) {
   const c = taxCfg(), th = taxThresholds(c), year = new Date().getFullYear(), r = taxCalc(year), thai = curLang() === 'th';
   const secs = [];
@@ -918,7 +939,9 @@ function taxModel(base) {
       { type: 'row', title: 'Tax', value: baht(r.tax), vk: r.tax ? 'neg' : 'muted' },
       { type: 'row', title: left > 0 ? 'Still to pay' : left < 0 ? 'Refund' : 'Balance', value: baht(Math.abs(left)), vk: 'muted', light: true }] });
   }
-  return Object.assign({ page: 'settings:tax', sections: secs }, base);
+  const web = window.WEBUI ? { year, tax: baht(r.tax), rate: r.gross > 0 ? (Math.round(r.tax / r.gross * 1000) / 10) + '%' : '0%', top: taxTop(r.net), gross: baht(r.gross), net: baht(r.net),
+    must: !!r.must, line: baht(r.base), pct: r.base ? Math.min(r.gross / r.base, 1) : 0, left: baht(Math.abs(r.tax - r.withheld)), refund: r.tax - r.withheld < 0, net0: r.net } : undefined;
+  return Object.assign({ page: 'settings:tax', sections: secs, web }, base);
 }
 /* ---- rename a list item / change its emoji (Settings → category, account, travel, people lists) ---- */
 let lf = null, renameQ = [];
@@ -2444,7 +2467,18 @@ function profileModel(colors) {
     secs.push({ header: { title: 'Sync' }, footer: st === 'warn' ? 'The small icon next to the title shows when entries are waiting to upload. They upload by themselves once you are back online.' : bad ? 'The small red icon next to the title means something needs attention.' : '',
       rows: [{ type: 'row', id: 'psync', tap: true, title: 'Sync now', value: chromeSync.text || '', vk: bad ? 'neg' : 'muted', chevron: 'right', light: true }] }); }
   secs.push({ rows: (window.WEBUI ? [{ type: 'row', id: 'help', tap: true, title: 'How to use', value: '', vk: 'muted', chevron: 'right', light: true }] : []).concat([{ type: 'row', id: 'tax', tap: true, title: 'Tax', value: '', vk: 'muted', chevron: 'right', light: true }, { type: 'row', id: 'settings', tap: true, title: 'Settings', value: '', vk: 'muted', chevron: 'right', light: true }]) });
-  return { page: 'profile', colors, sections: secs };
+  let web;
+  if (window.WEBUI) {
+    const have = new Set(tx.map(t => t.date)), d = todayDate();
+    if (!have.has(ymd(d))) d.setDate(d.getDate() - 1);
+    let streak = 0; while (have.has(ymd(d))) { streak++; d.setDate(d.getDate() - 1); }
+    const first = dates.length ? dates[0] : '', days = first ? Math.max(1, Math.round((todayDate() - parseYmd(first)) / 86400000) + 1) : 0;
+    web = { name: profileName(), email: fbUser ? fbUser.email || '' : '', photo: pr.photo || '', sync: chromeSync.text || '', syncBad: chromeSync.state === 'err', signedIn: !!fbUser,
+      stats: [[tx.length, 'entries'], [streak, streak === 1 ? 'day streak' : 'day streak'], [days, days === 1 ? 'day tracking' : 'days tracking']].map(([v, l]) => ({ v: Number(v).toLocaleString('en-US'), l })),
+      goals: goalsList().map(g => { const i = goalInfo(g); return { id: 'g:' + g.id, name: g.name || 'Goal', bal: baht(i.bal), target: baht(i.target), pct: i.pct, done: i.done }; }),
+      pp: !!pr.pp, fare: fareSummary() };
+  }
+  return { page: 'profile', colors, sections: secs, web };
 }
 setInterval(() => { if (ui.page === 'profile' && !document.hidden) pushChrome(); }, 15000);
 /* ---------- home-screen widget: daily spending + the PromptPay payload, sent to native (which shares it with the widget) ---------- */
@@ -2877,7 +2911,10 @@ function settingsModel(colors) {
   const base = { colors, nonce: screenNonce };
   if (!sub) {
     secs.push({ header: { title: 'Account' }, rows: [{ type: 'row', id: 'sub:account', tap: true, title: fbUser ? fbUser.email : 'Sign in or create account', value: '', vk: 'muted', chevron: 'right', light: true }] });
-    secs.push({ rows: [{ type: 'row', id: 'sub:appearance', tap: true, title: SET_SUBS.appearance[0], value: '', vk: 'muted', chevron: 'right', light: true }] });
+    if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
+      { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
+      { type: 'seg', id: 'week', title: 'Week starts on', plain: true, sel: String(cfg.weekStart), items: segItems([['1', 'Monday'], ['0', 'Sunday']]) }] });
+    else secs.push({ rows: [{ type: 'row', id: 'sub:appearance', tap: true, title: SET_SUBS.appearance[0], value: '', vk: 'muted', chevron: 'right', light: true }] });
     if (IOS) {
       secs.push({ header: { title: 'iPhone app' }, footer: 'Ask for Face ID (or your passcode) when you open Balance or Summary. It stays unlocked until you leave the app for more than 30 seconds.',
       rows: [{ type: 'switch', id: 'face', title: 'Face ID lock', on: !!cfg.faceLock }] });
@@ -3993,6 +4030,9 @@ function screenAction(kind, v) {
       else if (v === 'settings') { ui.viaProfile = true; $('#settingsBtn').click(); }
       else if (v === 'tax') { ui.viaProfile = true; openSettings('tax'); }
       else if (v === 'help' && window.WEBUI) { ui.viaProfile = true; openSettings('help'); }
+      else if (v === 'fare' || v === 'account' || v === 'pay') { ui.viaProfile = true; openSettings(v); }
+      else if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2));
+      else if (v === 'gadd') openGoalForm('');
     }
     else if (ui.page === 'balance') showBalanceDetail(v);
     else if (ui.page === 'settings' && String(v).startsWith('ed:')) { const em = String(v).match(/^ed:(\w+):(\d+)$/); if (em) openListEdit(em[1], Number(em[2])); }
@@ -4527,6 +4567,7 @@ window.__chrome = {
     else if (name === 'settings') $('#settingsBtn').click();
     else if (name === 'sheet') sheetAction();
     else if (name === 'txn-edit') { if (ui.page === 'txn' && txById(ui.txn)) openEdit(ui.txn); }
+    else if (name === 'txn-dup') { if (ui.page === 'txn' && txById(ui.txn)) dupTx(ui.txn); }
     else if (name === 'goal-edit') { if (ui.page === 'goal') openGoalForm(ui.goal); }
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
@@ -4720,12 +4761,13 @@ $('#listEditors').addEventListener('click', e => {
 });
 const goBack = () => {
   if (ui.page === 'settings' && !ui.leaving) {
-    if ((ui.settingsSub === 'tax' || ui.settingsSub === 'pay' || ui.settingsSub === 'help') && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
+    if (['tax', 'pay', 'help', 'fare', 'account'].includes(ui.settingsSub) && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
     if (ui.settingsSub) { if (SET_SUBS[ui.settingsSub]) persistLists(); ui.settingsSub = ui.settingsSub === 'taxinc' ? 'tax' : ''; render(); return; }   // back from a Settings sub-page (its lists are saved now)
     saveSettingsForm(); return;   // going back from Settings = save
   }
   if (ui.page === 'settings' && ui.viaProfile) { ui.viaProfile = false; showPage('profile'); return; }
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
+  if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : 'entry');
 };
 $('#recentBtn').addEventListener('click', () => ui.page === 'recent' ? goBack() : showPage('recent'));
