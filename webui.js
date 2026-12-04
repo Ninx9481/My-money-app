@@ -57,7 +57,7 @@
     return el;
   }
   const ICON = {
-    back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
+    backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', repeat: '<path d="M4 11V9a3 3 0 013-3h11l-3-3M20 13v2a3 3 0 01-3 3H6l3 3"/>',
     people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5M16 5.2a3.2 3.2 0 010 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
@@ -882,10 +882,22 @@
     const date = h('input', { class: 'w-date', type: 'date', 'data-rid': 'date', value: e.date });
     date.addEventListener('change', () => send('entry', 'date', date.value));
     card.appendChild(h('div', { class: 'w-note-row' }, note, date));
-    const save = h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) });
-    const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
-    card.appendChild(h('div', { class: 'w-save-row' }, save, clip));
+    const mkSave = () => h('div', { class: 'w-save-row' },
+      h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) }),
+      h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22)));
+    card.appendChild(mkSave());
     wrap.appendChild(card);
+    /* phone: big on-screen number pad pinned to the bottom (the page above it scrolls); desktop keeps the keyboard */
+    const press = k => {
+      let v = amt.value;
+      if (k === 'b') v = v.slice(0, -1);
+      else if (k === '.') { if (v.indexOf('.') < 0) v = (v || '0') + '.'; }
+      else if (v.replace(/\D/g, '').length < 10 && !(v === '0' && k === '0')) v = (v === '0' ? '' : v) + k;
+      amt.value = v; amt.dispatchEvent(new Event('input'));
+    };
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'b'].map(k => h('button', { type: 'button', class: 'w-key' + (k === 'b' ? ' bk' : ''), 'aria-label': k === 'b' ? L('Delete') : k, onpointerdown: ev => ev.preventDefault(), onclick: () => press(k) }, k === 'b' ? svg('backspace', false, 22) : k));
+    wrap.appendChild(h('div', { class: 'w-np' }, h('div', { class: 'w-np-keys' }, keys), mkSave()));
+    amt.setAttribute('inputmode', matchMedia('(max-width: 899px)').matches ? 'none' : 'decimal');
     main.appendChild(wrap);
     main.scrollTop = st;
     if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); }
