@@ -27,6 +27,7 @@ const F_DM = mkF({ day: 'numeric', month: 'short' });
 const F_M = mkF({ month: 'short' });
 const F_W = mkF({ weekday: 'short' });
 const F_MONTH = mkF({ month: 'long', year: 'numeric' });
+const F_MONTH_ONLY = mkF({ month: 'long' });
 const F_Y = mkF({ year: 'numeric' });
 
 function dateLabel(s) {
@@ -39,6 +40,8 @@ function dateLabel(s) {
 const EMO = /^(\p{Extended_Pictographic}[\p{Extended_Pictographic}️‍\p{Emoji_Modifier}]*)\s*(.*)$/u;
 function parseItem(s) {
   s = String(s).trim();
+  const sf = s.match(/^(sf:[\w.]+(?:@\w+)?)\s+(.+)$/);      // an icon picked in the iPhone app
+  if (sf) return { icon: sf[1], name: sf[2].trim() };
   const m = s.match(EMO);
   if (m && m[2]) return { icon: m[1], name: m[2].trim() };
   return { icon: '', name: s };
@@ -48,6 +51,7 @@ function parseItem(s) {
 const TRAVEL = 'Travel';
 const TO_CASH = '@cash';        // marks cash as the destination of a transfer (stored in the 'sub' column)
 const CASH_KEY = '__cash__';
+let setup = LS.get('setupState', null);   // first-run setup for a NEW account (iPhone app): { i: step, acc: [], open: {}, custom: '', pp: '' }
 const NONE = 'Uncategorized';
 
 const DEFAULTS = {
@@ -88,7 +92,7 @@ function migrate(s) {
 }
 
 /* ================= state ================= */
-let cfg = Object.assign({ url: '', key: '', theme: 'auto', lang: 'auto', weekStart: 1, faceLock: false, notify: false, sumWeek: false, sumMonth: false }, LS.get('cfg', {}));
+let cfg = Object.assign({ url: '', key: '', theme: 'auto', skin: 'lemon', outfit: 'auto', lang: 'auto', weekStart: 1, faceLock: false, notify: false, sumWeek: false, sumMonth: false, haptics: true }, LS.get('cfg', {}));
 /* ---------- language: Thai when the device is Thai (or chosen), otherwise English ---------- */
 function curLang() {
   if (cfg.lang === 'th' || cfg.lang === 'en') return cfg.lang;
@@ -102,7 +106,7 @@ function T(x) {
   if (r !== x) REV[r] = x;
   return r;
 }
-const NO_TR = new Set(['id', 'type', 'vk', 'mode', 'method', 'v', 'page', 'step', 'kind', 'action', 'token', 'style', 'sel', 'theme', 'bg', 'colors', 'accent', 'date', 'from', 'to', 'symbol', 'lang', 'tap', 'del', 'move', 'kbd', 'email', 'url', 'key', 'avatar', 'photo']);
+const NO_TR = new Set(['id', 'type', 'vk', 'mode', 'method', 'v', 'page', 'step', 'kind', 'action', 'token', 'style', 'sel', 'theme', 'bg', 'mas', 'hex', 'brand', 'mascot', 'outfit', 'colors', 'accent', 'date', 'from', 'to', 'symbol', 'lang', 'tap', 'del', 'move', 'kbd', 'email', 'url', 'key', 'avatar', 'photo']);
 function trDeep(o, k) {
   if (typeof o === 'string') return NO_TR.has(k) ? o : T(o);
   if (Array.isArray(o)) return o.map(x => trDeep(x, k));
@@ -172,9 +176,11 @@ const saveQueue = () => LS.set('queue', queue);
 
 /* ================= theme ================= */
 const COLORS = { light: '#f4f2ed', dark: '#0e0f13' };
+const SKINS = { lemon: '#f5c518', mint: '#4fd1a1', peach: '#ff9a73', sky: '#62aefc', lavender: '#a58bff' };   // swatch colours for the picker
 function applyTheme() {
   const r = document.documentElement;
   if (cfg.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', cfg.theme);
+  if (SKINS[cfg.skin] && cfg.skin !== 'lemon') r.setAttribute('data-skin', cfg.skin); else r.removeAttribute('data-skin');
   $$('meta[name="theme-color"]').forEach(m => {
     if (m.dataset.media === undefined) m.dataset.media = m.getAttribute('media') || '';
     if (cfg.theme === 'auto') {
@@ -199,21 +205,71 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 let toastTimer;
 function toastKind(m) {      // ok (green ✓) · warn (orange !) · err (red ✕): picks the icon of the iPhone app's glass toast
   m = String(m);
-  if (/^✓|^(Saved|Deleted|Synced|Signed|Recorded|Uploaded|Restored|Settings saved|Budget saved|Marked|Slip read|Reset|Defaults)/i.test(m)) return 'ok';
+  if (/^✓|^(Saved|Deleted|Synced|Signed|Recorded|Uploaded|Restored|Settings saved|Budget set|Welcome back|All synced|Got it|All settled|Marked|Slip read|Reset|Defaults)/i.test(m)) return 'ok';
   if (/couldn't|can't|didn't|isn't a|unavailable|error|failed|wrong/i.test(m)) return 'err';
   return 'warn';
 }
-function toast(msg) {
+let undoAct = null, undoT = 0;
+function toast(msg, undo) {
   const kind = toastKind(msg);
+  let mascot = '';
+  if (NATIVE && /^✓ Saved/.test(msg)) { const n = (Number(LS.get('lm.saveN', 0)) || 0) + 1; LS.set('lm.saveN', n); if (n % 5 === 0) mascot = 'sparkle'; }   // the lemon celebrates every 5th saved entry, not every one
   msg = T(msg);
+  if (NATIVE && typeof undo === 'function' && !mascot) mascot = 'wonder';   // something was removed: the lemon looks a little concerned (Undo is right there)
+  clearTimeout(undoT); undoAct = typeof undo === 'function' ? undo : null;
+  if (undoAct) undoT = setTimeout(() => { undoAct = null; }, 6500);   // the toast is gone by then: no late undo
   const nh = NATIVE && chromeH();
-  if (nh) { nh.postMessage({ toast: String(msg), kind }); return; }   // in the iPhone app every toast is native
+  if (nh) { nh.postMessage(Object.assign(undoAct ? { toast: String(msg), kind, undo: T('Undo') } : { toast: String(msg), kind }, mascot ? { mascot } : {})); return; }   // in the iPhone app every toast is native
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
 }
+
+/* ================= category icons =================
+   The iPhone app draws SF Symbols on a pastel tile. The stored lists keep the emoji they always had ("🍜 Food"), so the Google Sheet,
+   Firebase and the web version keep working; an icon picked in the app is stored as a token: "sf:fork.knife@0 Food" (symbol @ pastel colour).
+   iconOut() turns whatever is stored into what the current screen can draw. */
+const PASTEL = ['Peach', 'Coffee', 'Mint', 'Sky', 'Lemon', 'Pink', 'Rose', 'Lavender', 'Salmon', 'Indigo', 'Warm grey', 'Teal'];
+const EMOJI_SF = {
+  '🍜': 'fork.knife@0', '🍽️': 'fork.knife@0', '🍔': 'fork.knife@0', '🍕': 'fork.knife@0', '🍚': 'fork.knife@0',
+  '☕': 'cup.and.saucer.fill@1', '🍺': 'wineglass.fill@4', '🥤': 'takeoutbag.and.cup.and.straw.fill@1',
+  '🛒': 'cart.fill@2', '🏠': 'house.fill@3', '💡': 'bolt.fill@4', '🛍️': 'bag.fill@5', '💊': 'cross.case.fill@6',
+  '🎬': 'film.fill@7', '🎁': 'gift.fill@8', '📚': 'book.fill@9', '🧾': 'ellipsis.circle.fill@10',
+  '💼': 'briefcase.fill@3', '🧑‍💻': 'laptopcomputer@9', '📈': 'chart.line.uptrend.xyaxis@2', '💰': 'banknote.fill@2',
+  '🚇': 'tram.fill@3', '✈️': 'airplane@9', '🚕': 'car.fill@4', '🏍️': 'scooter@8', '🚌': 'bus.fill@0', '⛽': 'fuelpump.fill@6',
+  '🛣️': 'parkingsign@10', '🧳': 'suitcase.fill@10', '🛵': 'scooter@2', '🏪': 'storefront.fill@8', '🎮': 'gamecontroller.fill@7',
+  '🐶': 'pawprint.fill@1', '💳': 'creditcard.fill@3', '🏦': 'building.columns.fill@3', '🧴': 'drop.fill@3',
+  '🔁': 'arrow.left.arrow.right@10', '🏷️': 'tag.fill@10'
+};
+const SF_EMOJI = {}; Object.keys(EMOJI_SF).forEach(e => { const s = EMOJI_SF[e].split('@')[0]; if (!SF_EMOJI[s]) SF_EMOJI[s] = e; });
+function iconOut(ic) {
+  ic = String(ic || ''); if (!ic) return '';
+  if (IOS) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);
+  return ic.startsWith('sf:') ? (SF_EMOJI[ic.slice(3).split('@')[0]] || '🏷️') : ic;
+}
+const symOf = ic => (String(ic || '').startsWith('sf:') ? ic.slice(3).split('@')[0] : (EMOJI_SF[ic] || '').split('@')[0]);
+const colOf = ic => { const m = String(ic || '').match(/@(c[0-9a-fA-F]{6}|\d+)$/); if (m) return m[1]; const e = EMOJI_SF[ic]; return e ? e.split('@')[1] : '10'; };   // colour key: "0"–"11" pastel, "cRRGGBB" custom
+/* groups: [id, English name, default pastel, symbols "name|keywords (English + Thai)"] */
+const ICON_GROUPS = [
+  ['food', 'Food & drink', 0, ['fork.knife|food eat meal restaurant อาหาร กิน ข้าว ร้านอาหาร', 'cup.and.saucer.fill|coffee tea cafe กาแฟ ชา คาเฟ่', 'mug.fill|mug hot drink แก้ว เครื่องดื่ม', 'wineglass.fill|wine bar alcohol beer เหล้า เบียร์ ไวน์ ผับ', 'takeoutbag.and.cup.and.straw.fill|takeout delivery bubble tea ชานม เดลิเวอรี่ ซื้อกลับ', 'birthday.cake.fill|cake dessert sweet เค้ก ขนม ของหวาน', 'carrot.fill|vegetable veggie ผัก', 'fish.fill|fish seafood ปลา อาหารทะเล', 'leaf.fill|salad healthy vegan สลัด สุขภาพ ใบไม้', 'flame.fill|grill bbq fire ปิ้งย่าง หมูกระทะ ไฟ', 'drop.fill|water drink น้ำ', 'cart.fill|groceries supermarket ของใช้ ซูเปอร์มาร์เก็ต', 'basket.fill|market basket ตลาด ตะกร้า', 'takeoutbag.and.cup.and.straw|snack ขนม ของกินเล่น', 'fork.knife.circle.fill|dining eat out กินข้าวนอกบ้าน']],
+  ['shop', 'Shopping', 5, ['bag.fill|shopping bag ช้อปปิ้ง ถุง', 'cart.fill|cart shop รถเข็น', 'basket.fill|basket ตะกร้า', 'storefront.fill|store shop ร้านค้า', 'tshirt.fill|clothes shirt fashion เสื้อผ้า เสื้อ แฟชั่น', 'eyeglasses|glasses แว่น', 'handbag.fill|handbag purse กระเป๋า', 'gift.fill|gift present ของขวัญ', 'tag.fill|tag sale ป้าย ลดราคา', 'percent|discount sale ส่วนลด ลดราคา', 'giftcard.fill|gift card บัตรของขวัญ', 'barcode|barcode สแกน บาร์โค้ด', 'sparkles|beauty cosmetics เครื่องสำอาง ความงาม', 'scissors|hair salon barber ตัดผม ซาลอน', 'crown.fill|luxury premium หรู พรีเมียม', 'star.fill|favourite favorite ชอบ ดาว']],
+  ['home', 'Home', 3, ['house.fill|home house บ้าน', 'building.2.fill|apartment condo rent คอนโด ค่าเช่า ตึก', 'bed.double.fill|bed sleep เตียง นอน', 'sofa.fill|sofa furniture โซฟา เฟอร์นิเจอร์', 'lightbulb.fill|light bulb ไฟ หลอดไฟ', 'key.fill|key rent กุญแจ', 'lock.fill|lock security ล็อก', 'trash.fill|trash garbage ขยะ', 'washer.fill|laundry washing ซักผ้า', 'refrigerator.fill|fridge appliance ตู้เย็น เครื่องใช้ไฟฟ้า', 'hammer.fill|repair fix tool ซ่อม เครื่องมือ', 'wrench.and.screwdriver.fill|repair maintenance ซ่อมแซม', 'paintbrush.fill|paint decorate ทาสี ตกแต่ง', 'door.left.hand.closed|door ประตู', 'fanblades.fill|fan air ใบพัด', 'washer|washing machine เครื่องซักผ้า']],
+  ['bills', 'Bills & services', 4, ['bolt.fill|electricity power ค่าไฟ ไฟฟ้า', 'drop.fill|water bill ค่าน้ำ ประปา', 'wifi|internet wifi อินเทอร์เน็ต ไวไฟ', 'phone.fill|phone call โทรศัพท์ ค่าโทร', 'iphone|mobile phone มือถือ', 'tv.fill|tv television ทีวี', 'doc.text.fill|bill invoice receipt ใบเสร็จ ใบแจ้งหนี้ บิล', 'envelope.fill|mail post จดหมาย ไปรษณีย์', 'flame.fill|gas แก๊ส', 'antenna.radiowaves.left.and.right|signal sim สัญญาณ ซิม', 'network|network เครือข่าย', 'simcard.fill|sim card ซิม', 'calendar|monthly subscription รายเดือน สมัครสมาชิก', 'clock.fill|time เวลา', 'creditcard.fill|card payment บัตร ชำระ', 'repeat|recurring subscription รายเดือน ซ้ำ']],
+  ['move', 'Transport', 9, ['tram.fill|train bts mrt รถไฟฟ้า', 'bus.fill|bus songthaew รถเมล์ สองแถว', 'car.fill|car taxi grab รถยนต์ แท็กซี่ แกร็บ', 'bicycle|bike bicycle จักรยาน', 'scooter|motorbike scooter motorcycle มอเตอร์ไซค์ วิน', 'airplane|flight plane เครื่องบิน เที่ยวบิน', 'ferry.fill|boat ferry เรือ', 'fuelpump.fill|fuel gas petrol น้ำมัน ปั๊ม', 'parkingsign|parking toll ที่จอดรถ ทางด่วน', 'figure.walk|walk เดิน', 'map.fill|map แผนที่', 'location.fill|location ตำแหน่ง', 'signpost.right.fill|road sign ป้าย ทาง', 'car.2.fill|carpool รถ', 'box.truck.fill|delivery truck ขนส่ง รถบรรทุก', 'airplane.departure|departure ขึ้นเครื่อง', 'suitcase.fill|luggage baggage กระเป๋าเดินทาง']],
+  ['health', 'Health', 6, ['cross.case.fill|medicine hospital health ยา โรงพยาบาล สุขภาพ', 'heart.fill|heart love หัวใจ', 'pills.fill|pills medicine ยา', 'stethoscope|doctor clinic หมอ คลินิก', 'bandage.fill|bandage injury แผล', 'dumbbell.fill|gym fitness weights ฟิตเนส ยิม', 'figure.run|run exercise วิ่ง ออกกำลังกาย', 'drop.fill|blood water เลือด น้ำ', 'lungs.fill|lungs ปอด', 'brain.head.profile|mind therapy สมอง จิตใจ', 'cross.fill|medical พยาบาล', 'syringe.fill|vaccine ฉีดยา วัคซีน', 'facemask.fill|mask หน้ากาก', 'eye.fill|eye ตา', 'ear|ear หู', 'hands.sparkles.fill|hygiene clean สะอาด สุขอนามัย', 'bed.double.fill|rest sleep พักผ่อน']],
+  ['fun', 'Fun & hobbies', 7, ['film.fill|movie cinema หนัง โรงหนัง', 'gamecontroller.fill|game gaming เกม', 'music.note|music เพลง ดนตรี', 'headphones|headphones หูฟัง', 'camera.fill|camera photo กล้อง ถ่ายรูป', 'ticket.fill|ticket concert ตั๋ว คอนเสิร์ต', 'theatermasks.fill|theatre show ละคร โชว์', 'tv.fill|streaming tv netflix สตรีมมิ่ง', 'paintpalette.fill|art paint ศิลปะ วาดรูป', 'guitars.fill|guitar band กีตาร์ วงดนตรี', 'mic.fill|karaoke mic คาราโอเกะ ไมค์', 'play.rectangle.fill|video youtube วิดีโอ', 'puzzlepiece.fill|puzzle hobby จิ๊กซอว์ งานอดิเรก', 'dice.fill|dice board game บอร์ดเกม', 'book.fill|book read หนังสือ อ่าน', 'sportscourt.fill|sport กีฬา', 'wand.and.stars|magic เวทมนตร์']],
+  ['learn', 'Study & work', 9, ['book.fill|book หนังสือ', 'graduationcap.fill|school university tuition เรียน มหาวิทยาลัย ค่าเทอม', 'pencil|stationery pen ปากกา เครื่องเขียน', 'briefcase.fill|work office job งาน ออฟฟิศ', 'laptopcomputer|laptop computer โน้ตบุ๊ก คอมพิวเตอร์', 'building.2.fill|company office บริษัท', 'doc.fill|document เอกสาร', 'folder.fill|folder project โฟลเดอร์ โปรเจกต์', 'studentdesk|class course คลาส คอร์ส', 'newspaper.fill|news หนังสือพิมพ์ ข่าว', 'printer.fill|print พิมพ์ ปริ้นท์', 'ruler.fill|ruler ไม้บรรทัด', 'paperclip|clip คลิป', 'character.book.closed.fill|language dictionary ภาษา พจนานุกรม', 'books.vertical.fill|library ห้องสมุด', 'person.crop.rectangle.fill|id card บัตรประชาชน']],
+  ['money', 'Finance', 2, ['banknote.fill|cash money salary เงินสด เงินเดือน', 'creditcard.fill|credit card บัตรเครดิต', 'dollarsign.circle.fill|dollar usd ดอลลาร์', 'bahtsign.circle.fill|baht บาท', 'building.columns.fill|bank ธนาคาร', 'chart.line.uptrend.xyaxis|invest stocks growth ลงทุน หุ้น กำไร', 'chart.bar.fill|chart bar กราฟ', 'chart.pie.fill|pie chart พาย', 'target|goal target เป้าหมาย', 'flag.fill|goal flag ธง เป้าหมาย', 'lock.shield.fill|insurance safe ประกัน ปลอดภัย', 'percent|interest tax ดอกเบี้ย ภาษี', 'arrow.left.arrow.right|transfer โอน', 'arrow.down.circle.fill|income receive รายรับ รับเงิน', 'arrow.up.circle.fill|expense pay รายจ่าย จ่ายเงิน', 'plus.circle.fill|add เพิ่ม', 'wallet.pass.fill|wallet กระเป๋าเงิน', 'signature|contract signature สัญญา ลายเซ็น', 'seal.fill|certificate ใบรับรอง']],
+  ['people', 'People & pets', 8, ['person.fill|person คน', 'person.2.fill|couple friends คู่ เพื่อน', 'person.3.fill|family group ครอบครัว กลุ่ม', 'pawprint.fill|pet dog cat สัตว์เลี้ยง หมา แมว', 'heart.fill|love date แฟน ความรัก', 'gift.fill|birthday gift วันเกิด ของขวัญ', 'face.smiling.fill|smile happy ยิ้ม มีความสุข', 'hands.clap.fill|party celebrate ปาร์ตี้ ฉลอง', 'hand.thumbsup.fill|like ชอบ', 'figure.2.and.child.holdinghands|family kids ครอบครัว ลูก', 'figure.and.child.holdinghands|child kid เด็ก ลูก', 'stroller.fill|baby ทารก เด็กอ่อน', 'tortoise.fill|turtle เต่า', 'hare.fill|rabbit กระต่าย', 'ant.fill|insect pest แมลง', 'ladybug.fill|bug แมลง', 'bird.fill|bird นก']],
+  ['sport', 'Sport & outdoors', 2, ['sportscourt.fill|sport court กีฬา สนาม', 'figure.run|running วิ่ง', 'bicycle|cycling ปั่นจักรยาน', 'figure.walk|walk เดิน', 'dumbbell.fill|weights ยกเวท', 'tent.fill|camping แคมป์ปิ้ง เต็นท์', 'flame.fill|fire campfire ไฟ', 'leaf.fill|nature garden ธรรมชาติ สวน', 'mountain.2.fill|mountain hiking ภูเขา เดินป่า', 'beach.umbrella.fill|beach sea ทะเล ชายหาด', 'sun.max.fill|sun แดด', 'moon.fill|night moon กลางคืน ดวงจันทร์', 'cloud.fill|cloud weather เมฆ อากาศ', 'snowflake|snow cold หิมะ หนาว', 'binoculars.fill|view ชมวิว', 'figure.pool.swim|swim ว่ายน้ำ', 'figure.yoga|yoga โยคะ', 'figure.boxing|boxing มวย', 'tennis.racket|tennis เทนนิส', 'basketball.fill|basketball บาสเกตบอล', 'soccerball|football soccer ฟุตบอล']],
+  ['trip', 'Travel', 9, ['airplane|flight เครื่องบิน', 'suitcase.fill|luggage กระเป๋าเดินทาง', 'map.fill|map แผนที่', 'mappin.and.ellipse|place pin สถานที่ หมุด', 'globe.asia.australia.fill|world abroad ต่างประเทศ โลก', 'bed.double.fill|hotel พัก โรงแรม', 'building.2.fill|hotel resort รีสอร์ท', 'ticket.fill|ticket ตั๋ว', 'camera.fill|photo ถ่ายรูป', 'tent.fill|camp แคมป์', 'beach.umbrella.fill|holiday beach วันหยุด ทะเล', 'passport.fill|passport visa พาสปอร์ต วีซ่า', 'location.north.fill|compass เข็มทิศ', 'sun.max.fill|sunny แดด']],
+  ['tech', 'Tech & tools', 3, ['iphone|phone มือถือ', 'laptopcomputer|laptop โน้ตบุ๊ก', 'desktopcomputer|desktop pc คอมพิวเตอร์', 'headphones|audio หูฟัง', 'applewatch|watch นาฬิกา', 'cloud.fill|cloud storage คลาวด์', 'wifi|wifi ไวไฟ', 'battery.100|battery แบตเตอรี่', 'bolt.fill|charge ชาร์จ', 'gearshape.fill|settings ตั้งค่า', 'wrench.and.screwdriver.fill|tools เครื่องมือ', 'hammer.fill|hammer ค้อน', 'gamecontroller.fill|console เกม', 'printer.fill|printer เครื่องพิมพ์', 'externaldrive.fill|drive storage ฮาร์ดดิสก์', 'display|monitor จอ', 'tv.fill|tv ทีวี', 'speaker.wave.2.fill|speaker ลำโพง', 'keyboard|keyboard คีย์บอร์ด', 'app.fill|app แอป', 'cart.badge.plus|app purchase ซื้อแอป']],
+  ['care', 'Beauty & care', 5, ['scissors|haircut ตัดผม', 'sparkles|beauty ความงาม', 'drop.fill|skincare lotion สกินแคร์ โลชั่น', 'face.smiling.fill|face หน้า', 'heart.fill|self care ดูแลตัวเอง', 'hands.sparkles.fill|clean สะอาด', 'bathtub.fill|bath spa อาบน้ำ สปา', 'comb.fill|hair ผม', 'eyebrow|eyebrow คิ้ว', 'mouth.fill|dentist ฟัน ทันตแพทย์', 'paintbrush.pointed.fill|makeup แต่งหน้า']],
+  ['misc', 'Other symbols', 10, ['ellipsis.circle.fill|other อื่นๆ', 'star.fill|star ดาว', 'heart.fill|heart หัวใจ', 'flag.fill|flag ธง', 'bell.fill|reminder เตือน', 'tag.fill|label tag ป้าย', 'bookmark.fill|bookmark บุ๊กมาร์ก', 'pin.fill|pin ปักหมุด', 'circle.fill|dot circle วงกลม', 'square.fill|square สี่เหลี่ยม', 'triangle.fill|triangle สามเหลี่ยม', 'diamond.fill|diamond เพชร', 'hexagon.fill|hexagon หกเหลี่ยม', 'bolt.fill|bolt ฟ้าผ่า', 'flame.fill|hot ไฟ', 'sparkles|special พิเศษ', 'lightbulb.fill|idea ไอเดีย', 'questionmark.circle.fill|unknown ไม่รู้', 'exclamationmark.circle.fill|important สำคัญ', 'checkmark.circle.fill|done เสร็จ', 'tray.fill|inbox กล่อง', 'archivebox.fill|box storage กล่อง', 'shippingbox.fill|parcel package พัสดุ', 'cube.fill|object วัตถุ', 'infinity|forever ตลอดไป']]
+];
+const ICON_LIST = []; ICON_GROUPS.forEach(g => g[3].forEach(s => { const p = s.split('|'); ICON_LIST.push({ sym: p[0], kw: p[1].toLowerCase(), g: g[0], c: g[2] }); }));
 
 /* ================= icon maps ================= */
 function maps() {
@@ -224,10 +280,10 @@ const ic = (map, raw) => map[raw] || map[tn(raw)] || '';
 const acctIcon = (mp, name) => ic(mp.accounts, name) || '🏦';
 
 function itemInfo(t, mp) {
-  if (t.type === 'transfer') return { icon: '🔁', title: 'Transfer' };
-  if (t.travel) return { icon: ic(mp.travel, t.sub) || '🚌', title: tn(t.sub) || TRAVEL };
-  if (t.type === 'income') return { icon: ic(mp.income, t.category) || '💰', title: tn(t.category) || 'Income' };
-  return { icon: ic(mp.expense, t.category) || (tn(t.category) === TRAVEL ? '🚌' : '🏷️'), title: tn(t.category) || NONE };
+  if (t.type === 'transfer') return { icon: iconOut('🔁'), title: 'Transfer' };
+  if (t.travel) return { icon: iconOut(ic(mp.travel, t.sub) || '🚌'), title: tn(t.sub) || TRAVEL };
+  if (t.type === 'income') return { icon: iconOut(ic(mp.income, t.category) || '💰'), title: tn(t.category) || 'Income' };
+  return { icon: iconOut(ic(mp.expense, t.category) || (tn(t.category) === TRAVEL ? '🚌' : '🏷️')), title: tn(t.category) || NONE };
 }
 
 function itemHTML(t, mp, showDate) {
@@ -355,7 +411,7 @@ function parseAmount(s) {
 
 function addEntry() {
   const amt = parseAmount($('#amount').value);
-  if (!(amt > 0)) { toast('Enter an amount first'); if (NATIVE) { entryFocus++; pushChrome(); } else $('#amount').focus(); return; }
+  if (!(amt > 0)) { toast('How much was it?'); if (NATIVE) { entryFocus++; pushChrome(); } else $('#amount').focus(); return; }
   const travel = ui.mode === 'travel';
   if (ui.mode !== 'transfer' && effMethod() === 'card' && !ui.card) { toast('Add a credit card in Settings first'); return; }
   if (ui.mode === 'transfer') {
@@ -371,13 +427,14 @@ function addEntry() {
     method: effMethod() === 'cash' ? 'cash' : 'account',
     account: effMethod() === 'account' ? ui.account : effMethod() === 'card' ? CARD_PFX + ui.card : '',
     category: travel ? TRAVEL : (ui.category || NONE),
-    sub: travel ? ui.category : '',
+    sub: travel ? ui.category : (ui.mode === 'expense' && subcatsOf(ui.category).includes(ui.sub) ? ui.sub : ''),
     note: ((ui.mode === 'expense' || travel) && ui.merchant) ? [ui.merchant, $('#note').value.trim()].filter(Boolean).join(' · ') : $('#note').value.trim(),
     travel: travel ? 1 : 0,
     createdAt: new Date().toISOString()
   };
   if (tr) Object.assign(t, tr);
-  tx.push(t);
+  if (entryReceipt) { t.rc = 1; receiptPut(t.id, entryReceipt); entryReceipt = ''; }
+  tx.push(t); ui.sub = '';
   queue.push({ op: 'add', tx: t });
   saveTx(); saveQueue();
   if (ui.mode !== 'transfer') LS.set('lastAccount', ui.account);
@@ -391,7 +448,7 @@ function addEntry() {
   ui.category = ''; ui.merchant = ''; ui.merOpen = false;
   ui.date = todayStr();
   renderEntry();
-  toast('✓ Saved ' + baht(amt));
+  toast('✓ Saved ' + baht(amt) + ' — nice!');
   sync();
   if (t.type === 'expense') budgetAlert(t);
 }
@@ -410,6 +467,14 @@ function dropTx(id) {
   else queue.push({ op: 'delete', id });
   saveTx(); saveQueue();
 }
+function restoreTx(t) {
+  if (tx.some(x => x.id === t.id)) return;
+  tx.push(t);
+  const i = queue.findIndex(o => o.op === 'delete' && o.id === t.id && o !== inflight);
+  if (i >= 0) { queue.splice(i, 1); queue.push({ op: 'update', tx: t }); }   // the delete never left this device: just cancel it (and re-send the latest edit in case one was dropped)
+  else queue.push({ op: 'add', tx: t });                                    // already deleted on the server (or never sent): put it back
+  saveTx(); saveQueue();
+}
 async function removeTx(id) {
   const t = tx.find(x => x.id === id);
   if (!t) return;
@@ -422,14 +487,18 @@ async function removeTx(id) {
   dropTx(id);
   if (linked.length) saveDebts(debtsList().filter(x => x.link !== id));
   render();
-  toast('Deleted');
+  toast('Deleted', () => {
+    restoreTx(t);
+    if (linked.length) saveDebts(debtsList().concat(linked));
+    render(); toast('Welcome back!'); sync();
+  });
   sync();
 }
 
 /* ================= recent page ================= */
 function searchText(t, mp) {
   const info = itemInfo(t, mp);
-  return [info.title, t.type, t.note, tn(t.category), tn(t.sub === TO_CASH ? 'Cash' : acctLabel(t.sub)), t.method === 'cash' ? 'cash' : tn(acctLabel(t.account)), String(t.amount), money(t.amount)]
+  return [info.title, t.type, t.note, tn(t.category), isSplit(t) ? t.splits.map(p => tn(p.c)).join(' ') : (t.travel || t.type === 'transfer' ? '' : t.sub), tn(t.sub === TO_CASH ? 'Cash' : acctLabel(t.sub)), t.method === 'cash' ? 'cash' : tn(acctLabel(t.account)), String(t.amount), money(t.amount)]
     .filter(Boolean).join(' ').toLowerCase();
 }
 function renderRecent() {
@@ -439,7 +508,7 @@ function renderRecent() {
   if (q) sorted = sorted.filter(t => searchText(t, mp).includes(q));
   const shown = sorted.slice(0, ui.recentN);
   if (!shown.length) {
-    $('#recentList').innerHTML = `<div class="card"><div class="empty">${q ? 'No matching entries' : 'No entries yet'}</div></div>`;
+    $('#recentList').innerHTML = `<div class="card"><div class="empty">${q ? 'Couldn’t find that' : 'Nothing here yet. Add your first one!'}</div></div>`;
   } else {
     const groups = [];
     shown.forEach(t => {
@@ -461,7 +530,7 @@ function renderDebtsWeb() {
   if (NATIVE) return;   // the iPhone app draws this page natively; no web content under the glass bars
   const ppl = peopleStat().filter(p => p.bal);
   $('#debtList').innerHTML = ppl.length ? ppl.map(p => `<div class="brow"><div class="mid"><div class="t">${esc(p.name)}</div><div class="s">${p.bal > 0 ? 'Owes you' : 'You owe'}</div></div>
-    <div class="bv${p.bal < 0 ? ' neg' : ''}">${baht(Math.abs(p.bal))}</div></div>`).join('') : '<div class="empty">All settled</div>';
+    <div class="bv${p.bal < 0 ? ' neg' : ''}">${baht(Math.abs(p.bal))}</div></div>`).join('') : '<div class="empty">All settled up!</div>';
 }
 
 /* ================= balance page ================= */
@@ -611,22 +680,48 @@ function hbRow(name, v, max, cls) {
 /* ---- monthly budget ---- */
 function budgets() {
   const b = settings.budgets || {};
-  return { total: Number(b.total) || 0, cats: (b.cats && typeof b.cats === 'object') ? b.cats : {} };
+  return { total: Number(b.total) || 0, cats: (b.cats && typeof b.cats === 'object') ? b.cats : {}, roll: (b.roll && typeof b.roll === 'object') ? b.roll : {} };
+}
+/* Rollover: for a category (or '__total__') with the carry-over switch on, what is left of its limit — or the overspend, as a negative —
+   moves into the next month. settings.budgets.roll[key] = the month it was switched on ('YYYY-MM'); the carry is replayed month by month from there
+   with today's limit, so nothing extra is stored. */
+/* Subcategories: settings.subcats = { Category: ['Sub', …] }; an expense keeps its pick in t.sub.
+   Split entries: t.splits = [{c: category, a: amount}, …] (2+ parts that add up to t.amount); t.category is the biggest part, so older apps still see something sensible. */
+const subcatsOf = cat => { const l = (settings.subcats || {})[cat]; return Array.isArray(l) ? l : []; };
+const isSplit = t => !!t && t.type === 'expense' && Array.isArray(t.splits) && t.splits.length > 1;
+const xp = list => list.flatMap(t => isSplit(t) ? t.splits.map(p => Object.assign({}, t, { category: p.c, amount: Number(p.a) || 0, sub: '', travel: 0 })) : [t]);
+function pushSettings() { saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings }); saveQueue(); }
+const budKeyOf = t => t.travel ? TRAVEL : (tn(t.category) || NONE);
+function budSpent(key, ym) {
+  return xp(tx).reduce((s, t) => (t.type === 'expense' && String(t.date).startsWith(ym) && (key === '__total__' || budKeyOf(t) === key)) ? s + t.amount : s, 0);
+}
+function budCarry(key, ym, b) {
+  b = b || budgets();
+  const start = b.roll[key], limit = key === '__total__' ? b.total : (Number(b.cats[key]) || 0);
+  if (!start || !(limit > 0) || ym <= start) return 0;
+  let c = 0, y = Number(start.slice(0, 4)), m = Number(start.slice(5, 7)) - 1;
+  for (let n = 0; n < 60; n++) {
+    const cur = y + '-' + String(m + 1).padStart(2, '0');
+    if (cur >= ym) break;
+    c += limit - budSpent(key, cur);
+    if (++m > 11) { m = 0; y++; }
+  }
+  return Math.round(c * 100) / 100;
 }
 /* ---- budget alert: once per level (80% / 100%) per month, for a category or the total ---- */
 function budgetAlert(t) {
   const b = budgets(); if (!b.total && !Object.keys(b.cats).length) return;
   const month = String(t.date || '').slice(0, 7); if (!month) return;
   const key = t.travel ? TRAVEL : (tn(t.category) || NONE);
-  const spentIn = pick => tx.filter(x => x.type === 'expense' && String(x.date).slice(0, 7) === month && pick(x)).reduce((s, x) => s + x.amount, 0);
+  const spentIn = pick => xp(tx).filter(x => x.type === 'expense' && String(x.date).slice(0, 7) === month && pick(x)).reduce((s, x) => s + x.amount, 0);
   const items = [];
   const check = (id, name, budget, spent) => {
     if (!(budget > 0)) return;
     const pct = spent / budget, lv = pct >= 1 ? 100 : pct >= 0.8 ? 80 : 0;
     items.push({ id, name, budget, spent, pct, lv });
   };
-  check('c:' + key, key, Number(b.cats[key]) || 0, spentIn(x => (x.travel ? TRAVEL : (tn(x.category) || NONE)) === key));
-  check('total', 'Total', b.total, spentIn(() => true));
+  check('c:' + key, key, (Number(b.cats[key]) || 0) + budCarry(key, month, b), spentIn(x => (x.travel ? TRAVEL : (tn(x.category) || NONE)) === key));
+  check('total', 'Total', b.total + budCarry('__total__', month, b), spentIn(() => true));
   const all = LS.get('budgetAlerts', {});
   const seen = all[month] || {};
   const fresh = items.filter(i => i.lv > (seen[i.id] || 0));
@@ -672,16 +767,57 @@ function goalsModel(colors) {
   const list = goalsList();
   const secs = [];
   if (!list.length) {
-    secs.push({ rows: [{ type: 'empty', text: 'No goals yet' }] });
+    secs.push({ rows: [{ type: 'empty', text: 'What are you saving for?', mascot: 'smile' }] });
     secs.push({ footer: 'Pick an account and a target. Progress follows that account’s balance.', rows: [{ type: 'button', id: 'gadd', title: 'Add a goal', glass: true }] });
   } else {
     secs.push({ rows: list.map(g => {
       const i = goalInfo(g);
-      return { type: 'bar', id: 'g:' + g.id, tap: true, title: g.name || 'Goal', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: i.note };
+      return { type: 'bar', id: 'g:' + g.id, tap: true, title: g.name || 'Goal', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: i.note, mas: 'goal' };
     }) });
     secs.push({ rows: [{ type: 'button', id: 'gadd', title: 'Add a goal', glass: true }] });
   }
   return { page: 'summary-goals', colors, nonce: screenNonce, sections: secs };
+}
+/* ---- one entry's own page: read-only, with Edit in the top bar (everything else opens the edit form only from there) ---- */
+const txById = id => tx.find(x => x.id === id);
+function openTxPage(id) {
+  const t = txById(id); if (!t) return;
+  ui.txn = id; ui.txnFrom = ui.page === 'txn' ? (ui.txnFrom || 'recent') : ui.page; ui.txRc = null;
+  if (t.rc) receiptGet(id).then(d => { if (ui.txn === id) { ui.txRc = { id, d }; pushChrome(); } });
+  showPage('txn');
+}
+function txPageModel(colors) {
+  const t = txById(ui.txn);
+  if (!t) return { page: 'txn', colors, sections: [{ rows: [{ type: 'empty', text: 'Nothing here' }] }] };
+  const th = curLang() === 'th', info = itemInfo(t, maps());
+  const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
+  const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
+  const kindName = t.type === 'transfer' ? 'Transfer' : t.type === 'income' ? 'Income' : t.travel ? 'Travel' : 'Expense';
+  const secs = [{ rows: [{ type: 'hero', mas: 'smile', small: isSplit(t) ? (th ? 'แบ่งหลายหมวด' : 'Split') : info.title, big: sign + baht(t.amount), neg: t.type === 'expense', sub: F_FULL.format(parseYmd(t.date)) }] }];
+  const L1 = (title, value) => ({ type: 'row', title, value, vk: 'muted', light: true });
+  const rows = [L1('Type', kindName)];
+  if (t.type === 'transfer') { rows.push(L1('From', end(t.method === 'cash', t.account))); rows.push(L1('To', end(t.sub === TO_CASH, t.sub))); }
+  else {
+    if (t.travel) rows.push(L1('Travel type', tn(t.sub) || TRAVEL));
+    else if (!isSplit(t)) { rows.push(L1('Category', tn(t.category) || NONE)); if (t.sub && t.type === 'expense') rows.push(L1('Subcategory', t.sub)); }
+    rows.push(L1(t.type === 'income' ? 'Received into' : 'Paid with', end(t.method === 'cash', t.account)));
+  }
+  rows.push(L1('Date', F_FULL.format(parseYmd(t.date))));
+  secs.push({ header: { title: 'Details' }, rows });
+  if (isSplit(t)) secs.push({ header: { title: 'Split across categories' }, rows: t.splits.map(p => ({ type: 'row', title: tn(p.c) || NONE, value: baht(p.a), vk: 'muted', light: true })) });
+  if (t.note) secs.push({ header: { title: 'Note' }, rows: [{ type: 'row', title: t.note, light: true }] });
+  if (t.rc) {
+    const img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : '';
+    secs.push({ header: { title: 'Receipt' }, rows: [{ type: 'photo', id: 'rcview', tap: !!img, fit: true, photo: img, symbol: 'doc.text.image', title: img ? '' : 'Loading…' }] });
+  }
+  secs.push({ rows: [{ type: 'button', id: 'txdel', title: 'Delete', style: 'danger', glass: true }] });
+  return { page: 'txn', colors, sections: secs };
+}
+function txAction(kind, v) {
+  const t = txById(ui.txn); if (!t) return;
+  if (kind === 'row' && v === 'rcview') { const h = chromeH(), img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : ''; if (h && img) h.postMessage({ viewImage: img }); }
+  else if (kind === 'button' && v === 'txdel') removeTx(t.id);
+  else if (kind === 'delete') removeTx(String(v));
 }
 /* ---- one goal's own page ---- */
 const goalById = id => goalsList().find(x => x.id === id);
@@ -693,7 +829,8 @@ function goalPageModel(colors) {
   const th = curLang() === 'th', i = goalInfo(g);
   const secs = [];
   if (g.photo) secs.push({ rows: [{ type: 'photo', photo: g.photo }] });
-  secs.push({ header: { title: 'Progress' }, rows: [{ type: 'bar', title: i.done ? 'Goal reached' : Math.round(i.pct * 100) + '%', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: '' }] });
+  if (i.done) secs.push({ rows: [{ type: 'empty', text: 'You made it!', mascot: 'tears' }] });
+  secs.push({ header: { title: 'Progress' }, rows: [{ type: 'bar', title: i.done ? 'Goal reached' : Math.round(i.pct * 100) + '%', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: '', mas: 'goal' }] });
   const rows = [
     { type: 'row', title: 'Saved so far', value: baht(i.bal), vk: 'muted', light: true },
     { type: 'row', title: 'Target', value: baht(i.target), vk: 'muted', light: true },
@@ -783,15 +920,34 @@ const firstGlyph = str => { str = String(str || '').trim(); if (!str) return '';
 function openListEdit(sub, i) {
   const raw = (draft[sub] || [])[i]; if (raw === undefined) return;
   const it = parseItem(raw);
-  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name };
+  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
   formSession++; pushChrome();
+}
+function iconMatches() {
+  const q = lf.q.trim().toLowerCase(), seen = new Set();
+  const ws = q ? q.split(/\s+/) : [];
+  return ICON_LIST.filter(x => !seen.has(x.sym) && ws.every(w => x.sym.includes(w) || x.kw.includes(w)) && seen.add(x.sym));
+}
+/* Reminders-style picker: a big preview, 12 colour circles, then one grid of icon circles (the search box narrows it) */
+function iconSections() {
+  const col = lf.col != null ? lf.col : (lf.icon ? colOf(lf.icon) : '10'), found = iconMatches();
+  return [
+    { header: { title: 'Icon' }, rows: [{ type: 'iconprev', icon: iconOut(lf.icon) || 'sf:tag.fill@' + col }] },
+    { rows: [{ type: 'swatches', id: 'lcol', sel: String(col) }] },
+    { footer: found.length ? '' : 'No icons found', rows: [
+      { type: 'field', id: 'lsearch', left: true, kbd: 'text', value: lf.q, placeholder: 'Search icons' },
+      { type: 'symgrid', id: 'lsym', sel: symOf(lf.icon), col, items: found.map(x => x.sym) }] }
+  ];
 }
 function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
-    ...(lf.sub === 'accounts' ? [] : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
-      { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon, placeholder: '🙂' },
+    ...(lf.sub === 'accounts' ? [] : IOS ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
+    ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
+      rows: lf.subs.map((n, k) => ({ type: 'row', id: 'lsubdel:' + k, tap: true, title: n, value: '✕' }))
+        .concat([{ type: 'field', id: 'lsubadd', commit: true, kbd: 'text', value: '', placeholder: 'Add subcategory…' }]) }] : []),
     { rows: [{ type: 'button', id: 'ldel', title: 'Delete this item', style: 'danger' }] }
   ];
   return { page: 'form-list-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
@@ -803,7 +959,18 @@ function lfAction(kind, v) {
   if (kind === 'field') {
     if (o.id === 'lname') lf.name = String(o.v);
     else if (o.id === 'lemoji') { lf.icon = firstGlyph(o.v); }
-  } else if (kind === 'chip') { if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; } }
+    else if (o.id === 'lsearch') lf.q = String(o.v);
+    else if (o.id === 'lsubadd' && lf.subs) { const n = String(o.v).trim(); if (n && !lf.subs.some(x => x.toLowerCase() === n.toLowerCase())) { lf.subs.push(n); formSession++; } }
+  }
+  else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
+    if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
+    else if (o.id === 'lgrp') { lf.grp = String(o.v); lf.q = ''; formSession++; }
+    else if (o.id === 'lcol') { lf.col = String(o.v); const s = symOf(lf.icon); if (s) lf.icon = 'sf:' + s + '@' + lf.col; }
+    else if (o.id === 'lsym') {
+      const cur = symOf(lf.icon), x = ICON_LIST.find(z => z.sym === o.v);
+      lf.icon = cur === o.v ? '' : 'sf:' + o.v + '@' + (lf.col != null ? lf.col : String(x ? x.c : 10));
+    }
+  }
   else if (kind === 'button') { if (v === 'ldel') deleteListItem(); }
 }
 async function deleteListItem() {
@@ -811,14 +978,18 @@ async function deleteListItem() {
   const r = await askAlert('Delete this item?', 'Past entries are not changed.', [{ id: 'del', title: 'Delete', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'del' || lf !== f) return;
   if (draft[f.sub]) draft[f.sub].splice(f.i, 1);
-  lf = null; render(); toast('Deleted');
+  lf = null; persistLists(); render(); toast('Deleted');
 }
 function saveListEdit() {
   if (!lfComplete()) { if (lf && lfNameTaken()) toast('Already in the list'); lf = null; pushChrome(); return; }
   const name = lf.name.trim(), raw = (lf.icon && lf.sub !== 'accounts' ? lf.icon + ' ' : '') + name;
   draft[lf.sub][lf.i] = raw;
+  if (lf.subs) {
+    const sc = Object.assign({}, settings.subcats || {}); delete sc[lf.orig]; if (lf.subs.length) sc[name] = lf.subs.slice();
+    if (JSON.stringify(sc) !== JSON.stringify(settings.subcats || {})) { settings = Object.assign({}, settings, { subcats: sc }); pushSettings(); }
+  }
   if (name !== lf.orig) renameQ.push({ sub: lf.sub, from: lf.orig, to: name });
-  lf = null; render(); toast('Saved');
+  lf = null; persistLists(); render(); toast('Saved');
 }
 async function listSheetAction() {
   if (lfComplete()) {
@@ -918,11 +1089,12 @@ function renderBudget(exp, expSum) {
     return;
   }
   const spentBy = {};
-  exp.forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
+  xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
   const rows = [];
-  if (b.total) rows.push(progHTML('Total', expSum, b.total));
-  Object.keys(b.cats).forEach(k => { if (Number(b.cats[k]) > 0) rows.push(progHTML(k, spentBy[k] || 0, Number(b.cats[k]))); });
-  $('#budBody').innerHTML = rows.length ? rows.join('') : '<div class="empty">No budget set yet</div>';
+  const ymv = (() => { const q = periodOf(ui.range, ui.anchor); return q.y + '-' + pad(q.m + 1); })();
+  if (b.total) rows.push(progHTML('Total', expSum, b.total + budCarry('__total__', ymv, b)));
+  Object.keys(b.cats).forEach(k => { if (Number(b.cats[k]) > 0) rows.push(progHTML(k, spentBy[k] || 0, Number(b.cats[k]) + budCarry(k, ymv, b))); });
+  $('#budBody').innerHTML = rows.length ? rows.join('') : '<div class="empty">No budget yet — set one to keep on track</div>';
   $('#budHint').textContent = rows.length ? '' : 'Tap “Set budget” to add monthly limits per category.';
 }
 function commitBudget() {
@@ -933,7 +1105,9 @@ function commitBudget() {
     const v = parseAmount(raw);
     if (i.dataset.bud === '__total__') total = v; else if (v > 0) cats[i.dataset.bud] = v;
   });
-  settings = Object.assign({}, settings, { budgets: { total, cats } });
+  const roll = {}, rd = ui.budRoll || budgets().roll;
+  Object.keys(rd).forEach(k => { if (k === '__total__' ? total > 0 : cats[k] > 0) roll[k] = rd[k]; });
+  settings = Object.assign({}, settings, { budgets: { total, cats, roll } });
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
@@ -1019,7 +1193,7 @@ function renderSummary() {
   $('#travelCard').hidden = !travel.length;
   if (has) {
     $('#splitList').innerHTML = compHTML(groupSum(exp, t => t.method === 'cash' ? 'Cash' : (tn(acctLabel(t.account)) || 'Account')), expSum);
-    $('#catList').innerHTML = compHTML(groupSum(exp, t => t.travel ? TRAVEL : (tn(t.category) || NONE)), expSum);
+    $('#catList').innerHTML = compHTML(groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE)), expSum);
   }
   if (travel.length) {
     const ts = sum(travel);
@@ -1045,7 +1219,7 @@ function renderSummary() {
     dc.innerHTML = any ? html : '<div class="empty">No entries this year</div>';
   } else {
     $('#detailTitle').textContent = 'Entries (' + inRange.length + ')';
-    if (!inRange.length) dc.innerHTML = '<div class="empty">No entries yet</div>';
+    if (!inRange.length) dc.innerHTML = '<div class="empty">Nothing here yet. Add your first one!</div>';
     else {
       const sorted = sortTx(inRange);
       let html = '', cur = '';
@@ -1110,8 +1284,61 @@ async function flush() {
 }
 
 let syncing = false;
+/* ---------- receipt photos ----------
+   A small JPEG (about 100 KB) per entry, kept in Firestore at users/{uid}/receipts/{entryId}, apart from the entries so syncing
+   stays light. The entry only carries rc: 1. Firestore is reached over its REST API with the signed-in user's token, so the same
+   security rules apply. A photo that cannot be uploaded yet waits on this device and goes up on the next sync. */
+let entryReceipt = '';
+const rcCache = {};
+const fsBase = () => 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/';
+async function fsRest(method, path, body) {
+  const u = fb && fb.auth && fb.auth.currentUser;
+  if (!u) throw new Error('signed-out');
+  const tok = await u.getIdToken();
+  const r = await fetch(fsBase() + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('firestore ' + r.status);
+  return method === 'DELETE' ? true : r.json();
+}
+const rcPend = () => LS.get('rcPend', []);
+function rcPendSet(list) { LS.set('rcPend', list); }
+async function receiptPut(id, data) {
+  rcCache[id] = data;
+  try {
+    if (!fbUser) throw new Error('offline');
+    await fsRest('PATCH', 'users/' + fbUser.uid + '/receipts/' + id, { fields: { img: { stringValue: data } } });
+    try { localStorage.removeItem('rc:' + id); } catch (e) {}
+    rcPendSet(rcPend().filter(x => x !== id));
+  } catch (e) {
+    LS.set('rc:' + id, data);
+    if (!rcPend().includes(id)) rcPendSet(rcPend().concat([id]));
+  }
+}
+async function receiptGet(id) {
+  if (rcCache[id]) return rcCache[id];
+  const local = LS.get('rc:' + id, '');
+  if (local) return (rcCache[id] = local);
+  if (!fbUser) return '';
+  try {
+    const d = await fsRest('GET', 'users/' + fbUser.uid + '/receipts/' + id);
+    const v = (d && d.fields && d.fields.img && d.fields.img.stringValue) || '';
+    if (v) rcCache[id] = v;
+    return v;
+  } catch (e) { return ''; }
+}
+async function receiptDel(id) {
+  delete rcCache[id];
+  try { localStorage.removeItem('rc:' + id); } catch (e) {}
+  rcPendSet(rcPend().filter(x => x !== id));
+  try { if (fbUser) await fsRest('DELETE', 'users/' + fbUser.uid + '/receipts/' + id); } catch (e) { /* leftover photo: harmless */ }
+}
+async function receiptFlush() {
+  if (!fbUser) return;
+  for (const id of rcPend()) { const d = LS.get('rc:' + id, ''); if (d) await receiptPut(id, d); else rcPendSet(rcPend().filter(x => x !== id)); }
+}
 async function sync(manual) {
   if (!hasBackend()) { setSync('unset'); return; }
+  if (fbUser && rcPend().length) receiptFlush();
   if (syncing) return;
   syncing = true;
   setSync('busy');
@@ -1153,7 +1380,7 @@ async function sync(manual) {
       }
     }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
-    if (manual) toast('Synced');
+    if (manual) toast('All synced');
   } catch (e) {
     setSync('warn', queue.length ? pendingText() : 'Offline');
     if (manual) toast("Can't connect. Try again.");
@@ -1184,7 +1411,8 @@ const withTimeout = (p, ms = 15000) => { let t; return Promise.race([p, new Prom
 const txOut = t => ({
   id: String(t.id), date: String(t.date || ''), type: (t.type === 'income' || t.type === 'transfer') ? t.type : 'expense',
   amount: Number(t.amount) || 0, method: t.method === 'cash' ? 'cash' : 'account', account: t.account || '', category: t.category || '',
-  sub: t.sub || '', note: t.note || '', travel: t.travel ? 1 : 0, createdAt: t.createdAt || new Date().toISOString()
+  sub: t.sub || '', note: t.note || '', travel: t.travel ? 1 : 0, createdAt: t.createdAt || new Date().toISOString(), rc: t.rc ? 1 : 0,
+  ...(isSplit(t) ? { splits: t.splits.map(p => ({ c: String(p.c || ''), a: Number(p.a) || 0 })) } : {})
 });
 const fbDenied = e => !!e && (e.code === 'permission-denied' || e.code === 'unauthenticated');
 async function fbPost(op) {
@@ -1262,6 +1490,7 @@ async function acctSubmit() {
     if (acct.mode === 'up') await fb.signUp(e, p); else await fb.signIn(e, p);
     acct.pass = ''; acct.msg = '';
     toast(acct.mode === 'up' ? 'Account created' : 'Signed in');
+    if (acct.mode === 'up') setupStart();
   } catch (err) { acctMsg(fbErrText(err), true); }
   finally { acct.busy = false; if (typeof pushChrome === 'function') pushChrome(); }
 }
@@ -1277,6 +1506,10 @@ async function googleResult(idToken, err) {
   try {
     if (idToken !== '__done__') await fb.signInGoogle(idToken);   // the web app signs in with a popup and reports '__done__'
     acct.pass = ''; acct.msg = ''; toast('Signed in with Google');
+    try {   // a Google account created just now (creation time = sign-in time) is a new person: show the first-run setup
+      const m = fb.auth && fb.auth.currentUser && fb.auth.currentUser.metadata;
+      if (m && m.creationTime && m.lastSignInTime && Math.abs(new Date(m.lastSignInTime) - new Date(m.creationTime)) < 15000) setupStart();
+    } catch (e) { /* not new, or unknown: skip the setup */ }
   } catch (e) { acctMsg(/operation-not-allowed/.test(String(e && e.code)) ? 'Google sign-in is not enabled in Firebase yet' : fbErrText(e), true); }
   finally { acct.busy = false; if (typeof pushChrome === 'function') pushChrome(); }
 }
@@ -1296,10 +1529,57 @@ async function acctSignOut() {
   saveTx(); saveQueue(); saveSettingsLocal();
   ui.settingsSub = '';
   acct.step = 'welcome'; acct.msg = ''; acct.pass = '';
+  setup = null; LS.set('setupState', null);
   setSync('unset');
   showPage('entry');
   render();
   toast('Signed out');
+}
+/* Delete account: removes every entry and the settings in Firestore, then the sign-in itself. Firebase only allows this soon
+   after a sign-in, so an older session is asked to sign in again first (nothing is deleted in that case). */
+async function acctDelete() {
+  const u = fb && fb.auth && fb.auth.currentUser;
+  if (!u || !fbUser) return;
+  const r1 = await askAlert('Delete your account?', 'All your entries, lists, bills, debts, goals and settings will be deleted from the account and from this iPhone. This cannot be undone.',
+    [{ id: 'ok', title: 'Delete account', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
+  if (r1 !== 'ok') return;
+  const last = Date.parse((u.metadata && u.metadata.lastSignInTime) || '') || 0;
+  if (Date.now() - last > 4 * 60 * 1000) {
+    await askAlert('Sign in again first', 'For your safety, deleting an account needs a fresh sign-in. Sign out, sign in again, then delete within a few minutes.', [{ id: 'ok', title: 'OK' }]);
+    return;
+  }
+  const r2 = await askAlert('Are you sure?', 'This is the last step. Your data cannot be brought back.',
+    [{ id: 'ok', title: 'Delete forever', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
+  if (r2 !== 'ok') return;
+  toast('Deleting…');
+  try {
+    const uid = fbUser.uid;
+    const snap = await fb.getDocs(fb.txCol(uid));
+    const ids = []; snap.forEach(d => ids.push(d.id));
+    for (let i = 0; i < ids.length; i += 400) {
+      const b = fb.writeBatch(fb.db);
+      ids.slice(i, i + 400).forEach(id => b.delete(fb.txDoc(uid, id)));
+      await b.commit();
+    }
+    for (const sid of Object.values(payLinks())) { try { await fsRest('DELETE', 'shares/' + sid); } catch (e) {} }
+    for (const t of tx.filter(x => x.rc)) { try { await fsRest('DELETE', 'users/' + uid + '/receipts/' + t.id); } catch (e) {} }
+    await fb.deleteDoc(fb.settingsDoc(uid));
+    await u.delete();
+  } catch (e) {
+    if (/requires-recent-login/.test(String(e && e.code))) toast('Sign out and sign in again, then try once more');
+    else toast("Couldn't delete the account" + (e && e.code ? ' (' + e.code + ')' : ''));
+    return;
+  }
+  tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
+  saveTx(); saveQueue(); saveSettingsLocal();
+  cfg.faceLock = false; cfg.notify = false; saveCfg(); scheduleReminders();
+  ui.settingsSub = '';
+  acct.step = 'welcome'; acct.msg = ''; acct.pass = '';
+  setup = null; LS.set('setupState', null);
+  setSync('unset');
+  showPage('entry');
+  render();
+  toast('Account deleted');
 }
 function accountModel(base) {
   const secs = [];
@@ -1307,6 +1587,7 @@ function accountModel(base) {
     secs.push({ header: { title: 'Signed in' }, footer: 'Your entries and settings sync to this account.', rows: [{ type: 'note', text: fbUser.email }] });
     secs.push({ rows: [{ type: 'button', id: 'syncnow', title: 'Sync now', glass: true }] });
     secs.push({ rows: [{ type: 'button', id: 'signout', title: 'Sign out', style: 'danger', glass: true }] });
+    secs.push({ footer: 'Deletes your account and every entry, list and setting in it. This cannot be undone. Save a backup first if you want to keep your data.', rows: [{ type: 'button', id: 'delacct', title: 'Delete account', style: 'danger' }] });
   } else {
     secs.push({ rows: [{ type: 'seg', id: 'amode', plain: true, sel: acct.mode, items: segItems([['in', 'Sign in'], ['up', 'Create account']]) }] });
     secs.push({ header: { title: 'Email' }, rows: [{ type: 'field', id: 'em', kbd: 'email', value: acct.email, placeholder: 'you@example.com' }] });
@@ -1348,6 +1629,32 @@ function shareFile(name, text, withBom) {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 const stamp = () => todayStr();
+/* monthly report as a PDF: built here as plain text blocks, drawn and paged by the iPhone app */
+function exportReport(prev) {
+  const h = chromeH();
+  if (!NATIVE || !h) { toast('Reports need the app'); return; }
+  const th = curLang() === 'th', now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth() - (prev ? 1 : 0), 1);
+  const y = d0.getFullYear(), m = d0.getMonth(), pre = `${y}-${pad(m + 1)}`;
+  const mine = tx.filter(t => t.date.startsWith(pre)).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  const inc = mine.filter(t => t.type === 'income'), exp = mine.filter(t => t.type === 'expense');
+  const incSum = sum(inc), expSum = sum(exp), net = r2(incSum - expSum);
+  const title = F_M.format(d0) + ' ' + y;
+  const blocks = [];
+  const cats = groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE));
+  if (cats.length) blocks.push({ head: th ? 'รายจ่ายตามหมวด' : 'Expenses by category', rows: cats.map(r => [tn(r[0]), expSum ? Math.round(r[1] / expSum * 100) + '%' : '', baht(r[1])]) });
+  const ms = Array.from({ length: 6 }, (_, k) => { const d = new Date(y, m - 5 + k, 1), p2 = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    const i = sum(tx.filter(t => t.type === 'income' && t.date.startsWith(p2))), e = sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(p2)));
+    return [F_M.format(d), (th ? 'รับ ' : 'In ') + baht(i) + ' · ' + (th ? 'จ่าย ' : 'Out ') + baht(e), (i - e > 0 ? '+' : '') + baht(r2(i - e))]; });
+  blocks.push({ head: th ? 'กระแสเงินสด 6 เดือน' : 'Cash flow · 6 months', rows: ms });
+  if (!prev) { const nd = netWorthData(); blocks.push({ head: th ? 'ความมั่งคั่งสุทธิ (ตอนนี้)' : 'Net worth (today)', rows: [
+    [th ? 'เงินในบัญชีและเงินสด' : 'Accounts & cash', '', baht(nd.cash)],
+    [th ? 'เพื่อนค้างคุณ' : 'Friends owe you', '', baht(nd.owedToMe)], [th ? 'คุณค้างเพื่อน' : 'You owe friends', '', baht(-nd.iOwe)],
+    [th ? 'ยอดค้างบัตรเครดิต' : 'Credit card balances', '', baht(-nd.cards)], [th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', '', baht(nd.nw)]] }); }
+  blocks.push({ head: th ? 'รายการทั้งหมด' : 'All entries', rows: mine.filter(t => t.type === 'income' || t.type === 'expense').map(t =>
+    [t.date.slice(8) + '/' + t.date.slice(5, 7), [tn(t.category) || (t.type === 'income' ? 'Income' : ''), t.note].filter(Boolean).join(' · '), (t.type === 'income' ? '+' : '−') + baht(t.amount)]) });
+  h.postMessage({ pdf: { name: 'lemoney-report-' + pre + '.pdf', title, sub: 'Lemoney', kpis: [[th ? 'รายรับ' : 'Income', baht(incSum)], [th ? 'รายจ่าย' : 'Expenses', baht(expSum)], [th ? 'คงเหลือ' : 'Balance', baht(net)]], blocks,
+    footer: th ? 'สร้างโดย Lemoney · ' + todayStr() : 'Made with Lemoney · ' + todayStr() } });
+}
 function exportEntries() { shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.slice().sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); }
 function exportDebts() {
   const rows = debtsList().map(e => Object.assign({}, e, { with: (e.with || []).join('; '), paid: e.paid ? 1 : 0 }));
@@ -1366,7 +1673,8 @@ const cleanTx = o => {
 };
 const txOutLocal = o => ({ id: String(o.id || ''), date: String(o.date || '').slice(0, 10), type: (o.type === 'income' || o.type === 'transfer') ? o.type : 'expense',
   amount: Number(o.amount) || 0, method: o.method === 'cash' ? 'cash' : 'account', account: String(o.account || ''), category: String(o.category || ''),
-  sub: String(o.sub || ''), note: String(o.note || ''), travel: Number(o.travel) ? 1 : 0, createdAt: String(o.createdAt || '') });
+  sub: String(o.sub || ''), note: String(o.note || ''), travel: Number(o.travel) ? 1 : 0, createdAt: String(o.createdAt || ''),
+  ...(Array.isArray(o.splits) && o.splits.length > 1 && o.type === 'expense' ? { splits: o.splits.map(p => ({ c: String(p.c || ''), a: Number(p.a) || 0 })) } : {}) });
 async function importData(name, text) {
   let list = [], newSettings = null, kind = '';
   const raw = String(text || '').replace(/^﻿/, '').trim();
@@ -1401,7 +1709,8 @@ async function importData(name, text) {
 function backupModel(base) {
   const secs = [];
   secs.push({ header: { title: 'Export' }, footer: 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. CSV opens in Excel, Numbers or Google Sheets.',
-    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)', glass: true }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)', glass: true }] });
+    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)', glass: true }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)', glass: true }]
+      .concat(NATIVE ? [{ type: 'button', id: 'ex-pdf', title: 'This month report (PDF)', glass: true }, { type: 'button', id: 'ex-pdf-prev', title: 'Last month report (PDF)', glass: true }] : []) });
   secs.push({ header: { title: 'Full backup' }, footer: 'Everything in one file: entries, accounts, categories, starting balances, budgets, subscriptions, people and debts. Keep a copy somewhere safe.',
     rows: [{ type: 'button', id: 'ex-json', title: 'Save full backup', glass: true }, { type: 'button', id: 'restore', title: 'Restore from file…', glass: true }] });
   return Object.assign({ page: 'settings:backup', sections: secs }, base);
@@ -1450,15 +1759,17 @@ async function scheduleReminders() {
     const now = Date.now();
     summaryNotifs(now).forEach(n => out.push(n));
     if (cfg.notify) subsList().forEach(x => {
-      if (x.remind < 0) return;
+      if (x.remind < 0 || isInc(x)) return;      // the Add page asks about income on the day; no notification for it
       let d = parseYmd(x.next);
       const step = x.cycle === 'year' ? 12 : 1, count = isCard(x) ? x.plan.length : (x.cycle === 'year' ? 3 : 12);
       for (let k = 0; k < count; k++) {
         const amtK = isCard(x) ? x.plan[k] : x.amount;
         const fire = new Date(d.getFullYear(), d.getMonth(), d.getDate() - x.remind, 9, 0, 0);
         if (fire.getTime() > now + 60000) {
-          const when = x.remind === 0 ? 'is due today' : x.remind === 1 ? 'is due tomorrow' : 'is due in ' + x.remind + ' days';
-          out.push({ title: x.name + ' ' + when, body: baht(amtK) + ' · ' + subAcc(x.acc), schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+          const th = curLang() === 'th';
+          const when = th ? (x.remind === 0 ? 'ครบกำหนดวันนี้นะ' : x.remind === 1 ? 'ครบกำหนดพรุ่งนี้นะ' : 'ครบกำหนดในอีก ' + x.remind + ' วันนะ')
+                          : (x.remind === 0 ? 'is due today!' : x.remind === 1 ? 'is due tomorrow!' : 'is due in ' + x.remind + ' days!');
+          out.push({ title: x.name + ' ' + when, body: baht(amtK) + ' · ' + subAcc(x.acc) + (th ? ' เตรียมเงินไว้นะ' : '. Money ready?'), schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
         }
         d = addMonthsDom(d, step, x.dom || parseYmd(x.next).getDate());
       }
@@ -1478,7 +1789,7 @@ function summaryNotifs(now) {
     for (let k = 0, n = 0; k < 60 && n < 8; k++, d.setDate(d.getDate() + 1)) {
       if (d.getDay() !== endDay || d.getTime() <= now + 60000) continue;
       const fire = new Date(d.getTime()); n++;
-      out.push({ title: th ? 'สรุปสัปดาห์นี้พร้อมแล้ว' : 'Your weekly summary is ready', body: th ? 'เปิด Lemoney เพื่อดูยอดใช้ และหมวดที่เปลี่ยนไปจากสัปดาห์ก่อน' : 'Open Lemoney to see what you spent and what changed from last week.', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+      out.push({ title: th ? 'สัปดาห์นี้เป็นไงบ้าง 🍋' : 'How was your week? 🍋', body: th ? 'มาดูกันว่าใช้ไปเท่าไร' : 'Come see what you spent!', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
     }
   }
   if (cfg.sumMonth) {
@@ -1487,8 +1798,8 @@ function summaryNotifs(now) {
       const fire = new Date(t.getFullYear(), t.getMonth() + k, 1, 9, 0, 0);
       if (fire.getTime() <= now + 60000) continue;
       n++;
-      const label = F_MONTH.format(new Date(fire.getFullYear(), fire.getMonth() - 1, 1));
-      out.push({ title: th ? 'สรุปเดือน ' + label : label + ' summary is ready', body: th ? 'เปิด Lemoney เพื่อดูว่าเดือนที่แล้วใช้ไปเท่าไร เทียบกับเดือนก่อนหน้า' : 'Open Lemoney to see how last month went compared with the one before.', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+      const label = F_MONTH_ONLY.format(new Date(fire.getFullYear(), fire.getMonth() - 1, 1));
+      out.push({ title: th ? 'สรุปเดือน' + label + 'มาแล้ว 🍋' : 'Your ' + label + ' recap is here 🍋', body: th ? 'มาดูกันว่าเดือนที่แล้วเป็นไงบ้าง' : 'Come see how last month went!', schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
     }
   }
   return out;
@@ -1572,12 +1883,13 @@ const subAcc = v => v === CASH_KEY ? 'Cash' : (tn(acctLabel(v)) || 'Account');
 const sortedSubs = () => subsList().slice().sort((a, b) => a.next.localeCompare(b.next));
 const dueSubs = () => sortedSubs().filter(x => x.remind >= 0 && daysUntil(x.next) <= x.remind);
 
-const subKind = x => (x.kind === 'card' && Array.isArray(x.plan) && x.plan.length > 0) ? 'card' : (x.kind === 'bill' ? 'bill' : 'sub');
+const isInc = x => x.kind === 'income';      // a recurring income (salary, rent you receive…) lives in Bills too, but money comes in
+const subKind = x => isInc(x) ? 'income' : (x.kind === 'card' && Array.isArray(x.plan) && x.plan.length > 0) ? 'card' : (x.kind === 'bill' ? 'bill' : 'sub');
 const isCard = x => x.kind === 'card' && Array.isArray(x.plan) && x.plan.length > 0;
 const curAmt = x => isCard(x) ? x.plan[0] : x.amount;
 function renderSubs() {
   const list = sortedSubs();
-  const monthly = list.reduce((s, x) => s + (isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)), 0);
+  const monthly = list.filter(x => !isInc(x)).reduce((s, x) => s + (isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)), 0);
   $('#subMonth').innerHTML = esc(baht(Math.round(monthly * 100) / 100)) + '<span class="per"> / month</span>';
   const cards = list.filter(isCard), subs = list.length - cards.length;
   const left = cards.reduce((s, x) => s + x.plan.reduce((p, v) => p + v, 0), 0);
@@ -1601,8 +1913,8 @@ function renderSubs() {
 function cardDueItems() {
   return cardsList().map(c => ({ c, st: cardStatus(c) })).filter(k => k.st.billed > 0 && k.st.due && k.st.dueIn <= 3).map(k => ({ name: k.c.name + ' card', next: ymd(k.st.due) }));
 }
-function dueLabel() {
-  const due = dueSubs().concat(cardDueItems());
+function dueLabel(skipToday) {
+  const due = dueSubs().filter(x => !skipToday || daysUntil(x.next) > 0).concat(cardDueItems());
   if (!due.length) return '';
   const parts = due.slice(0, 2).map(x => x.name + ' · ' + dueText(daysUntil(x.next), x.next).toLowerCase());
   return parts.join('  |  ') + (due.length > 2 ? '  +' + (due.length - 2) + ' more' : '');
@@ -1632,7 +1944,7 @@ function payNow(id, amtOv, dateOv) {
   const x = subsList().find(q => q.id === id); if (!x) return;
   const amt = amtOv > 0 ? amtOv : curAmt(x);
   const t = {
-    id: uid(), date: dateOv || todayStr(), type: 'expense', amount: amt,
+    id: uid(), date: dateOv || todayStr(), type: isInc(x) ? 'income' : 'expense', amount: amt,
     method: x.acc === CASH_KEY ? 'cash' : 'account', account: x.acc === CASH_KEY ? '' : x.acc,
     category: x.cat || NONE, sub: '', note: x.name, travel: 0, createdAt: new Date().toISOString()
   };
@@ -1651,6 +1963,21 @@ function payNow(id, amtOv, dateOv) {
   render();
   toast('Recorded ' + baht(amt) + ' · next ' + F_DM.format(nextD));
   sync();
+}
+
+/* ---------- Today card (Add page, iPhone): what is due today or late, with Approve / Tomorrow ---------- */
+const todayItems = () => NATIVE ? sortedSubs().filter(x => x.remind >= 0 && daysUntil(x.next) <= 0) : [];
+function todayModel() {
+  const th = curLang() === 'th', all = todayItems();
+  return { today: all.slice(0, 3).map(x => ({ id: x.id, title: x.name, amt: (isInc(x) ? '+' : '') + baht(curAmt(x)), inc: isInc(x),
+      sub: dueText(daysUntil(x.next), x.next) + ' · ' + subAcc(x.acc), ok: isInc(x) ? (th ? 'รับแล้ว' : 'Received') : x.kind === 'bill' ? (th ? 'ใส่ยอดจริง' : 'Enter amount') : (th ? 'จ่ายแล้ว' : 'Paid'),
+      snz: th ? 'พรุ่งนี้' : 'Tomorrow' })),
+    todayHead: th ? 'วันนี้' : 'Today', todayMore: all.length > 3 ? (th ? '+อีก ' + (all.length - 3) + ' รายการในแท็บ Bills' : '+' + (all.length - 3) + ' more in Bills') : '' };
+}
+function snoozeSub(id) {
+  const x = subsList().find(q => q.id === id); if (!x) return;
+  saveSubs(subsList().map(q => q.id === id ? Object.assign({}, q, { next: ymd(addDays(todayDate(), 1)) }) : q));
+  render(); toast(curLang() === 'th' ? 'เลื่อนไปพรุ่งนี้แล้ว' : 'Moved to tomorrow'); sync();
 }
 
 /* ---------- credit cards ---------- */
@@ -1752,7 +2079,7 @@ function openSub(id) {
   const x = id ? subsList().find(q => q.id === id) : null;
   sb = x ? { id: x.id, kind: subKind(x), name: x.name, amount: String(x.amount), cycle: x.cycle, next: x.next, acc: x.acc, cat: x.cat || '', remind: x.remind,
              plan: isCard(x) ? x.plan.map(String) : [''] }
-         : { id: '', kind: ui.billTab === 'bill' ? 'bill' : ui.billTab === 'card' ? 'card' : ui.billTab === 'sub' ? 'sub' : 'bill', name: '', amount: '', cycle: 'month', next: todayStr(), acc: (ui.billTab === 'card' && cardNames().length) ? CARD_PFX + cardNames()[0] : (accountNames()[0] || CASH_KEY), cat: '', remind: 3, plan: [''] };
+         : { id: '', kind: ui.billTab === 'bill' ? 'bill' : ui.billTab === 'card' ? 'card' : ui.billTab === 'sub' ? 'sub' : ui.billTab === 'income' ? 'income' : 'bill', name: '', amount: '', cycle: 'month', next: todayStr(), acc: (ui.billTab === 'card' && cardNames().length) ? CARD_PFX + cardNames()[0] : (accountNames()[0] || CASH_KEY), cat: '', remind: ui.billTab === 'income' ? 0 : 3, plan: [''] };
   formSession++; subFillVal = '';
   renderSubEditor();
   $('#subSheet').hidden = false;
@@ -1825,8 +2152,8 @@ function saveSub() {
     item = { id: sb.id || uid(), kind: 'card', name, amount: plan[0], plan, cycle: 'month', next: sb.next, dom: parseYmd(sb.next).getDate(), acc: sb.acc, cat: sb.cat, remind: Number(sb.remind) };
   } else {
     const amt = parseAmount(sb.amount);
-    if (!(amt > 0)) { toast('Enter an amount first'); return; }
-    item = { id: sb.id || uid(), kind: sb.kind === 'bill' ? 'bill' : undefined, name, amount: amt, cycle: sb.cycle, next: sb.next, dom: parseYmd(sb.next).getDate(), acc: sb.acc, cat: sb.cat, remind: Number(sb.remind) };
+    if (!(amt > 0)) { toast('How much was it?'); return; }
+    item = { id: sb.id || uid(), kind: sb.kind === 'bill' ? 'bill' : sb.kind === 'income' ? 'income' : undefined, name, amount: amt, cycle: sb.cycle, next: sb.next, dom: parseYmd(sb.next).getDate(), acc: sb.acc, cat: sb.cat, remind: Number(sb.remind) };
   }
   saveSubs(sb.id ? subsList().map(q => q.id === sb.id ? item : q) : subsList().concat([item]));
   closeSub(); render(); toast(sb0kind === 'bill' ? 'Bill saved' : 'Saved'); sync();
@@ -1867,10 +2194,14 @@ function openEdit(id) {
   ed = {
     id, orig: t, type: t.type, travel: !!t.travel, amount: String(t.amount), date: t.date, note: t.note || '',
     category: (cat === NONE || cat === TRAVEL && !t.travel) ? '' : (cat || ''),
+    sub: (t.type === 'expense' && !t.travel) ? (t.sub || '') : '',
+    split: isSplit(t) ? t.splits.map(p => ({ c: tn(p.c), a: String(p.a) })) : null,
     acc: t.method === 'cash' ? CASH_KEY : tn(t.account),
     from: t.method === 'cash' ? CASH_KEY : tn(t.account),
-    to: t.sub === TO_CASH ? CASH_KEY : tn(t.sub)
+    to: t.sub === TO_CASH ? CASH_KEY : tn(t.sub),
+    rc: !!t.rc, rcImg: '', rcNew: '', rcDel: false
   };
+  if (t.rc) receiptGet(id).then(d => { if (ed && ed.id === id) { ed.rcImg = d; pushChrome(); } });
   formSession++;
   renderEdit();
   $('#editSheet').hidden = false;
@@ -1904,9 +2235,10 @@ function renderEdit() {
 }
 function saveEdit() {
   const amt = parseAmount(ed.amount);
-  if (!(amt > 0)) { toast('Enter an amount first'); return; }
+  if (!(amt > 0)) { toast('How much was it?'); return; }
   const mode = editMode();
   const t = Object.assign({}, ed.orig, { amount: amt, date: ed.date || ed.orig.date, note: ed.note.trim() });
+  delete t.splits;
   if (mode === 'transfer') {
     if (!ed.from || !ed.to || ed.from === ed.to) { toast('Pick two different accounts'); return; }
     t.method = ed.from === CASH_KEY ? 'cash' : 'account';
@@ -1915,13 +2247,21 @@ function saveEdit() {
   } else {
     t.method = ed.acc === CASH_KEY ? 'cash' : 'account';
     t.account = t.method === 'cash' ? '' : ed.acc;
-    if (mode === 'travel') { t.category = TRAVEL; t.sub = ed.category; } else { t.category = ed.category || NONE; t.sub = ''; }
+    if (mode === 'travel') { t.category = TRAVEL; t.sub = ed.category; } else { t.category = ed.category || NONE; t.sub = (mode === 'expense' && subcatsOf(ed.category).includes(ed.sub)) ? ed.sub : ''; }
+    if (mode === 'expense' && ed.split) {
+      const parts = ed.split.map(p => ({ c: p.c, a: r2(parseAmount(p.a) || 0) }));
+      if (parts.length < 2 || parts.some(p => !p.c || !(p.a > 0))) { toast('Pick a category and amount for every part'); return; }
+      if (Math.abs(r2(parts.reduce((q, p) => q + p.a, 0)) - amt) > 0.009) { toast('The parts must add up to the total'); return; }
+      t.splits = parts; t.category = parts.slice().sort((x, y) => y.a - x.a)[0].c; t.sub = '';
+    }
   }
+  if (ed.rcNew) { t.rc = 1; receiptPut(t.id, ed.rcNew); }
+  else if (ed.rcDel) { t.rc = 0; receiptDel(t.id); }
   tx = tx.map(x => x.id === t.id ? t : x);
   queueUpdate(t);
   saveTx(); saveQueue();
   closeEdit(); render();
-  toast('Saved changes');
+  toast('Got it, updated');
   sync();
 }
 
@@ -1974,6 +2314,7 @@ function openSettings(toConnect) {
   $('#testMsg').textContent = ''; $('#testMsg').className = 'hint';
   fillLists(settings);
   markSettingsSegs();
+  ui.listEdit = '';
   ui.settingsSub = toConnect === true ? 'connect' : (typeof toConnect === 'string' && SET_SUBS[toConnect]) ? toConnect : '';   // the iPhone app shows Connect as its own page
   ui.directSub = typeof toConnect === 'string' && !!ui.settingsSub;   // opened straight onto a sub-page (e.g. Profile → Tax): back returns to where it came from
   showPage('settings');
@@ -2015,19 +2356,25 @@ function saveSettingsForm() {
     sync(true);
     return;
   }
+  if (!persistLists()) { closeSettings(); return; }   // nothing changed
+  closeSettings();
+  render();
+  toast('Settings saved');
+}
+/* The lists on the Settings pages are edited in a draft. This writes the draft to the device and queues it for the account, so an
+   icon or a name is kept at once instead of waiting for the person to leave Settings. Returns false when nothing changed. */
+function persistLists() {
   $$('.chip-input').forEach(commitAdd);
   const newLists = cloneLists(draft), newOpen = collectOpening();
-  if (JSON.stringify([cloneLists(settings), openingMap()]) === JSON.stringify([newLists, newOpen])) { closeSettings(); return; }   // nothing changed
+  if (JSON.stringify([cloneLists(settings), openingMap()]) === JSON.stringify([newLists, newOpen])) return false;
   settings = applyRenames(Object.assign({}, settings, newLists, { opening: newOpen }));
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
   saveQueue();
   ui.category = '';
-  closeSettings();
-  render();
-  toast('Settings saved');
   sync();
+  return true;
 }
 
 
@@ -2123,13 +2470,14 @@ function pushChrome() {
       const sheet = sheetInfo();
       const open = $('#lock').hidden;
       h.postMessage(trDeep({
-        lang: curLang(),
-        page: ui.page, title: settingsTitle(), back: !!SUBPAGE[ui.page],
-        tabs: !SUBPAGE[ui.page], due: !$('#subsDot').hidden, dueN: dueSubs().length + cardDueItems().length,
-        entry: ui.page === 'entry' ? entryState() : null,
-        screen: open ? screenModel() : null,
+        lang: curLang(), haptics: cfg.haptics !== false, outfit: cfg.outfit || 'auto', brand: entryColors().brand,
+        page: setupActive() ? 'setup' : ui.page, title: setupActive() ? 'Lemoney' : settingsTitle(), back: setupActive() ? false : !!SUBPAGE[ui.page],
+        tabs: setupActive() ? false : !SUBPAGE[ui.page], due: !$('#subsDot').hidden, dueN: dueSubs().length + cardDueItems().length,
+        entry: (ui.page === 'entry' && !setupActive()) ? entryState() : null,
+        screen: (open && !setupActive()) ? screenModel() : null,
+        setup: (open && setupActive()) ? setupModel(entryColors()) : null,
         form: (open && sheet) ? formModel() : null,
-        protect: !!(cfg.faceLock && PROTECTED[ui.page]), lock: !open,
+        protect: !!(cfg.faceLock && PROTECTED[ui.page] && !setupActive()), lock: !open,
         auth: authGate() ? { step: acct.step, msg: acct.msg, bad: acct.bad, busy: acct.busy, email: acct.email } : null,
         modal: !!document.querySelector('.sheet:not([hidden]):not(#subSheet):not(#editSheet)'),
         sheet,
@@ -2150,9 +2498,9 @@ function rgbOf(cssVar) {
   return c;
 }
 function entryColors() {
-  const key = cfg.theme + (matchMedia('(prefers-color-scheme: dark)').matches ? 'd' : 'l');
+  const key = cfg.theme + cfg.skin + (matchMedia('(prefers-color-scheme: dark)').matches ? 'd' : 'l');
   if (colorCache.key !== key) {
-    colorCache = { key, v: { bg: rgbOf('--bg'), card: rgbOf('--card'), text: rgbOf('--text'), muted: rgbOf('--muted'), chip: rgbOf('--chip'), line: rgbOf('--line'),
+    colorCache = { key, v: { bg: rgbOf('--bg'), card: rgbOf('--card'), text: rgbOf('--text'), muted: rgbOf('--muted'), chip: rgbOf('--chip'), line: rgbOf('--line'), brand: rgbOf('--brand'),
       exp: rgbOf('--exp'), inc: rgbOf('--inc'), trv: rgbOf('--trv'), trf: rgbOf('--trf'), s1: rgbOf('--s1'), s2: rgbOf('--s2'), s3: rgbOf('--s3'), s4: rgbOf('--s4'), s5: rgbOf('--s5'), s6: rgbOf('--s6'), so: rgbOf('--s-other'),
       expense: rgbOf('--exp'), income: rgbOf('--inc'), travel: rgbOf('--trv'), transfer: rgbOf('--trf') } };
   }
@@ -2172,18 +2520,29 @@ function entryState() {
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
+    subs: ui.mode === 'expense' ? subcatsOf(ui.category) : [], sub: ui.sub || '',
     cats: isTr ? [] : favChips(listFor(ui.mode).map(c => parseItem(c).name), ui.mode, ui.category, ui.catOpen), category: ui.category,
     ends: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n }))) : [], toEnds: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n })), cnames.map(n => ({ v: CARD_PFX + n, n }))) : [], from: ui.from, to: ui.to,
     date: ui.date, saveTitle: $('#saveBtn').textContent,
-    due: ui.page === 'entry' ? dueLabel() : '',   // computed here, not read from the DOM: the DOM banner is refreshed a moment after a page change
-    setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
+    due: ui.page === 'entry' ? dueLabel(NATIVE) : '',   // computed here, not read from the DOM: the DOM banner is refreshed a moment after a page change
+    ...(ui.page === 'entry' ? todayModel() : {}),
+    receipt: !!entryReceipt, setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
     colors, accent: colors[ui.mode]
   };
 }
 function entryAction(kind, v) {
-  if (kind === 'account' || kind === 'category' || kind === 'merchant') v = unT(v);
+  if (kind === 'account' || kind === 'category' || kind === 'merchant' || kind === 'sub') v = unT(v);
   switch (kind) {
-    case 'mode': ui.mode = v; ui.category = ''; ui.catOpen = false; renderEntry(); break;
+    case 'receipt': {
+      const h = chromeH(); if (!h) break;
+      if (!entryReceipt) { h.postMessage({ photo: 3 }); break; }
+      askAlert('Receipt photo', 'A photo is attached and will be saved with this entry.',
+        [{ id: 'view', title: 'View' }, { id: 'pick', title: 'Change photo' }, { id: 'rm', title: 'Remove photo', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }])
+        .then(r => { if (r === 'view') h.postMessage({ viewImage: entryReceipt }); else if (r === 'pick') h.postMessage({ photo: 3 }); else if (r === 'rm') { entryReceipt = ''; renderEntry(); } });
+      break;
+    }
+    case 'sub': ui.sub = ui.sub === v ? '' : v; renderEntry(); break;
+    case 'mode': ui.mode = v; ui.category = ''; ui.sub = ''; ui.catOpen = false; renderEntry(); break;
     case 'method': ui.method = v; renderEntry(); break;
     case 'card': ui.card = unT(v); renderEntry(); break;
     case 'account':
@@ -2191,7 +2550,7 @@ function entryAction(kind, v) {
       ui.account = v; ui.accOpen = false; renderEntry(); break;
     case 'category':
       if (v === '__more__' || v === '__less__') { ui.catOpen = v === '__more__'; renderEntry(); break; }
-      ui.category = ui.category === v ? '' : v; ui.catOpen = false; renderEntry(); break;
+      ui.category = ui.category === v ? '' : v; ui.sub = ''; ui.catOpen = false; renderEntry(); break;
     case 'merchant':
       if (v === '__more__' || v === '__less__') { ui.merOpen = v === '__more__'; renderEntry(); break; }
       ui.merchant = ui.merchant === v ? '' : v; ui.merOpen = false; renderEntry(); break;
@@ -2204,6 +2563,8 @@ function entryAction(kind, v) {
     case 'save': addEntry(); break;
     case 'setup': openSettings(true); break;
     case 'due': showPage('subs'); break;
+    case 'todayApprove': { const x = subsList().find(q => q.id === v); if (x) { if (x.kind === 'bill') openPayBill(v); else payNow(v); } break; }
+    case 'todaySnooze': snoozeSub(String(v)); break;
   }
 }
 
@@ -2219,7 +2580,7 @@ function txRow(t, mp) {
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
-  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, title: info.title, sub: [way, t.note].filter(Boolean).join(' · '),
+  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, title: info.title, sub: (t.rc ? '📎 ' : '') + [isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
     value: sign + money(t.amount), vk: t.type };
 }
 // transactions grouped under one header per day (Recent and the Summary entries list)
@@ -2257,8 +2618,8 @@ function compareSections(p, cur) {
   const b = tx.filter(t => t.type === 'expense' && t.date >= pv.s && t.date <= prevE);
   if (!a.length && !b.length) return [];
   const ca = new Map(), cb = new Map();
-  a.forEach(t => ca.set(catKey(t), (ca.get(catKey(t)) || 0) + t.amount));
-  b.forEach(t => cb.set(catKey(t), (cb.get(catKey(t)) || 0) + t.amount));
+  xp(a).forEach(t => ca.set(catKey(t), (ca.get(catKey(t)) || 0) + t.amount));
+  xp(b).forEach(t => cb.set(catKey(t), (cb.get(catKey(t)) || 0) + t.amount));
   const delta = (x, y) => {
     const d = x - y;
     if (!y) return x ? { cap: th ? 'ใหม่' : 'New', ck: 'over' } : { cap: '', ck: '' };
@@ -2318,6 +2679,23 @@ function summaryModel(colors) {
   secs.push({ rows: [{ type: 'totals', items: [
     { l: 'Income', v: baht(incSum), k: 'inc' }, { l: 'Expenses', v: baht(expSum), k: 'exp' }, { l: 'Balance', v: baht(net), k: net < 0 ? 'neg' : '' }] }] });
 
+  /* the lemon says how this period compares with the last one */
+  if (NATIVE && ui.range !== 'day') {
+    const pvp = prevPeriod(ui.range, p);
+    if (pvp) {
+      const th = curLang() === 'th';
+      const pvExp = sum(tx.filter(t => t.type === 'expense' && t.date >= pvp.s && t.date <= pvp.e));
+      const unit = th ? ({ week: 'สัปดาห์', month: 'เดือน', year: 'ปี' })[ui.range] : ui.range;
+      let text = '', mascot = 'smile';
+      if (!expSum && !pvExp) { text = ''; }
+      else if (!pvExp) { text = th ? 'ยังไม่มีข้อมูลของ' + unit + 'ก่อนให้เทียบ' : 'Nothing from last ' + unit + ' to compare yet'; }
+      else if (expSum <= pvExp) { text = th ? 'ใช้น้อยกว่า' + unit + 'ก่อน เก่งมาก' : 'Spending is lower than last ' + unit + '. Nice!'; mascot = 'cool'; }
+      else if (expSum <= pvExp * 1.15) { text = th ? 'ใช้ใกล้เคียง' + unit + 'ก่อน' : 'About the same as last ' + unit; }
+      else { text = th ? 'ใช้มากกว่า' + unit + 'ก่อนนิดหน่อย' : 'A bit more than last ' + unit; mascot = 'wonder'; }
+      if (text) secs.push({ rows: [{ type: 'empty', text, mascot }] });
+    }
+  }
+
   /* income vs expenses */
   if (ui.range === 'day') {
     const max = Math.max(incSum, expSum);
@@ -2330,6 +2708,24 @@ function summaryModel(colors) {
       l: b.label, e: b.e, i: b.i, cur: !!b.cur, tip: `${b.full} · Spent ${baht(b.e)} · Income ${baht(b.i)}` })) }] });
   }
 
+  /* cash flow: the last 6 months, income against expenses */
+  if (ui.range === 'week' || ui.range === 'month') {
+    const th = curLang() === 'th', now = new Date();
+    const ms = Array.from({ length: 6 }, (_, k) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + k, 1); return { d, pre: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, cur: k === 5 }; });
+    ms.forEach(m => {
+      m.i = sum(tx.filter(t => t.type === 'income' && t.date.startsWith(m.pre)));
+      m.e = sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(m.pre)));
+      m.net = r2(m.i - m.e);
+    });
+    if (ms.some(m => m.i || m.e)) {
+      const full = m => F_M.format(m.d) + ' ' + m.d.getFullYear();
+      secs.push({ header: { title: th ? 'กระแสเงินสด 6 เดือน' : 'Cash flow · 6 months' },
+        footer: th ? 'ส่วนต่าง = รายรับ − รายจ่ายของแต่ละเดือน ติดลบคือใช้เกินรายได้' : 'Net = income − expenses each month. Negative means you spent more than you earned.',
+        rows: [{ type: 'chart', buckets: ms.map(m => ({ l: F_M.format(m.d), e: m.e, i: m.i, cur: m.cur, tip: `${full(m)} · Spent ${baht(m.e)} · Income ${baht(m.i)}` })) }]
+          .concat(ms.slice().reverse().filter(m => m.i || m.e).map(m => ({ type: 'row', title: F_M.format(m.d), sub: (th ? 'รายรับ ' : 'Income ') + baht(m.i) + ' · ' + (th ? 'รายจ่าย ' : 'Expenses ') + baht(m.e), value: (m.net > 0 ? '+' : '') + baht(m.net), vk: m.net < 0 ? 'neg' : '' }))) });
+    }
+  }
+
   /* monthly budget */
   if (ui.range === 'month') {
     const b = budgets();
@@ -2339,20 +2735,31 @@ function summaryModel(colors) {
       const field = (label, key, val) => ({ type: 'field', id: 'bud:' + key, title: label, kbd: 'decimal', value: draftOf(key, val), placeholder: 'No limit' });
       secs.push({ header: head, footer: 'Monthly limits in baht. Leave a field empty for no limit.',
         rows: [field('Total (all spending)', '__total__', b.total)].concat(budgetNames().map(n => field(n, n, b.cats[n]))) });
+      const th0 = curLang() === 'th', rd = ui.budRoll || b.roll;
+      const limited = ['__total__'].concat(budgetNames()).filter(k => parseAmount(draftOf(k, k === '__total__' ? b.total : b.cats[k])) > 0);
+      if (limited.length) secs.push({ header: { title: th0 ? 'ยกยอดไปเดือนถัดไป' : 'Carry over' },
+        footer: th0 ? 'เปิดแล้ว งบที่เหลือ (หรือที่ใช้เกิน) ของเดือนนี้จะยกไปบวกหรือลบกับงบเดือนถัดไป เริ่มนับจากเดือนที่เปิด'
+          : 'When on, what is left (or overspent) this month moves into next month’s budget, starting from the month you switch it on.',
+        rows: limited.map(k => ({ type: 'switch', id: 'broll:' + k, title: k === '__total__' ? (th0 ? 'รวม (ใช้จ่ายทั้งหมด)' : 'Total (all spending)') : k, on: !!rd[k] })) });
     } else {
       const spentBy = {};
-      exp.forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
+      xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
       const rows = [];
-      const bar = (name, spent, budget) => {
-        const pct = budget ? spent / budget : 0;
+      const ymv = p.y + '-' + pad(p.m + 1), thb = curLang() === 'th';
+      const bar = (name, spent, limit, carry) => {
+        const budget = limit + carry;
+        const pct = budget > 0 ? spent / budget : (spent > 0 ? 2 : 0);
         const k = pct > 1 ? 'over' : pct >= 0.8 ? 'warn' : 'ok';
         const left = budget - spent;
+        const cn = !carry ? '' : thb ? ' · ' + (carry > 0 ? 'ยกมา +' : 'ยกมา ') + baht(carry) : ' · ' + baht(carry).replace(/^(?!-)/, '+') + ' carried over';
         return { type: 'bar', title: name, value: baht(spent) + ' / ' + baht(budget), w: Math.min(pct, 1), k,
-          note: Math.round(pct * 100) + '% used · ' + (left >= 0 ? baht(left) + ' left' : baht(-left) + ' over') };
+          mas: 'budget', note: Math.round(pct * 100) + '% used · ' + (left >= 0 ? baht(left) + ' left' : baht(-left) + ' over') + cn };
       };
-      if (b.total) rows.push(bar('Total', expSum, b.total));
-      Object.keys(b.cats).forEach(k => { if (Number(b.cats[k]) > 0) rows.push(bar(k, spentBy[k] || 0, Number(b.cats[k]))); });
-      secs.push(rows.length ? { header: head, rows } : { header: head, footer: 'Tap “Set budget” to add monthly limits per category.', rows: [{ type: 'empty', text: 'No budget set yet' }] });
+      if (b.total) rows.push(bar('Total', expSum, b.total, budCarry('__total__', ymv, b)));
+      Object.keys(b.cats).forEach(k => { if (Number(b.cats[k]) > 0) rows.push(bar(k, spentBy[k] || 0, Number(b.cats[k]), budCarry(k, ymv, b))); });
+      const nOver = rows.filter(r => r.k === 'over').length;
+      if (nOver) { const th = curLang() === 'th'; rows.unshift({ type: 'empty', text: th ? 'เกินงบ ' + nOver + ' รายการ ใจเย็นๆ นะ' : (nOver === 1 ? '1 budget is over — take it easy' : nOver + ' budgets are over — take it easy'), mascot: 'worried' }); }
+      secs.push(rows.length ? { header: head, rows } : { header: head, footer: 'Tap “Set budget” to add monthly limits per category.', rows: [{ type: 'empty', text: 'No budget yet — set one to keep on track', mascot: 'smile' }] });
     }
   }
 
@@ -2363,7 +2770,9 @@ function summaryModel(colors) {
     return { type: 'stack', parts: parts.map(q => ({ n: q.name, v: baht(q.v), pct: q.pct, c: q.other ? -1 : q.ci, f: q.v })) };
   };
   if (exp.length) {
-    secs.push({ header: { title: 'Expenses by category' }, rows: [comp(groupSum(exp, t => t.travel ? TRAVEL : (tn(t.category) || NONE)))] });
+    secs.push({ header: { title: 'Expenses by category' }, rows: [comp(groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE)))] });
+    const subx = xp(exp).filter(t => !t.travel && t.sub);
+    if (subx.length) secs.push({ header: { title: 'Subcategories' }, rows: [comp(groupSum(subx, t => tn(t.category) + ' › ' + t.sub))] });
     secs.push({ header: { title: 'By payment method' }, rows: [comp(groupSum(exp, t => t.method === 'cash' ? 'Cash' : (tn(acctLabel(t.account)) || 'Account')))] });
     const travel = exp.filter(t => t.travel);
     if (travel.length) secs.push({ header: { title: 'Travel', trailing: baht(sum(travel)) }, rows: [comp(groupSum(travel, t => tn(t.sub) || 'Other'))] });
@@ -2371,6 +2780,7 @@ function summaryModel(colors) {
 
   /* vs previous period · top shops */
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
+  if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: IOS ? 'sf:sparkles@4' : '✨', title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
 
   /* entries (collapsible) / monthly table */
@@ -2390,7 +2800,7 @@ function summaryModel(colors) {
   } else {
     secs.push({ rows: [{ type: 'row', id: 'detail', tap: true, title: 'Entries (' + inRange.length + ')', chevron: open ? 'up' : 'down' }] });
     if (open) {
-      if (!inRange.length) secs.push({ rows: [{ type: 'empty', text: 'No entries yet' }] });
+      if (!inRange.length) secs.push({ rows: [{ type: 'empty', text: 'Nothing here yet. Add your first one!', mascot: 'smile' }] });
       else {
         const sorted = sortTx(inRange);
         if (ui.range === 'day') secs.push({ rows: sorted.map(t => txRow(t, maps())) });
@@ -2405,7 +2815,7 @@ const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categorie
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
   income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
-const settingsTitle = () => (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : TITLES[ui.page];
+const settingsTitle = () => (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
   const t = ['mrt', 'bts', 'arl'].map(userFareType);
@@ -2464,6 +2874,8 @@ function settingsModel(colors) {
     if (IOS) {
       secs.push({ header: { title: 'iPhone app' }, footer: 'Ask for Face ID (or your passcode) when you open Balance or Summary. It stays unlocked until you leave the app for more than 30 seconds.',
       rows: [{ type: 'switch', id: 'face', title: 'Face ID lock', on: !!cfg.faceLock }] });
+      secs.push({ footer: 'A light tap when you press buttons and switches. Follows the system setting too.',
+        rows: [{ type: 'switch', id: 'haptics', title: 'Haptic feedback', on: cfg.haptics !== false }] });
   secs.push({ footer: 'Sends an iPhone notification at 9:00 before each subscription is due, using the reminder you set for it.',
       rows: [{ type: 'switch', id: 'notify', title: 'Subscription reminders', on: !!cfg.notify }] });
       secs.push({ footer: 'Reminds you to open your summary: on the last day of your week at 19:00, and on the 1st of each month at 9:00. The notification has no numbers; the summary is worked out when you open the app.',
@@ -2488,13 +2900,16 @@ function settingsModel(colors) {
   if (sub === 'appearance') {
     secs.push({ header: { title: 'Theme' }, footer: IOS ? "Auto follows your iPhone. The iPhone status bar (clock, battery) always follows the iPhone's own appearance, so Auto keeps everything in sync." : 'Auto follows your device.',
       rows: [{ type: 'seg', id: 'theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) }] });
+    if (NATIVE) secs.push({ header: { title: 'Lemon outfit' }, footer: 'Auto: a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.',
+      rows: [{ type: 'chips', id: 'outfit', sel: cfg.outfit || 'auto', items: [['auto', 'Auto'], ['none', 'None'], ['santa', 'Santa hat'], ['party', 'Party hat'], ['scarf', 'Scarf'], ['beanie', 'Beanie'], ['headphones', 'Headphones']].map(([v, n]) => ({ v, n })) }] });
+    if (NATIVE) secs.push({ header: { title: 'Colour' }, rows: [{ type: 'skins', id: 'skin', sel: cfg.skin || 'lemon', items: Object.keys(SKINS), hex: Object.fromEntries(Object.entries(SKINS).map(([k, h]) => [k, 'rgb(' + [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(', ') + ')'])) }] });
     secs.push({ header: { title: 'Language' }, rows: [{ type: 'seg', id: 'lang', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) }] });
     secs.push({ header: { title: 'Week starts on' }, rows: [{ type: 'seg', id: 'week', plain: true, sel: String(cfg.weekStart), items: segItems([['1', 'Monday'], ['0', 'Sunday']]) }] });
     return Object.assign({ page: 'settings:appearance', sections: secs }, base);
   }
   if (sub === 'cards') {
     const rows = cardsList().map(c => ({ type: 'row', id: 'cd:' + c.id, tap: true, title: c.name, sub: 'Limit ' + baht(Number(c.limit) || 0) + (c.cutoff ? ' · cut-off day ' + c.cutoff : '') + (c.due ? ' · due day ' + c.due : ''), chevron: 'right' }));
-    secs.push({ footer: 'Add your cards with their credit limit. Pick Credit card when you record an expense and the used amount is worked out for you.', rows: rows.length ? rows : [{ type: 'empty', text: 'No credit cards yet' }] });
+    secs.push({ footer: 'Add your cards with their credit limit. Pick Credit card when you record an expense and the used amount is worked out for you.', rows: rows.length ? rows : [{ type: 'empty', text: 'No cards yet', mascot: 'smile' }] });
     secs.push({ rows: [{ type: 'button', id: 'cadd', title: '+ Add a credit card', glass: true }] });
     return Object.assign({ page: 'settings:cards', sections: secs }, base);
   }
@@ -2532,16 +2947,22 @@ function settingsModel(colors) {
   }
   // a list: drag the handles to reorder, tap − to remove
   const starable = sub === 'accounts' || sub === 'expense' || sub === 'income' || sub === 'travel' || sub === 'merchants';
+  const editing = NATIVE && ui.listEdit === sub;      // the − and ≡ controls only show while "Edit" is on
   const rows = (draft[sub] || []).map((raw, i) => {
-    const r = IOS ? { type: 'row', icon: sub === 'accounts' ? '' : parseItem(raw).icon, title: parseItem(raw).name, del: 'li:' + sub + ':' + i, move: sub }
-                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: sub === 'accounts' ? '' : parseItem(raw).icon, title: parseItem(raw).name, move: sub };
-    if (starable) r.button = { id: 'fav:' + sub + ':' + i, symbol: favOf(sub).includes(parseItem(raw).name) ? 'star.fill' : 'star', on: favOf(sub).includes(parseItem(raw).name) };
+    const pi = parseItem(raw), ico = sub === 'accounts' ? '' : iconOut(pi.icon);
+    const r = NATIVE ? Object.assign({ type: 'row', id: 'ed:' + sub + ':' + i, tap: !editing, icon: ico, title: pi.name }, editing ? { del: 'li:' + sub + ':' + i, move: sub } : { chevron: 'right' })
+                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: ico, title: pi.name, move: sub };
+    if (starable) r.button = { id: 'fav:' + sub + ':' + i, symbol: favOf(sub).includes(pi.name) ? 'star.fill' : 'star', on: favOf(sub).includes(pi.name) };
     return r;
   });
   rows.push({ type: 'field', id: 'add:' + sub, commit: true, kbd: 'text', placeholder: 'Add new…', value: '' });
-  secs.push({ footer: (starable ? 'Tap ★ to pin favorites: the Add page shows only starred ones, with a chevron to reveal the rest. ' : '') + (IOS ? 'Drag ≡ to change the order, tap − to remove. ' : 'Tap a name to change its name or emoji. Press and hold a row, then drag it to change the order. ') + 'Emoji in your Google Sheet lists are kept and shown next to entries, never in the pickers.', rows });
+  const secHead = NATIVE ? { header: { title: '', action: { id: 'editlist', title: editing ? 'Done' : 'Edit' } } } : {};
+  const foot = [starable ? 'Tap ★ to pin favorites: the Add page shows only starred ones, with a chevron to reveal the rest.' : '',
+    NATIVE ? (sub === 'accounts' ? 'Tap a row to rename it. Tap Edit to change the order or remove items.' : 'Tap a row to change its name and icon. Tap Edit to change the order or remove items.') : 'Tap a name to change its name or emoji. Press and hold a row, then drag it to change the order.',
+    'Emoji in your Google Sheet lists are kept and shown next to entries, never in the pickers.'].filter(Boolean).map(T).join(' ');
+  secs.push(Object.assign(secHead, { footer: foot, rows }));
   secs.push({ rows: [{ type: 'button', id: 'reset', title: 'Reset to defaults', style: 'danger' }] });
-  return Object.assign({ page: 'settings:' + sub, sections: secs, edit: true }, base);
+  return Object.assign({ page: 'settings:' + sub, sections: secs, edit: editing }, base);
 }
 
 async function resetSub() {
@@ -2628,13 +3049,22 @@ const itemTitle = e => e.what || debtLabel(e);
 const itemSub = e => [e.what ? debtLabel(e) : '', e.with && e.with.length ? 'with ' + e.with.join(', ') : '', e.acct === CASH_KEY ? 'Cash' : tn(e.acct)].filter(Boolean).join(' · ');
 const isItem = e => e.kind !== 'pay';   // 'pay' rows only exist from the first version of Debts
 
+/* Debts: when the last open balance is paid off while you watch, the iPhone app throws confetti (the lemon already shows love). */
+const debtOpen = {};
+function cheerIfSettled(key, open) {
+  const was = debtOpen[key];
+  debtOpen[key] = open;
+  if (NATIVE && was === true && !open) setTimeout(() => { const h = chromeH(); if (h) h.postMessage({ confetti: 1 }); }, 250);
+}
 function debtsModel(colors) {
   const ppl = peopleStat();
+  cheerIfSettled('all', ppl.some(p => p.bal));
+  cleanPayLinks();
   const to = ppl.filter(p => p.bal > 0).sort((a, b) => b.bal - a.bal), owe = ppl.filter(p => p.bal < 0).sort((a, b) => a.bal - b.bal);
   const done = ppl.filter(p => !p.bal).sort((a, b) => a.name.localeCompare(b.name));
   const totTo = r2(to.reduce((s, p) => s + p.bal, 0)), totOwe = r2(owe.reduce((s, p) => s - p.bal, 0));
   const rowOf = (p, k) => ({ type: 'row', id: 'p:' + p.key, tap: true, title: p.name, value: k === 'muted' ? 'Settled' : baht(Math.abs(p.bal)), vk: k, chevron: 'right' });
-  const hero = { rows: [{ type: 'hero', small: 'Owed to you', big: baht(totTo), sub: totOwe ? 'You owe ' + baht(totOwe) : (ppl.some(p => p.bal) ? '' : 'All settled') }] };
+  const hero = { rows: [{ type: 'hero', mas: totOwe ? 'wonder' : (ppl.some(p => p.bal) ? 'smile' : 'love'), small: 'Owed to you', big: baht(totTo), sub: totOwe ? 'You owe ' + baht(totOwe) : (ppl.some(p => p.bal) ? '' : 'All settled') }] };
   const viewSeg = { rows: [{ type: 'seg', id: 'dview', plain: true, sel: ui.debtView, items: segItems([['person', 'By person'], ['item', 'By item']]) }] };
   if (ui.debtView === 'item') {
     const all = debtsList().filter(isItem).slice().sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
@@ -2643,7 +3073,7 @@ function debtsModel(colors) {
     const group = list => { const days = []; list.forEach(e => { let g = days[days.length - 1]; if (!g || g.date !== e.date) { g = { date: e.date, items: [] }; days.push(g); } g.items.push(e); }); return days; };
     const isec = [hero, viewSeg, { header: { title: 'Items', action: { id: 'add', title: '+ Add' } }, rows: [] }];
     const open = all.filter(e => !e.paid), paid = all.filter(e => e.paid).slice(0, 30);
-    if (!open.length) isec.push({ header: { title: 'Unpaid' }, rows: [{ type: 'empty', text: 'No unpaid items' }] });
+    if (!open.length) isec.push({ header: { title: 'Unpaid' }, rows: [{ type: 'empty', text: 'No unpaid items', mascot: 'sparkle' }] });
     group(open).forEach(g => isec.push({ header: { title: dateLabel(g.date) }, rows: g.items.map(mk) }));
     if (paid.length) {
       group(paid).forEach((g, i) => isec.push({ header: { title: (i === 0 ? 'Paid · ' : '') + dateLabel(g.date) }, rows: g.items.map(mk) }));
@@ -2653,21 +3083,154 @@ function debtsModel(colors) {
   }
   const secs = [
     hero, viewSeg,
-    { header: { title: 'Owed to you', action: { id: 'add', title: '+ Add' } }, rows: to.length ? to.map(p => rowOf(p, 'income')) : [{ type: 'empty', text: 'Nobody owes you right now' }] },
+    { header: { title: 'Owed to you', action: { id: 'add', title: '+ Add' } }, rows: to.length ? to.map(p => rowOf(p, 'income')) : [{ type: 'empty', text: 'Nobody owes you' }] },
     { header: { title: 'You owe' }, footer: 'Tap a person to see what it is for, mark items paid or edit them. Use “+ Add” for a loan or a split bill.',
-      rows: owe.length ? owe.map(p => rowOf(p, 'expense')) : [{ type: 'empty', text: 'You owe nobody right now' }] }
+      rows: owe.length ? owe.map(p => rowOf(p, 'expense')) : [{ type: 'empty', text: 'You’re debt-free with friends', mascot: 'sparkle' }] }
   ];
   if (done.length) secs.push({ header: { title: 'Settled' }, rows: done.map(p => rowOf(p, 'muted')) });
   return { page: 'debts', colors, sections: secs };
 }
 
 /* ---- one person's page ---- */
+
+/* ================= monthly recap (iPhone app) =================
+   A few story cards about last month, drawn natively. Opens by itself once, the first time the app is opened in a new month,
+   and again from the Summary page. Needs a handful of expenses to say anything. */
+function recapData(y, m) {
+  const th = curLang() === 'th', S = (en, t) => th ? t : en;
+  const s0 = ymd(new Date(y, m, 1)), e0 = ymd(new Date(y, m + 1, 0));
+  const p0 = ymd(new Date(y, m - 1, 1)), pe = ymd(new Date(y, m, 0));
+  const inM = t => t.date >= s0 && t.date <= e0;
+  const exp = tx.filter(t => inM(t) && t.type === 'expense');
+  if (exp.length < 3) return null;
+  const inc = sum(tx.filter(t => inM(t) && t.type === 'income'));
+  const total = sum(exp), prev = sum(tx.filter(t => t.date >= p0 && t.date <= pe && t.type === 'expense'));
+  const month = F_MONTH_ONLY.format(new Date(y, m, 1));
+  const pages = [];
+  const diff = prev ? Math.round((total - prev) / prev * 100) : null;
+  pages.push({ color: 'amber', mood: diff !== null && diff > 10 ? 'worried' : 'smile', small: month, title: S('This month you spent', 'เดือนนี้คุณใช้ไป'), big: baht(Math.round(total)),
+    sub: diff === null ? S(exp.length + ' expenses', 'ทั้งหมด ' + exp.length + ' รายการ') : diff === 0 ? S('Same as last month', 'เท่ากับเดือนก่อน')
+      : diff < 0 ? S(Math.abs(diff) + '% less than last month', 'น้อยกว่าเดือนก่อน ' + Math.abs(diff) + '%') : S(diff + '% more than last month', 'มากกว่าเดือนก่อน ' + diff + '%') });
+  const byCat = {};
+  xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); byCat[k] = (byCat[k] || 0) + t.amount; });
+  const topCat = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a])[0];
+  if (topCat) pages.push({ color: 'pink', mood: 'love', small: S('Where most of it went', 'หมวดที่จ่ายมากสุด'), title: T(topCat), big: baht(Math.round(byCat[topCat])),
+    sub: S(Math.round(byCat[topCat] / total * 100) + '% of the month', Math.round(byCat[topCat] / total * 100) + '% ของทั้งเดือน') });
+  const mers = merchantNames().slice().sort((a, b) => b.length - a.length);
+  const byMer = {};
+  exp.forEach(t => { const n = String(t.note || ''); const hit = mers.find(x => n === x || n.indexOf(x + ' · ') === 0); if (hit) { byMer[hit] = byMer[hit] || { n: 0, a: 0 }; byMer[hit].n++; byMer[hit].a += t.amount; } });
+  const topMer = Object.keys(byMer).sort((a, b) => byMer[b].n - byMer[a].n || byMer[b].a - byMer[a].a)[0];
+  if (topMer && byMer[topMer].n >= 2) pages.push({ color: 'teal', mood: 'amazed', small: S('Your regular', 'ร้านประจำ'), title: topMer, big: S(byMer[topMer].n + ' times', byMer[topMer].n + ' ครั้ง'),
+    sub: S('', 'รวม ') + baht(Math.round(byMer[topMer].a)) + S(' in total', '') });
+  const byDay = {};
+  exp.forEach(t => { byDay[t.date] = (byDay[t.date] || 0) + t.amount; });
+  const topDay = Object.keys(byDay).sort((a, b) => byDay[b] - byDay[a])[0];
+  if (topDay) pages.push({ color: 'purple', mood: 'coins', small: S('Your biggest day', 'วันที่ใช้เยอะสุด'), title: F_FULL.format(parseYmd(topDay)), big: baht(Math.round(byDay[topDay])),
+    sub: S('About ', 'ประมาณ ') + Math.round(byDay[topDay] / total * 100) + S('% of the month in one day', '% ของทั้งเดือนในวันเดียว') });
+  const saved = Math.round(inc - total);
+  const lines = [S('Spent ', 'ใช้ไป ') + baht(Math.round(total))];
+  if (topCat) lines.push(T(topCat) + ' ' + Math.round(byCat[topCat] / total * 100) + '%');
+  if (topMer && byMer[topMer].n >= 2) lines.push(S('Regular: ', 'ร้านประจำ ') + topMer);
+  if (inc) lines.push(saved >= 0 ? S('Saved ', 'เก็บได้ ') + baht(saved) : S('Over income by ', 'ใช้เกินรายรับ ') + baht(-saved));
+  pages.push({ color: 'plain', mood: saved >= 0 || !inc ? 'sparkle' : 'worried', small: 'Lemoney', title: S(month + ' in short', 'สรุปเดือน' + month), lines, share: true });
+  return { key: s0.slice(0, 7), month, pages, shareTitle: S('Share', 'แชร์'), doneTitle: S('Done', 'เสร็จ') };
+}
+const lastMonthYM = () => { const d = new Date(); return [d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(), (d.getMonth() + 11) % 12]; };
+function openRecap(auto) {
+  const h = chromeH(); if (!NATIVE || !h) return false;
+  const [y, m] = lastMonthYM();
+  const r = recapData(y, m);
+  if (!r) { if (!auto) toast(curLang() === 'th' ? 'เดือนที่แล้วยังมีรายการน้อยเกินไป' : 'Not enough entries last month yet'); return false; }
+  LS.set('recapSeen', r.key);
+  h.postMessage({ recap: r });
+  return true;
+}
+function maybeRecap() {
+  if (!NATIVE || setupActive() || !$('#lock').hidden) return;
+  const [y, m] = lastMonthYM(), key = ymd(new Date(y, m, 1)).slice(0, 7);
+  if (LS.get('recapSeen', '') === key) return;
+  if (!LS.get('recapSeen', '')) { LS.set('recapSeen', key); return; }   // the very first launch: start counting from next month
+  openRecap(true);
+}
+
+/* ================= split-bill pay link =================
+   A page on the web app that anyone with the link can open: what they owe, and your PromptPay QR with the amount filled in.
+   Saved at shares/{random id}; the Firestore rules let anyone read one by its id, and only the owner change it. */
+const PAY_PAGE = 'https://ninx9481.github.io/My-money-app/pay.html#';
+function randId(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); }
+async function askPay(p) {
+  const th = curLang() === 'th';
+  const pp = String((settings.profile && settings.profile.pp) || '');
+  if (!ppPayload(pp, 1)) {
+    const r = await askAlert(th ? 'ใส่เบอร์พร้อมเพย์ก่อน' : 'Add your PromptPay number', th ? 'ทั้งลิงก์และรูปจะมี QR ให้เพื่อนสแกนจ่าย จึงต้องมีเบอร์พร้อมเพย์ของคุณ' : 'Both the link and the picture show a QR code for your friend to pay you, so they need your PromptPay number.', [{ id: 'go', title: th ? 'ไปที่ตั้งค่า' : 'Open Settings' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+    if (r === 'go') { ui.settingsSub = 'pay'; showPage('settings'); }
+    return;
+  }
+  const r = await askAlert(th ? 'ส่งให้ ' + p.name + ' จ่ายเงิน' : 'Ask ' + p.name + ' to pay', th ? 'ยอด ' + baht(r2(p.bal)) + ' พร้อม QR พร้อมเพย์' : baht(r2(p.bal)) + ' with your PromptPay QR',
+    [{ id: 'link', title: th ? 'ส่งเป็นลิงก์' : 'Send a link' }, { id: 'img', title: th ? 'ส่งเป็นรูปภาพ' : 'Send a picture' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (r === 'link') createPayLink(p); else if (r === 'img') payImage(p);
+}
+/* The same bill as a picture: drawn by the iPhone app, then shared to LINE, Messages or Photos. Works without signing in. */
+function payImage(p) {
+  const th = curLang() === 'th', pp = String((settings.profile && settings.profile.pp) || ''), amt = r2(p.bal);
+  const list = p.entries.filter(e => !e.paid && isItem(e) && e.owed > 0);
+  const items = list.slice(0, 8).map(e => ({ t: String(itemTitle(e) || ''), d: e.date ? F_DM.format(parseYmd(e.date)) : '', a: baht(r2(e.owed)) }));
+  const h = chromeH(); if (!h) return;
+  h.postMessage({ payImage: {
+    title: th ? p.name + ' ค้างอยู่' : p.name + ' owes', total: baht(amt), qr: ppPayload(pp, amt), pp: 'PromptPay •••' + pp.slice(-4),
+    hint: th ? 'สแกนด้วยแอปธนาคารได้เลย ใส่ยอดไว้ให้แล้ว' : 'Scan with any banking app. The amount is filled in.',
+    items, more: list.length > 8 ? (th ? 'และอีก ' + (list.length - 8) + ' รายการ' : 'and ' + (list.length - 8) + ' more') : '',
+    foot: (profileName() ? (th ? 'จาก ' : 'From ') + profileName() + ' · ' : '') + 'Lemoney'
+  } });
+}
+/* Pay links are kept per person (in settings, so every device knows them). A new link replaces the old one, and the link is
+   deleted once that person has paid everything, so nobody pays from an old amount. */
+const payLinks = () => (settings.profile && settings.profile.links && typeof settings.profile.links === 'object') ? settings.profile.links : {};
+function dropPayLink(key) {
+  const id = payLinks()[key]; if (!id) return;
+  const l = Object.assign({}, payLinks()); delete l[key];
+  setProfile({ links: l });
+  if (fbUser) fsRest('DELETE', 'shares/' + id).catch(() => {});
+}
+function cleanPayLinks() {
+  const ks = Object.keys(payLinks()); if (!ks.length || !fbUser) return;
+  const st = peopleStat();
+  ks.forEach(k => { const p = st.find(x => x.key === k); if (!p || p.bal <= 0) setTimeout(() => dropPayLink(k), 0); });
+}
+async function createPayLink(p) {
+  const th = curLang() === 'th';
+  if (!fbUser) { toast(th ? 'เข้าสู่ระบบก่อนจึงจะส่งลิงก์ได้' : 'Sign in to send a link'); return; }
+  const pp = String((settings.profile && settings.profile.pp) || '');
+  const items = p.entries.filter(e => !e.paid && isItem(e) && e.owed > 0).map(e => ({ mapValue: { fields: {
+    t: { stringValue: String(itemTitle(e) || '') }, a: { doubleValue: r2(e.owed) }, d: { stringValue: String(e.date || '') } } } }));
+  const id = randId(22), amt = r2(p.bal);
+  const exp = new Date(Date.now() + 30 * 86400000).toISOString();
+  const fields = {
+    owner: { stringValue: fbUser.uid }, from: { stringValue: profileName() || '' }, to: { stringValue: p.name },
+    total: { doubleValue: amt }, qr: { stringValue: ppPayload(pp, amt) }, pp: { stringValue: '•••' + pp.slice(-4) },
+    items: { arrayValue: { values: items } }, lang: { stringValue: curLang() },
+    created: { timestampValue: new Date().toISOString() }, exp: { timestampValue: exp }
+  };
+  toast(th ? 'กำลังสร้างลิงก์…' : 'Making the link…');
+  try { await fsRest('PATCH', 'shares/' + id, { fields }); }
+  catch (e) { toast(th ? 'สร้างลิงก์ไม่ได้ ลองใหม่อีกครั้ง' : "Couldn't make the link. Try again."); return; }
+  if (payLinks()[p.key]) fsRest('DELETE', 'shares/' + payLinks()[p.key]).catch(() => {});
+  setProfile({ links: Object.assign({}, payLinks(), { [p.key]: id }) });
+  const url = PAY_PAGE + id;
+  const text = th ? `${p.name} ค้างอยู่ ${baht(amt)} สแกน QR จ่ายผ่านพร้อมเพย์ได้ที่ลิงก์นี้` : `${p.name}, you owe ${baht(amt)}. Pay with PromptPay here:`;
+  const h = chromeH();
+  if (h) h.postMessage({ shareLink: { text, url } });
+}
 function personModel(colors) {
   const p = peopleStat().find(x => x.key === ui.person);
   if (!p) return { page: 'person', colors, sections: [{ rows: [{ type: 'empty', text: 'Nothing here' }] }] };
+  cheerIfSettled('p:' + p.key, !!p.bal);
+  cleanPayLinks();
+  debtOpen.all = peopleStat().some(x => x.bal);   // keep the Debts page in step, so going back does not cheer twice
   const unpaid = p.entries.filter(e => !e.paid && isItem(e));
-  const secs = [{ rows: [{ type: 'hero', small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items') : '' }] }];
-  if (unpaid.length) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }] });
+  const secs = [{ rows: [{ type: 'hero', mas: p.bal === 0 ? 'love' : (p.bal < 0 ? 'wonder' : 'smile'), small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items') : '' }] }];
+  if (unpaid.length) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }].concat(NATIVE && p.bal > 0 ? [{ type: 'button', id: 'paylink', title: curLang() === 'th' ? 'ส่งให้จ่ายเงิน' : 'Ask to pay', glass: true }] : []),
+    footer: NATIVE && p.bal > 0 ? (curLang() === 'th' ? 'ส่งยอดที่ ' + p.name + ' ค้าง พร้อม QR พร้อมเพย์ เป็นลิงก์ (ใช้ได้ 30 วัน ลบเองเมื่อจ่ายครบ) หรือเป็นรูปภาพ' : 'Sends what ' + p.name + ' owes with your PromptPay QR, as a link (works for 30 days, removed once paid) or a picture.') : '' });
   const days = [];
   p.entries.slice().reverse().forEach(e => {
     let g = days[days.length - 1];
@@ -2957,15 +3520,201 @@ async function debtSheetAction() {
   }
 }
 
+/* Net worth = accounts & cash + what friends owe you - what you owe friends - credit card balances.
+   Only income and expenses change it (lending, paying back, transfers and card payments just move money around),
+   so last month's figure is today's minus everything earned/spent since the month ended. */
+function netWorthData() {
+  const cash = r2(balances().reduce((s, r) => s + r.bal, 0));
+  let owedToMe = 0, iOwe = 0;
+  peopleStat().forEach(p => { if (p.bal > 0) owedToMe += p.bal; else iOwe += -p.bal; });
+  owedToMe = r2(owedToMe); iOwe = r2(iOwe);
+  const cards = r2(cardsList().reduce((s, c) => s + Math.max(0, cardUsed(c, false)), 0));
+  const nw = r2(cash + owedToMe - iOwe - cards);
+  const now = new Date(), prevEnd = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
+  let change = 0;
+  tx.forEach(t => { if (t.date > prevEnd) { if (t.type === 'income') change += t.amount; else if (t.type === 'expense') change -= t.amount; } });
+  return { cash, owedToMe, iOwe, cards, nw, change: r2(change) };
+}
+/* net worth at the end of each of the last n months: today's figure minus all income − expenses dated after that month's end */
+function netWorthHistory(n) {
+  const nw = netWorthData().nw, now = new Date();
+  return Array.from({ length: n }, (_, k) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (n - 1) + k, 1), cur = k === n - 1;
+    const end = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    let after = 0;
+    if (!cur) tx.forEach(t => { if (t.date > end) { if (t.type === 'income') after += t.amount; else if (t.type === 'expense') after -= t.amount; } });
+    return { d, cur, v: r2(nw - after) };
+  });
+}
+function netWorthSection() {
+  const d = netWorthData(), th = curLang() === 'th';
+  const rows = [{ type: 'row', title: 'Accounts & cash', value: baht(d.cash), vk: d.cash < 0 ? 'neg' : '' }];
+  if (d.owedToMe) rows.push({ type: 'row', title: th ? 'เพื่อนค้างคุณ' : 'Friends owe you', value: baht(d.owedToMe) });
+  if (d.iOwe) rows.push({ type: 'row', title: th ? 'คุณค้างเพื่อน' : 'You owe friends', value: baht(-d.iOwe), vk: 'neg' });
+  if (d.cards) rows.push({ type: 'row', title: th ? 'ยอดค้างบัตรเครดิต' : 'Credit card balances', value: baht(-d.cards), vk: 'neg' });
+  const ch = d.change === 0 ? '' : (th ? 'เดือนนี้ ' : 'This month ') + (d.change > 0 ? '+' : '') + baht(d.change);
+  rows.push({ type: 'row', title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', sub: ch, value: baht(d.nw), vk: d.nw < 0 ? 'neg' : '' });
+  if (tx.length) {
+    const hs = netWorthHistory(6), full = m => F_M.format(m.d) + ' ' + m.d.getFullYear();
+    rows.push({ type: 'chart', legend: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, m.v), cur: m.cur,
+      tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)}` })) });
+  }
+  return { header: { title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth' },
+    footer: th ? 'ความมั่งคั่งสุทธิ = เงินในบัญชีและเงินสด + เงินที่เพื่อนค้างคุณ − เงินที่คุณค้างเพื่อน − ยอดค้างบัตรเครดิต ส่วนเดือนก่อนๆ คำนวณย้อนจากตอนนี้ด้วยรายรับและรายจ่ายของคุณ'
+      : 'Net worth = accounts & cash + what friends owe you − what you owe friends − credit card balances. Past months are worked back from today’s figure using your income and expenses.', rows };
+}
 function balanceSections() {
   const list = balances();
   const total = Math.round(list.reduce((s, r) => s + r.bal, 0) * 100) / 100;
   return [
-    { rows: [{ type: 'hero', small: 'Total balance', big: baht(total), neg: total < 0, sub: list.length > 1 ? 'Across ' + list.length + ' places' : '' }] },
+    { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: list.length > 1 ? 'Across ' + list.length + ' places' : '' }] },
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
       rows: list.map(r => ({ type: 'row', id: r.key, tap: true, title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
-        value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) }
+        value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) },
+    netWorthSection()
   ];
+}
+
+/* ================= first-run setup (iPhone app, new accounts only) =================
+   Shown once, right after "Create account". Every page can be skipped, and "Skip all" leaves at once. People who sign in to an existing
+   account never see it. It is drawn with the same screen-model rows as the other native pages. */
+const SETUP_STEPS = ['acc', 'open', 'pp', 'notif', 'face', 'done'];
+const SETUP_BANKS = [['กสิกร', 'KBank'], ['ไทยพาณิชย์', 'SCB'], ['กรุงเทพ', 'Bangkok Bank'], ['กรุงไทย', 'Krungthai'], ['ออมสิน', 'GSB'], ['กรุงศรี', 'Krungsri'], ['ทหารไทยธนชาต', 'TTB'], ['TrueMoney', 'TrueMoney']];
+const setupActive = () => !!(IOS && setup && fbUser && !authGate());
+const setupSave = () => LS.set('setupState', setup);
+function setupStart() {
+  if (!IOS || settings.setupDone) return;
+  setup = { i: 0, acc: [], open: {}, custom: '', pp: '' };
+  setupSave();
+  if (typeof pushChrome === 'function') pushChrome();
+}
+function setupFinish() {
+  setup = null; LS.set('setupState', null);
+  settings = Object.assign({}, settings, { setupDone: true });   // saved in the account, so another device does not ask again
+  saveSettingsLocal();
+  queue = queue.filter(o => o.op !== 'saveSettings');
+  queue.push({ op: 'saveSettings', settings });
+  saveQueue();
+  sync();
+  ui.account = accountNames()[0] || ui.account;
+  showPage('entry');
+  render();
+}
+function setupApplyAccounts() {
+  if (!setup.acc.length) return;   // skipped: the two sample accounts stay
+  settings = Object.assign({}, settings, { accounts: setup.acc.slice() });
+  saveSettingsLocal();
+  queue = queue.filter(o => o.op !== 'saveSettings');
+  queue.push({ op: 'saveSettings', settings });
+  saveQueue();
+  ui.account = setup.acc[0];
+  draft = cloneLists(settings);
+}
+function setupApplyOpening() {
+  const op = {};
+  Object.keys(setup.open).forEach(k => { const v = parseAmount(setup.open[k]); if (v) op[k] = v; });
+  if (!Object.keys(op).length) return;
+  settings = Object.assign({}, settings, { opening: Object.assign({}, openingMap(), op) });
+  saveSettingsLocal();
+  queue = queue.filter(o => o.op !== 'saveSettings');
+  queue.push({ op: 'saveSettings', settings });
+  saveQueue();
+}
+function setupNext() {
+  const st = SETUP_STEPS[setup.i];
+  if (st === 'acc') setupApplyAccounts();
+  else if (st === 'open') setupApplyOpening();
+  else if (st === 'pp' && setup.pp) setProfile({ pp: setup.pp });
+  setup.i = Math.min(setup.i + 1, SETUP_STEPS.length - 1);
+  setupSave();
+  screenNonce++;
+  window.scrollTo(0, 0);
+}
+function setupAction(kind, v, o) {
+  const st = SETUP_STEPS[setup.i], id = String(o.id || v);
+  if (kind === 'seg' && o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; }
+  else if (kind === 'chip' && o.id === 'sacc') {
+    const n = String(o.v), k = setup.acc.indexOf(n);
+    if (k >= 0) setup.acc.splice(k, 1); else setup.acc.push(n);
+    setupSave();
+  }
+  else if (kind === 'commit' && o.id === 'scustom') {
+    const n = String(o.v || '').trim();
+    if (n && !setup.acc.includes(n)) setup.acc.push(n);
+    setupSave(); screenNonce++;
+  }
+  else if (kind === 'toggle' && o.id === 'setup:notif') setNotify(!!o.on).then(refreshScreen);
+  else if (kind === 'toggle' && o.id === 'setup:face') setFace(!!o.on).then(refreshScreen);
+  else if (kind === 'field') {
+    if (id === 'scustom') setup.custom = String(o.v);
+    else if (id === 'spp') setup.pp = String(o.v).replace(/\D/g, '').slice(0, 15);
+    else if (id.startsWith('sopen:')) setup.open[id.slice(6)] = numOnly(String(o.v));
+    setupSave();
+  }
+  else if (kind === 'button') {
+    if (id === 'setup:next' || id === 'setup:skip') {
+      if (id === 'setup:skip') { if (st === 'acc') setup.acc = []; else if (st === 'open') setup.open = {}; else if (st === 'pp') setup.pp = ''; }
+      setupNext();
+    }
+    else if (id === 'setup:skipall' || id === 'setup:finish') setupFinish();
+    else if (id === 'setup:addcustom') {
+      const n = setup.custom.trim();
+      if (n && !setup.acc.includes(n)) setup.acc.push(n);
+      setup.custom = ''; screenNonce++; setupSave();
+    }
+    else if (id === 'setup:notif') setNotify(true).then(refreshScreen);
+    else if (id === 'setup:face') setFace(true).then(refreshScreen);
+  }
+}
+function setupModel(colors) {
+  const th = curLang() === 'th', S = (en, t) => th ? t : en;
+  const st = SETUP_STEPS[setup.i], last = st === 'done';
+  const secs = [];
+  let title = '', sub = '', mood = 'smile', nextTitle = S('Continue', 'ต่อไป');
+  if (st === 'acc') {
+    title = S('Where’s your money?', 'เงินของคุณอยู่ที่ไหน'); mood = 'smile';
+    sub = S('Pick the banks and wallets you use. Cash is already included.', 'เลือกธนาคารหรือกระเป๋าเงินที่คุณใช้ เงินสดมีให้แล้ว');
+    const base = SETUP_BANKS.map(b => b[th ? 0 : 1]);
+    const items = base.concat(setup.acc.filter(a => !base.includes(a))).map(v => ({ v, n: v }));
+    secs.push({ rows: [{ type: 'chips', id: 'sacc', sels: setup.acc, items }] });
+    secs.push({ footer: S('Type a name and press Done to add it. Skip to start with two sample accounts.', 'พิมพ์ชื่อแล้วกดเสร็จสิ้นเพื่อเพิ่ม ถ้าข้าม จะมีบัญชีตัวอย่างให้สองบัญชี'),
+      rows: [{ type: 'field', id: 'scustom', commit: true, title: '', placeholder: S('Add another, e.g. Savings', 'เพิ่มชื่ออื่น เช่น ออมทรัพย์'), value: '' }] });
+  } else if (st === 'open') {
+    title = S('How much is in each?', 'ตอนนี้มีเงินเท่าไหร่'); mood = 'wonder';
+    sub = S('Check your banking app. It doesn’t have to be exact — you can change it later.', 'ดูยอดจากแอปธนาคารได้เลย ไม่ต้องเป๊ะ แก้ทีหลังได้');
+    const names = (setup.acc.length ? setup.acc : accountNames()).concat([CASH_KEY]);
+    const label = k => k === CASH_KEY ? S('Cash', 'เงินสด') : k;
+    const total = names.reduce((a, k) => a + (parseAmount(setup.open[k]) || 0), 0);
+    secs.push({ rows: names.map(k => ({ type: 'field', id: 'sopen:' + k, lazy: true, title: label(k), kbd: 'decimal', placeholder: '0', value: String(setup.open[k] || '') })) });
+    secs.push({ rows: [{ type: 'row', title: S('Total', 'รวมทั้งหมด'), value: baht(total), bold: true }] });
+  } else if (st === 'pp') {
+    title = S('Get paid by QR', 'รับเงินผ่าน QR'); mood = 'coins';
+    sub = S('Add your PromptPay number and the app makes a QR code for friends to pay you.', 'ใส่เบอร์พร้อมเพย์ แอปจะสร้าง QR ให้เพื่อนสแกนโอนเงินหาคุณ');
+    secs.push({ footer: S('Phone number (10 digits) or national ID (13 digits).', 'เบอร์โทร (10 หลัก) หรือเลขบัตรประชาชน (13 หลัก)'), rows: [{ type: 'field', id: 'spp', lazy: true, title: 'PromptPay', kbd: 'number', placeholder: '08x-xxx-xxxx', value: setup.pp }] });
+  } else if (st === 'notif') {
+    title = S('Never miss a bill', 'ไม่พลาดวันจ่ายบิล'); mood = 'sparkle';
+    sub = S('A heads-up before bills and subscriptions are due. Notifications never show amounts.', 'เตือนก่อนถึงกำหนดจ่ายบิลและค่าสมาชิก ข้อความแจ้งเตือนไม่แสดงจำนวนเงิน');
+    secs.push({ footer: S('iPhone will ask for permission.', 'iPhone จะถามขออนุญาตก่อน'), rows: [{ type: 'switch', id: 'setup:notif', title: S('Bill reminders', 'เตือนก่อนครบกำหนด'), on: !!cfg.notify }] });
+  } else if (st === 'face') {
+    title = S('Keep it private', 'เก็บเป็นความลับ'); mood = 'cool';
+    sub = S('Ask for Face ID before showing Balance and Summary.', 'ขอ Face ID ก่อนเปิดหน้ายอดเงินและสรุป');
+    secs.push({ footer: S('It turns on only after one successful scan.', 'จะเปิดให้หลังสแกนผ่านหนึ่งครั้ง'), rows: [{ type: 'switch', id: 'setup:face', title: S('Face ID lock', 'ล็อกด้วย Face ID'), on: !!cfg.faceLock }] });
+  } else {
+    title = S('You’re all set!', 'พร้อมแล้ว!'); mood = 'love'; nextTitle = S('Start using Lemoney', 'เริ่มใช้งาน');
+    sub = S('You can change any of this later in Settings.', 'แก้ทุกอย่างได้ภายหลังในตั้งค่า');
+    const on = S('On', 'เปิด'), off = S('Off', 'ปิด');
+    const opTot = Object.values(openingMap()).reduce((a, v) => a + (Number(v) || 0), 0);
+    const pp = settings.profile && settings.profile.pp;
+    secs.push({ rows: [
+      { type: 'row', title: S('Accounts', 'บัญชี'), value: String(accountNames().length + 1), vk: 'muted' },
+      { type: 'row', title: S('Starting balance', 'ยอดเริ่มต้น'), value: opTot ? baht(opTot) : '—', vk: 'muted' },
+      { type: 'row', title: 'PromptPay', value: pp ? '•••' + String(pp).slice(-4) : '—', vk: 'muted' },
+      { type: 'row', title: S('Reminders', 'แจ้งเตือน'), value: cfg.notify ? on : off, vk: 'muted' },
+      { type: 'row', title: 'Face ID', value: cfg.faceLock ? on : off, vk: 'muted' }] });
+  }
+  return { title, sub, mood, i: setup.i, n: SETUP_STEPS.length, next: nextTitle, nextId: last ? 'setup:finish' : 'setup:next',
+    skip: last ? '' : S('Skip', 'ข้าม'), skipAll: '',
+    screen: { page: 'setup', colors, nonce: screenNonce, sections: secs } };
 }
 function screenModel() {
   const colors = entryColors();
@@ -2974,6 +3723,7 @@ function screenModel() {
   if (ui.page === 'person') return personModel(colors);
   if (ui.page === 'profile') return profileModel(colors);
   if (ui.page === 'goal') return goalPageModel(colors);
+  if (ui.page === 'txn') return txPageModel(colors);
   if (ui.page === 'subs') {
     const all = sortedSubs(), tab = ui.billTab;
     const cards = cardsList().map(c => ({ c, st: cardStatus(c) }));
@@ -2981,7 +3731,8 @@ function screenModel() {
     const eom = ymd(new Date(todayDate().getFullYear(), todayDate().getMonth() + 1, 0));
     const dueNow = list.filter(x => x.next <= eom);
     const cardDue = (tab === 'all') ? cards.filter(k => k.st.billed > 0 && k.st.due && ymd(k.st.due) <= eom) : [];
-    const total = tab === 'card' ? cards.reduce((a, k) => a + Math.max(k.st.used, 0), 0) : dueNow.reduce((a, x) => a + curAmt(x), 0) + cardDue.reduce((a, k) => a + k.st.billed, 0);
+    const total = tab === 'card' ? cards.reduce((a, k) => a + Math.max(k.st.used, 0), 0) : tab === 'income' ? dueNow.reduce((a, x) => a + curAmt(x), 0)
+      : dueNow.filter(x => !isInc(x)).reduce((a, x) => a + curAmt(x), 0) + cardDue.reduce((a, k) => a + k.st.billed, 0);   // income is money in, so it is not part of what is due
     const cnt = k => dueNow.filter(x => subKind(x) === k).length;
     const parts = [];
     if (tab === 'card') {
@@ -2991,28 +3742,29 @@ function screenModel() {
       if (cnt('bill')) parts.push(cnt('bill') + (cnt('bill') === 1 ? ' bill' : ' bills'));
       if (cnt('sub')) parts.push(cnt('sub') + (cnt('sub') === 1 ? ' subscription' : ' subscriptions'));
       if (cnt('card')) parts.push(cnt('card') + (cnt('card') === 1 ? ' installment' : ' installments'));
+      if (cnt('income')) parts.push(cnt('income') + (cnt('income') === 1 ? ' income' : ' incomes'));
       if (cardDue.length) parts.push(cardDue.length + (cardDue.length === 1 ? ' card statement' : ' card statements'));
     }
-    const small = tab === 'bill' ? 'Bills due this month' : tab === 'sub' ? 'Subscriptions due this month' : tab === 'card' ? 'Owed on credit cards' : 'Due this month';
-    const label = x => { const k = subKind(x); return k === 'card' ? 'Installment · ' + x.plan.length + ' left' : (k === 'bill' ? 'Bill · ' : 'Subscription · ') + (x.cycle === 'year' ? 'Yearly' : 'Monthly'); };
+    const small = tab === 'bill' ? 'Bills due this month' : tab === 'sub' ? 'Subscriptions due this month' : tab === 'card' ? 'Owed on credit cards' : tab === 'income' ? 'Income expected this month' : 'Due this month';
+    const label = x => { const k = subKind(x); if (k === 'income') return 'Income · ' + (x.cycle === 'year' ? 'Yearly' : 'Monthly'); return k === 'card' ? 'Installment · ' + x.plan.length + ' left' : (k === 'bill' ? 'Bill · ' : 'Subscription · ') + (x.cycle === 'year' ? 'Yearly' : 'Monthly'); };
     const planRow = x => { const d = daysUntil(x.next);
       return { type: 'row', id: x.id, tap: true, title: x.name, sub: label(x) + ' · ' + subAcc(x.acc),
-        value: (x.kind === 'bill' ? '~' : '') + baht(curAmt(x)), caption: dueText(d, x.next), ck: d < 0 ? 'over' : (d <= Math.max(x.remind, 0) && x.remind >= 0 ? 'soon' : ''),
-        button: { id: x.id, title: 'Paid' } }; };
-    const cardRow = k => ({ type: 'row', id: 'c:' + k.c.id, tap: true, title: k.c.name,
+        value: (isInc(x) ? '+' : x.kind === 'bill' ? '~' : '') + baht(curAmt(x)), vk: isInc(x) ? 'income' : '', caption: dueText(d, x.next), ck: d < 0 ? 'over' : (d <= Math.max(x.remind, 0) && x.remind >= 0 ? 'soon' : ''),
+        button: { id: x.id, title: isInc(x) ? 'Received' : 'Paid' } }; };
+    const cardRow = k => ({ type: 'row', id: 'c:' + k.c.id, tap: true, title: k.c.name, mas: k.st.limit > 0 && k.st.used / k.st.limit >= 0.8 ? 'worried' : undefined,   // the lemon frets when 80% of the limit is used
       sub: baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
       caption: k.st.billed > 0 && k.st.due ? (k.st.dueIn < 0 ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Due ' + dueText(k.st.dueIn, ymd(k.st.due)).replace(/^Due /, '').toLowerCase()) : (k.st.used > 0 ? 'Used' : 'Nothing owed'), ck: k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn < 0 ? 'over' : (k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn <= 3 ? 'soon' : ''),
       button: k.st.owedNow > 0 ? { id: 'pc:' + k.c.id, title: 'Pay' } : undefined });
     const secs = [
-      { rows: [{ type: 'seg', id: 'btab', plain: true, sel: tab, items: segItems([['all', 'All'], ['bill', 'Bills'], ['sub', 'Subs'], ['card', 'Cards']]) }] },
-      { rows: [{ type: 'hero', small, big: baht(Math.round(total * 100) / 100), unit: '', sub: parts.length ? parts.join(' · ') : (tab === 'card' ? 'No credit cards yet' : 'Nothing due this month') }] }
+      { rows: [{ type: 'seg', id: 'btab', plain: true, sel: tab, items: segItems([['all', 'All'], ['bill', 'Bills'], ['sub', 'Subs'], ['card', 'Cards'], ['income', 'Income']]) }] },
+      { rows: [{ type: 'hero', mas: (typeof dueSubs === 'function' && dueSubs().length) ? 'wonder' : 'smile', small, big: baht(Math.round(total * 100) / 100), unit: '', sub: parts.length ? parts.join(' · ') : (tab === 'card' ? 'No cards yet' : 'Nothing due this month') }] }
     ];
     if (tab === 'card') {
-      secs.push({ header: { title: 'Cards', action: { id: 'addcard', title: '+ Add' } }, rows: cards.length ? cards.map(cardRow) : [{ type: 'empty', text: 'Add a credit card to track its limit' }] });
-      secs.push({ header: { title: 'Installments' }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'No installment plans' }] });
+      secs.push({ header: { title: 'Cards', action: { id: 'addcard', title: '+ Add' } }, rows: cards.length ? cards.map(cardRow) : [{ type: 'empty', text: 'Add a credit card to track its limit', mascot: 'smile' }] });
+      secs.push({ header: { title: 'Installments' }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'No installment plans', mascot: 'sleepy' }] });
       secs.push({ rows: [{ type: 'button', id: 'addplan', title: '+ Add installment plan', glass: true }] });
     } else {
-      secs.push({ header: { title: 'Upcoming', action: { id: 'add', title: '+ Add' } }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'Nothing here yet' }] });
+      secs.push({ header: { title: 'Upcoming', action: { id: 'add', title: '+ Add' } }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'Nothing here yet', mascot: 'sleepy' }] });
       if (tab === 'all' && cards.length) secs.push({ header: { title: 'Credit cards' }, rows: cards.map(cardRow) });
     }
     return { page: 'subs', colors, sections: secs };
@@ -3024,7 +3776,7 @@ function screenModel() {
     if (q) sorted = sorted.filter(t => searchText(t, mp).includes(q));
     const shown = sorted.slice(0, ui.recentN);
     let secs = [];
-    if (!shown.length) secs.push({ rows: [{ type: 'empty', text: q ? 'No matching entries' : 'No entries yet' }] });
+    if (!shown.length) secs.push({ rows: [{ type: 'empty', text: q ? 'Couldn’t find that' : 'Nothing here yet. Add your first one!', mascot: q ? 'wonder' : 'smile' }] });
     else {
       secs = daySections(shown, sorted);
       if (q) secs.forEach(sc => { sc.header.trailing = ''; });
@@ -3074,26 +3826,48 @@ function editForm() {
     if (ed.acc && ed.acc !== CASH_KEY && !accItems.some(i => i.v === ed.acc)) accItems.unshift({ v: ed.acc, n: acctLabel(ed.acc) });
     const list = listFor(mode).map(x => parseItem(x).name);
     if (ed.category && !list.includes(ed.category)) list.push(ed.category);
-    secs.push({ header: { title: mode === 'travel' ? 'Travel type' : 'Category' }, rows: [{ type: 'chips', id: 'ecat', sel: ed.category, items: chipItems(list.map(n => ({ v: n, n }))) }] });
+    if (!ed.split) secs.push({ header: { title: mode === 'travel' ? 'Travel type' : 'Category' }, rows: [{ type: 'chips', id: 'ecat', sel: ed.category, items: chipItems(list.map(n => ({ v: n, n }))) }] });
+    if (mode === 'expense' && !ed.split && subcatsOf(ed.category).length) secs.push({ header: { title: 'Subcategory' }, rows: [{ type: 'chips', id: 'esub', sel: ed.sub, items: chipItems(subcatsOf(ed.category).map(n => ({ v: n, n }))) }] });
+    if (mode === 'expense') {
+      secs.push({ footer: ed.split ? '' : 'Share one payment across several categories, like a shop receipt with food and household items.', rows: [{ type: 'switch', id: 'esplit', title: 'Split across categories', on: !!ed.split }] });
+      if (ed.split) {
+        const total = parseAmount(ed.amount) || 0, used = r2(ed.split.reduce((q, p) => q + (parseAmount(p.a) || 0), 0)), left = r2(total - used);
+        ed.split.forEach((p, k) => {
+          secs.push({ header: { title: 'Part ' + (k + 1) }, rows: [
+            { type: 'chips', id: 'spc:' + k, sel: p.c, items: chipItems(list.map(n => ({ v: n, n }))) },
+            { type: 'field', id: 'spa:' + k, title: 'Amount', kbd: 'decimal', value: p.a, placeholder: '0.00' }]
+            .concat(ed.split.length > 2 ? [{ type: 'button', id: 'spdel:' + k, title: 'Remove this part', style: 'danger' }] : []) });
+        });
+        secs.push({ footer: left === 0 ? 'The parts add up to the total.' : left > 0 ? baht(left) + ' still to assign' : baht(-left) + ' over the total', rows: [{ type: 'button', id: 'spadd', title: 'Add another part', glass: true }] });
+      }
+    }
     secs.push({ header: { title: 'Paid / received via' }, rows: [{ type: 'chips', id: 'eacc', sel: ed.acc, items: chipItems(accItems) }] });
   }
   secs.push({ header: { title: 'Note' }, rows: [{ type: 'field', id: 'note', kbd: 'text', value: ed.note, placeholder: 'Note (optional)' }] });
   secs.push({ rows: [{ type: 'date', id: 'date', title: 'Date', value: ed.date }] });
+  if (NATIVE) {
+    const img = ed.rcNew || (ed.rcDel ? '' : ed.rcImg), has = ed.rcNew || (ed.rc && !ed.rcDel);
+    const rows = has ? [{ type: 'photo', id: 'rcview', tap: true, fit: true, photo: img, symbol: 'doc.text.image', title: img ? '' : 'Loading…' },
+                        { type: 'button', id: 'rcpick', title: 'Change photo', glass: true }, { type: 'button', id: 'rcdel', title: 'Remove photo', style: 'danger', glass: true }]
+                     : [{ type: 'button', id: 'rcpick', title: 'Attach receipt photo', glass: true }];
+    secs.push({ header: { title: 'Receipt' }, rows });
+  }
   return { page: 'form-edit-' + formSession, colors: formColors(mode), nonce: screenNonce, sections: secs };
 }
 let subFillVal = '';
 function subForm() {
   const names = accountNames();
   const cardItems = cardNames().map(n => ({ v: CARD_PFX + n, n }));
-  const accItems = sb.kind === 'card' ? cardItems.slice() : names.map(n => ({ v: n, n })).concat([{ v: CASH_KEY, n: 'Cash' }], cardItems);
+  const inc = sb.kind === 'income', th = curLang() === 'th';
+  const accItems = sb.kind === 'card' ? cardItems.slice() : names.map(n => ({ v: n, n })).concat([{ v: CASH_KEY, n: 'Cash' }], inc ? [] : cardItems);
   if (sb.acc && !accItems.some(i => i.v === sb.acc)) accItems.unshift({ v: sb.acc, n: subAcc(sb.acc) });
-  const cats = settings.expense.map(x => parseItem(x).name);
+  const cats = (inc ? settings.income : settings.expense).map(x => parseItem(x).name);
   if (sb.cat && !cats.includes(sb.cat)) cats.push(sb.cat);
   const rem = [[-1, 'No reminder'], [0, 'On the day'], [1, '1 day before'], [3, '3 days before'], [7, '7 days before']];
   const card = sb.kind === 'card';
   const secs = [];
-  secs.push({ header: { title: 'Type' }, rows: [{ type: 'seg', id: 'skind', sel: sb.kind, items: segItems([['bill', 'Bill'], ['sub', 'Subscription'], ['card', 'Installment']]) }] });
-  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'name', kbd: 'text', value: sb.name, placeholder: card ? 'e.g. iPhone installment' : sb.kind === 'bill' ? 'e.g. Electricity' : 'e.g. Netflix' }] });
+  secs.push({ header: { title: 'Type' }, rows: [{ type: 'seg', id: 'skind', sel: sb.kind, items: segItems([['bill', 'Bill'], ['sub', 'Subscription'], ['card', 'Installment'], ['income', 'Income']]) }] });
+  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'name', kbd: 'text', value: sb.name, placeholder: card ? 'e.g. iPhone installment' : inc ? (th ? 'เช่น เงินเดือน' : 'e.g. Salary') : sb.kind === 'bill' ? 'e.g. Electricity' : 'e.g. Netflix' }] });
   if (card) {
     secs.push({ header: { title: 'Installments left' }, rows: [{ type: 'field', id: 'n', lazy: true, kbd: 'number', value: String(sb.plan.length), placeholder: 'e.g. 6' }] });
     secs.push({ header: { title: 'Amount of each installment' }, rows: [
@@ -3104,8 +3878,8 @@ function subForm() {
     secs.push({ header: { title: sb.kind === 'bill' ? 'Estimated amount' : 'Amount' }, rows: [{ type: 'field', id: 'amount', big: true, kbd: 'decimal', value: sb.amount, placeholder: '0.00' }] });
     secs.push({ header: { title: 'Billing cycle' }, rows: [{ type: 'seg', id: 'scycle', sel: sb.cycle, items: segItems([['month', 'Monthly'], ['year', 'Yearly']]) }] });
   }
-  secs.push({ header: { title: card ? 'Next installment date' : 'Next payment date' }, rows: [{ type: 'date', id: 'date', title: 'Date', value: sb.next }] });
-  secs.push({ header: { title: card ? 'Paid with card' : 'Always paid with' }, rows: accItems.length ? [{ type: 'chips', id: 'sacc', sel: sb.acc, items: chipItems(accItems) }] : [{ type: 'empty', text: 'Add a credit card in Settings first' }] });
+  secs.push({ header: { title: card ? 'Next installment date' : inc ? 'Next payday' : 'Next payment date' }, footer: inc ? (th ? 'ถึงวันนี้แอปจะถามที่หน้า Add ว่า “รับแล้วไหม” กดแล้วจึงบันทึกเป็นรายรับ ไม่ลงเอง' : 'On the day the Add page asks “Received?”. It is recorded as income only when you tap.') : '', rows: [{ type: 'date', id: 'date', title: 'Date', value: sb.next }] });
+  secs.push({ header: { title: card ? 'Paid with card' : inc ? 'Paid into' : 'Always paid with' }, rows: accItems.length ? [{ type: 'chips', id: 'sacc', sel: sb.acc, items: chipItems(accItems) }] : [{ type: 'empty', text: 'Add a credit card in Settings first' }] });
   secs.push({ header: { title: 'Category (optional)' }, rows: [{ type: 'chips', id: 'scat', sel: sb.cat, items: chipItems(cats.map(n => ({ v: n, n }))) }] });
   secs.push({ header: { title: 'Remind me' }, rows: [{ type: 'chips', id: 'srem', sel: String(sb.remind), items: chipItems(rem.map(([v, n]) => ({ v: String(v), n }))) }] });
   if (sb.id) secs.push({ rows: [{ type: 'button', id: 'cal', title: 'Add to Calendar (iPhone reminder)' }, { type: 'button', id: 'del', title: 'Delete', style: 'danger' }] });
@@ -3122,7 +3896,7 @@ function formAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
   if (sb && !$('#subSheet').hidden) {
     if (kind === 'seg') {
-      if (o.id === 'skind') { sb.kind = o.v; if (o.v === 'card') { if (!isCardAcct(sb.acc)) sb.acc = cardNames().length ? CARD_PFX + cardNames()[0] : ''; } else if (!sb.acc) sb.acc = accountNames()[0] || CASH_KEY; }
+      if (o.id === 'skind') { const was = sb.kind; sb.kind = o.v; if ((was === 'income') !== (o.v === 'income')) { sb.cat = ''; if (!sb.id) sb.remind = o.v === 'income' ? 0 : 3; if (o.v === 'income' && isCardAcct(sb.acc)) sb.acc = accountNames()[0] || CASH_KEY; } if (o.v === 'card') { if (!isCardAcct(sb.acc)) sb.acc = cardNames().length ? CARD_PFX + cardNames()[0] : ''; } else if (!sb.acc) sb.acc = accountNames()[0] || CASH_KEY; }
       else if (o.id === 'scycle') sb.cycle = o.v;
       renderSubEditor();
     }
@@ -3146,13 +3920,25 @@ function formAction(kind, v) {
     }
   } else if (ed && !$('#editSheet').hidden) {
     if (kind === 'chip') {
-      if (o.id === 'ecat') ed.category = ed.category === o.v ? '' : o.v;
+      if (o.id === 'ecat') { ed.category = ed.category === o.v ? '' : o.v; ed.sub = ''; }
+      else if (o.id === 'esub') ed.sub = ed.sub === o.v ? '' : o.v;
+      else if (String(o.id).startsWith('spc:')) { const p = ed.split[Number(String(o.id).slice(4))]; if (p) p.c = p.c === o.v ? '' : o.v; formSession++; }
       else if (o.id === 'eacc') ed.acc = o.v;
       else if (o.id === 'efrom') ed.from = o.v;
       else if (o.id === 'eto') ed.to = o.v;
       renderEdit();
+    } else if (kind === 'button' || kind === 'row') {
+      const h = chromeH();
+      if (v === 'rcpick') { if (h) h.postMessage({ photo: 3 }); }
+      else if (v === 'rcdel') { ed.rcNew = ''; ed.rcDel = true; }
+      else if (v === 'spadd' && ed.split) { ed.split.push({ c: '', a: '' }); formSession++; }
+      else if (String(v).startsWith('spdel:') && ed.split) { ed.split.splice(Number(String(v).slice(6)), 1); formSession++; }
+      else if (v === 'rcview') { const img = ed.rcNew || ed.rcImg; if (h && img) h.postMessage({ viewImage: img }); }
+    } else if (kind === 'toggle') {
+      if (o.id === 'esplit') { ed.split = o.on ? [{ c: ed.category, a: ed.amount }, { c: '', a: '' }] : null; formSession++; }
     } else if (kind === 'field') {
       if (o.id === 'amount') ed.amount = numOnly(o.v);
+      else if (String(o.id).startsWith('spa:')) { const p = ed.split && ed.split[Number(String(o.id).slice(4))]; if (p) p.a = numOnly(o.v); }
       else if (o.id === 'note') ed.note = String(o.v);
       else if (o.id === 'date') ed.date = String(o.v);
     }
@@ -3168,17 +3954,20 @@ function addDraftItem(key, raw) {
   if (!v || !draft[key]) return;
   if (!draft[key].some(x => parseItem(x).name.toLowerCase() === parseItem(v).name.toLowerCase())) draft[key].push(v);
   else toast('Already in the list');
-  renderEditor(key);
+  renderEditor(key); persistLists();
 }
 
 function screenAction(kind, v) {
+  if (ui.page === 'txn' && !(lf || cf || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
   if (lf || cf || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
+  if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (kind === 'row') {
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
-    else if (ui.page === 'recent') openEdit(v);
+    else if (ui.page === 'recent') openTxPage(v);
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
-    else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openEdit(v); }
+    else if (ui.page === 'summary' && v === 'recap') openRecap(false);
+    else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
     else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); }
     else if (ui.page === 'person') showItemDetail(String(v));
     else if (ui.page === 'profile') {
@@ -3192,7 +3981,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'balance') showBalanceDetail(v);
     else if (ui.page === 'settings' && String(v).startsWith('ed:')) { const em = String(v).match(/^ed:(\w+):(\d+)$/); if (em) openListEdit(em[1], Number(em[2])); }
     else if (ui.page === 'settings' && String(v).startsWith('cd:')) openCardForm(String(v).slice(3));
-    else if (ui.page === 'settings' && String(v).startsWith('sub:')) { ui.settingsSub = String(v).slice(4); if (!SET_SUBS[ui.settingsSub]) ui.settingsSub = ''; }
+    else if (ui.page === 'settings' && String(v).startsWith('sub:')) { ui.listEdit = ''; ui.settingsSub = String(v).slice(4); if (!SET_SUBS[ui.settingsSub]) ui.settingsSub = ''; }
   }
   else if (kind === 'button') {
     if (ui.page === 'summary' && ui.sumView === 'goals') { if (v === 'gadd') openGoalForm(''); }
@@ -3204,6 +3993,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
+    else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
     else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e)).map(e => e.id)); } }
     else if (ui.page === 'settings') {
       const fm = String(v).match(/^fav:(\w+):(\d+)$/);
@@ -3215,9 +4005,12 @@ function screenAction(kind, v) {
       else if (v === 'forgot') acctForgot();
       else if (v === 'google') acctGoogle();
       else if (v === 'signout') acctSignOut();
+      else if (v === 'delacct') acctDelete();
       else if (v === 'syncnow') sync(true);
       else if (v === 'ex-tx') exportEntries();
       else if (v === 'ex-debts') exportDebts();
+      else if (v === 'ex-pdf') exportReport(false);
+      else if (v === 'ex-pdf-prev') exportReport(true);
       else if (v === 'ex-json') exportBackup();
       else if (v === 'restore') pickBackup();
     }
@@ -3225,7 +4018,7 @@ function screenAction(kind, v) {
   else if (kind === 'delete') {
     if (ui.page === 'settings') {
       const m = String(v).match(/^li:(\w+):(\d+)$/);
-      if (m && draft[m[1]]) { draft[m[1]].splice(Number(m[2]), 1); renderEditor(m[1]); }
+      if (m && draft[m[1]]) { draft[m[1]].splice(Number(m[2]), 1); renderEditor(m[1]); persistLists(); }
     } else removeTx(v);
   }
   else if (kind === 'action') {
@@ -3233,11 +4026,16 @@ function screenAction(kind, v) {
     else if (ui.page === 'subs' && v === 'addcard') openCardForm('');
     else if (ui.page === 'summary' && v === 'bud') $('#budEdit').click();
     else if (ui.page === 'debts' && v === 'add') openDebtForm('split');
+    else if (ui.page === 'settings' && v === 'editlist') { ui.listEdit = ui.listEdit === ui.settingsSub ? '' : ui.settingsSub; pushChrome(); }
   }
   else if (kind === 'search') { ui.q = String(v); ui.recentN = 50; renderRecent(); }
-  else if (kind === 'chip') { if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); } }
+  else if (kind === 'chip') {
+    if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); }
+    else if (o.id === 'outfit' && ['auto', 'none', 'santa', 'party', 'scarf', 'beanie', 'headphones'].includes(o.v)) { cfg.outfit = o.v; saveCfg(); refreshScreen(); }
+    else if (o.id === 'skin' && SKINS[o.v]) { cfg.skin = o.v; saveCfg(); applyTheme(); colorCache.key = ''; refreshScreen(); }
+  }
   else if (kind === 'seg') {
-    if (o.id === 'btab') { ui.billTab = ['bill', 'sub', 'card'].includes(o.v) ? o.v : 'all'; render(); }
+    if (o.id === 'btab') { ui.billTab = ['bill', 'sub', 'card', 'income'].includes(o.v) ? o.v : 'all'; render(); }
     else if (o.id === 'amode') { acct.mode = o.v === 'up' ? 'up' : 'in'; acct.msg = ''; }
     else if (o.id === 'dview') { ui.debtView = o.v === 'item' ? 'item' : 'person'; render(); }
     else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; render(); }
@@ -3274,16 +4072,22 @@ function screenAction(kind, v) {
   }
   else if (kind === 'move') {
     const l = draft[o.key], f = Number(o.from), t = Number(o.to);
-    if (l && f >= 0 && f < l.length && t >= 0 && t < l.length) { const [x] = l.splice(f, 1); l.splice(t, 0, x); renderEditor(o.key); }
+    if (l && f >= 0 && f < l.length && t >= 0 && t < l.length) { const [x] = l.splice(f, 1); l.splice(t, 0, x); renderEditor(o.key); persistLists(); }
   }
   else if (kind === 'commit') {
     if (String(o.id).startsWith('add:')) addDraftItem(String(o.id).slice(4), o.v);
   }
   else if (kind === 'toggle') {
-    if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
+    if (o.id === 'haptics') { cfg.haptics = !!o.on; saveCfg(); refreshScreen(); }
+    else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') setNotify(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
+    else if (String(o.id).startsWith('broll:')) {      // Set budget › Carry over: kept as a draft until "Done"
+      const k = String(o.id).slice(6);
+      ui.budRoll = Object.assign({}, ui.budRoll || budgets().roll);
+      if (o.on) ui.budRoll[k] = ui.budRoll[k] || ymd(new Date()).slice(0, 7); else delete ui.budRoll[k];
+    }
   }
   pushChrome();
 }
@@ -3697,6 +4501,7 @@ const fareCode = i => i >= ARL0 ? 'A' + (8 - (i - ARL0)) : i >= 106 ? btsCode(i)
 const fareStations = () => MRT_ALL.map((s, i) => ({ i, th: s[0], en: s[1], code: fareCode(i), ln: i >= ARL0 ? 'a' : i >= 166 ? 'g' : i >= 106 ? (i === 129 ? 'ul' : i < 153 ? 'u' : 'l') : Object.keys(mrtLines(i)).join('') }));
 
 window.__chrome = {
+  undo() { const f = undoAct; undoAct = null; clearTimeout(undoT); if (f) f(); },
   entry: entryAction,
   screen: screenAction,
   alertResult(token, id) { const r = alertWaiters[token]; delete alertWaiters[token]; if (r) r(id); },
@@ -3705,6 +4510,7 @@ window.__chrome = {
     else if (name === 'back') goBack();
     else if (name === 'settings') $('#settingsBtn').click();
     else if (name === 'sheet') sheetAction();
+    else if (name === 'txn-edit') { if (ui.page === 'txn' && txById(ui.txn)) openEdit(ui.txn); }
     else if (name === 'goal-edit') { if (ui.page === 'goal') openGoalForm(ui.goal); }
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
@@ -3714,6 +4520,11 @@ window.__chrome = {
   photo(dataUrl) {
     if (gf && /^data:image\//.test(String(dataUrl))) { gf.photo = String(dataUrl); pushChrome(); return; }
     if (/^data:image\//.test(String(dataUrl))) { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },
+  receipt(dataUrl) {      // a receipt photo from the native picker: for the entry being edited, or the one being added
+    if (!/^data:image\//.test(String(dataUrl))) return;
+    if (ed && !$('#editSheet').hidden) { ed.rcNew = String(dataUrl); ed.rcDel = false; pushChrome(); return; }
+    entryReceipt = String(dataUrl); renderEntry(); toast('📎 Receipt attached — it is saved with this entry');
+  },
   imported(name, text) { importData(name, text); },
   qr(amount) {       // called by the native QR sheet: payload for the saved PromptPay number (+ optional amount)
     const pr = settings.profile || {};
@@ -3746,7 +4557,7 @@ window.__chrome = {
     if (!acc) { toast('Add an account in Settings first'); return false; }
     const t = { id: uid(), date: todayStr(), type: 'income', amount: amt, method: 'account', account: acc, category: NONE, sub: '', note: String(note || '').trim().slice(0, 120) || 'PromptPay', travel: 0, createdAt: new Date().toISOString() };
     tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); saveQueue();
-    toast('✓ Saved ' + baht(amt)); sync(); render();
+    toast('✓ Saved ' + baht(amt) + ' — nice!'); sync(); render();
     return true;
   },
   slip(lines, thai) { try { applySlip(Array.isArray(lines) ? lines : [], thai); } catch (e) { toast("Couldn't read this slip"); } },
@@ -3763,7 +4574,7 @@ window.__chrome = {
 
 /* ================= navigation / render ================= */
 const TITLES = { entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { recent: 1, settings: 1, person: 1, profile: 1, goal: 1 };   // full pages without the tab bar, with a back chevron
+const SUBPAGE = { recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
   if (name !== 'settings' && name !== 'profile') ui.viaProfile = false;
@@ -3775,14 +4586,14 @@ function showPage(name) {
   $('#backBtn').hidden = !SUBPAGE[name];
   gatePage(name);
   Object.keys(TITLES).forEach(p => { $('#page-' + p).hidden = p !== name; });
-  $('#pageTitle').textContent = TITLES[name];
+  $('#pageTitle').textContent = TITLES[name] || 'Entry details';
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.page === name));
   $('#recentBtn').classList.toggle('active', name === 'recent');
   if (name !== 'balance') ui.balEdit = false;
   if (name !== 'summary') ui.budEdit = false;
   if (prevPage !== name) {
     const dir = SUBPAGE[name] && !SUBPAGE[prevPage] ? 'in-fwd' : (!SUBPAGE[name] && SUBPAGE[prevPage] ? 'in-back' : 'in-fade');
-    const el = $('#page-' + name);
+    const el = $('#page-' + (name === 'txn' ? 'goal' : name));
     el.classList.remove('in-fwd', 'in-back', 'in-fade');
     void el.offsetWidth;
     el.classList.add(dir);
@@ -3799,6 +4610,7 @@ function render() {
   else if (ui.page === 'balance') renderBalance();
   else if (ui.page === 'debts') renderDebtsWeb();
   else if (ui.page === 'goal') { if (!goalById(ui.goal)) { showPage('summary'); return; } }
+  else if (ui.page === 'txn') { if (!txById(ui.txn)) { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; } }
   else if (ui.page === 'person') { if (!peopleStat().some(x => x.key === ui.person)) { showPage('debts'); return; } }
   else if (ui.page === 'settings') { /* static form, filled by openSettings */ }
   else renderSummary();
@@ -3892,10 +4704,11 @@ $('#listEditors').addEventListener('click', e => {
 const goBack = () => {
   if (ui.page === 'settings' && !ui.leaving) {
     if ((ui.settingsSub === 'tax' || ui.settingsSub === 'pay' || ui.settingsSub === 'help') && ui.directSub) { ui.directSub = false; ui.settingsSub = ''; ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } return; }
-    if (ui.settingsSub) { ui.settingsSub = ui.settingsSub === 'taxinc' ? 'tax' : ''; render(); return; }   // back from a Settings sub-page
+    if (ui.settingsSub) { if (SET_SUBS[ui.settingsSub]) persistLists(); ui.settingsSub = ui.settingsSub === 'taxinc' ? 'tax' : ''; render(); return; }   // back from a Settings sub-page (its lists are saved now)
     saveSettingsForm(); return;   // going back from Settings = save
   }
   if (ui.page === 'settings' && ui.viaProfile) { ui.viaProfile = false; showPage('profile'); return; }
+  if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : 'entry');
 };
 $('#recentBtn').addEventListener('click', () => ui.page === 'recent' ? goBack() : showPage('recent'));
@@ -3962,8 +4775,8 @@ $('#saveEdit').addEventListener('click', saveEdit);
 $('#closeEdit').addEventListener('click', closeEdit);
 $('#editBg').addEventListener('click', closeEdit);
 $('#budEdit').addEventListener('click', () => {
-  if (ui.budEdit) { commitBudget(); ui.budEdit = false; ui.budDraft = {}; toast('Budget saved'); }
-  else { ui.budEdit = true; ui.budDraft = {}; }
+  if (ui.budEdit) { commitBudget(); ui.budEdit = false; ui.budDraft = {}; ui.budRoll = null; toast('Budget set'); }
+  else { ui.budEdit = true; ui.budDraft = {}; ui.budRoll = Object.assign({}, budgets().roll); }
   renderSummary();
 });
 $('#recentMore').addEventListener('click', () => { ui.recentN += 50; renderRecent(); });
@@ -4015,6 +4828,7 @@ new MutationObserver(() => { cancelAnimationFrame(segRaf); segRaf = requestAnima
 applyTheme();
 render();
 initNative();
+setTimeout(maybeRecap, 2500);
 syncSegs();
 requestAnimationFrame(() => requestAnimationFrame(() => $$('.seg, .tabs').forEach(el => el.classList.add('ready'))));
 sizeAmount();

@@ -11,6 +11,7 @@
   const isTh = () => typeof window.curLang === 'function' && window.curLang() === 'th';
   // words only the iPhone app's Swift code had (not part of the JS string table)
   const LOC = {
+    'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว',
     'Email address': 'อีเมล', "Don't have an account?": 'ยังไม่มีบัญชี?', 'Register now': 'สมัครเลย', 'Already have an account?': 'มีบัญชีแล้ว?',
     'Welcome\nto Lemoney': 'ยินดีต้อนรับ\nสู่ Lemoney', 'At least 6 characters': 'อย่างน้อย 6 ตัวอักษร', "Passwords don't match": 'รหัสผ่านไม่ตรงกัน',
     'Note (optional)': 'โน้ต (ไม่บังคับ)', 'Not connected to Google Sheet yet — tap to set up': 'ยังไม่ได้เชื่อมต่อ — แตะเพื่อตั้งค่า',
@@ -70,6 +71,7 @@
     more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/>',
     train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/>',
+    clip: '<path d="M21 11.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.4-8.4"/>',
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -91,6 +93,16 @@
   const rail = h('aside', { class: 'w-rail' });
   root.append(topBar, pageHead, main, rail, tabBar, sheetEl, authEl, alertEl, toastEl);
   document.body.appendChild(root);
+
+  /* ---------- launch cover: the app icon's lemon on mint, fading into the first screen ---------- */
+  const cover = h('div', { class: 'w-cover', html: '<svg viewBox="0 0 2732 2732" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="2732" height="2732" class="cbg"/><g transform="translate(1366 1296) scale(3.4)" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="-52" cy="6" rx="7" ry="5.5" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><ellipse cx="52" cy="6" rx="7" ry="5.5" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><path d="M-50 2 C-50 -26 -28 -40 0 -40 C28 -40 50 -26 50 2 C50 28 28 40 0 40 C-28 40 -50 28 -50 2 Z" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><path d="M-34 -22 L-24 -29" stroke="rgba(255,255,255,0.55)" stroke-width="4" fill="none"/><path d="M0 -39 L3 -47" stroke="#4E9A45" stroke-width="3" fill="none"/><path d="M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44 Z" fill="#7CC46B" stroke="#4E9A45" stroke-width="2.2"/><path d="M6 -44 L21 -51" stroke="#4E9A45" stroke-width="1.6" fill="none"/><ellipse cx="-31" cy="11" rx="7.5" ry="4.8" fill="rgba(255,180,168,0.85)"/><ellipse cx="31" cy="11" rx="7.5" ry="4.8" fill="rgba(255,180,168,0.85)"/><circle cx="-17" cy="-3" r="4.8" fill="#3A2A12"/><circle cx="17" cy="-3" r="4.8" fill="#3A2A12"/><circle cx="-18.5" cy="-4.7" r="1.63" fill="#fff"/><circle cx="15.5" cy="-4.7" r="1.63" fill="#fff"/><path d="M-9 11 Q0 22 9 11" stroke="#8A4A2B" stroke-width="3.2" fill="none"/></g><text x="1366" y="1626" text-anchor="middle" font-family="Poppins,Inter,system-ui,sans-serif" font-weight="700" font-size="124" letter-spacing="2" class="ctx">Lemoney</text></svg>' });
+  root.appendChild(cover);
+  let coverGone = false;
+  function dropCover(delay) {
+    if (coverGone) return; coverGone = true;
+    setTimeout(() => { cover.classList.add('out'); setTimeout(() => cover.remove(), 520); }, delay || 0);
+  }
+  setTimeout(() => dropCover(0), 4200);      // never stays if the first screen never arrives
   /* unsaved profile-name edit: ask before leaving the page */
   let nameEdit = null;
   const rawSend = (fn, kind, v) => { const c = $c(); if (c && c[fn]) c[fn](kind, v); };
@@ -165,6 +177,7 @@
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menuEl.hidden) closeMenu(); });
   root.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON') { e.preventDefault(); t.click(); } });
+  const txnEdit = () => h('button', { class: 'w-ib', 'aria-label': L('Edit'), onclick: () => act('txn-edit') }, svg('pencil', false, 20));
   const goalMenu = () => h('button', { class: 'w-ib w-more', 'aria-label': L('Goal options'), onclick: ev => openMenu(ev.currentTarget, [
     { title: L('Edit goal'), icon: 'pencil', run: () => act('goal-edit') },
     { title: L('Delete goal'), icon: 'trash', bad: true, run: () => act('goal-delete') }]) }, svg('more', false, 22));
@@ -176,7 +189,7 @@
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const wide = () => !!(window.matchMedia && matchMedia('(min-width: 900px)').matches);
-  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, person: 1, profile: 1, goal: 1 })[p] || 0; };
+  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   let skipNext = false;
   // copy what is on screen now, so it can slide away while the new page is drawn underneath
@@ -250,10 +263,15 @@
 
   /* ---------- messages from app.js ---------- */
   function post(m) {
-    if (m.toast !== undefined) return showToast(m.toast);
+    if (m.toast !== undefined) return showToast(m.toast, m.undo, m.mascot);
     if (m.alert) return showAlert(m.alert);
     if (m.share) return doShare(m.share);
     if (m.pick) return doPick();
+    if (m.viewImage) return viewImage(m.viewImage);
+    if (m.recap) return showRecap(m.recap);
+    if (m.payImage) return payPicture(m.payImage);
+    if (m.pdf) return printReport(m.pdf);
+    if (m.confetti) return confetti();
     if (m.photo) return doPhoto(m.photo);
     if (m.google) return doGoogle(m.google);
     // the profile photo comes only in the message where it changed; keep it even if that message is replaced before drawing
@@ -269,6 +287,8 @@
 
   function apply(m) {
     document.documentElement.lang = m.lang || 'en';
+    dropCover(250);
+    lastOutfit = m.outfit || 'auto'; lastBrand = m.brand || '';
     try { maybeTour(m); } catch (err) { /* ignore */ }
     const authOn = !!m.auth;
     authEl.hidden = !authOn;
@@ -360,6 +380,7 @@
       right.appendChild(avatarBtn());
     }
     if (m.page === 'goal') right.appendChild(goalMenu());
+    if (m.page === 'txn') right.appendChild(txnEdit());
     const srch = h('label', { class: 'w-dsearch' }, svg('search', false, 18), h('input', { type: 'search', placeholder: L('Quick search records…'), 'aria-label': L('Search'),
       onkeydown: e => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value.trim(); e.target.value = ''; e.target.blur(); act('recent'); setTimeout(() => send('screen', 'search', q), 60); } } }));
     topBar.append(left, srch, right);
@@ -367,6 +388,7 @@
     if (sub) pageHead.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: () => act('back') }, svg('back')));
     pageHead.appendChild(h('div', { class: 'wph-t' }, h('div', { class: 'eb', text: eyebrow(m) }), h('h1', { text: m.page === 'entry' ? L('New entry') : (m.title || 'Lemoney') })));
     if (m.page === 'goal') pageHead.appendChild(goalMenu());
+    if (m.page === 'txn') pageHead.appendChild(txnEdit());
   }
   function eyebrow(m) {
     const p = String(m.page || '');
@@ -453,9 +475,207 @@
 
   /* ---------- toast / alert ---------- */
   let toastT;
-  function showToast(t) {
-    toastEl.textContent = t; toastEl.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2000);
+  /* ---------- the lemon: drawn the same way as the iPhone app's LemonView (124 × 110 units, origin at its centre) ---------- */
+  function rgbOf(c) {
+    c = String(c || '').trim();
+    let m = c.match(/^#([0-9a-f]{3,8})$/i);
+    if (m) { let x = m[1]; if (x.length < 6) x = x.split('').map(q => q + q).join(''); return [parseInt(x.slice(0, 2), 16), parseInt(x.slice(2, 4), 16), parseInt(x.slice(4, 6), 16)]; }
+    m = c.match(/rgba?\(([^)]+)\)/i);
+    if (m) { const q = m[1].split(/[ ,\/]+/).map(Number); return [q[0] || 0, q[1] || 0, q[2] || 0]; }
+    return [89, 158, 242];
+  }
+  const shadeC = (c, k) => { const r = rgbOf(c); return 'rgb(' + r.map(v => Math.round(v * k)).join(',') + ')'; };
+  function lemonSVG(mood, o) {
+    o = o || {};
+    const skin = '#F7D84A', edge = '#D9A81E', ink = '#3A2A12', mouthC = '#8A4A2B', leafF = '#7CC46B', leafS = '#4E9A45', blush = 'rgba(255,180,168,.85)';
+    const pinkRed = '#F24566', tearC = '#8EC9F2', gold = '#FFC93C', cheek = '#FF998F';
+    const f = n => Math.round(n * 100) / 100;
+    const A = (a, cls) => Object.keys(a).map(k => k + '="' + a[k] + '"').join(' ') + (cls ? ' class="' + cls + '"' : '');
+    const path = (d, fill, stroke, w, cls, extra) => '<path d="' + d + '" fill="' + (fill || 'none') + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' : '') + (cls ? ' class="' + cls + '"' : '') + (extra ? ' ' + extra : '') + '/>';
+    const oval = (cx, cy, rx, ry, fill, stroke, w, cls) => '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="' + (fill || 'none') + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + w + '"' : '') + (cls ? ' class="' + cls + '"' : '') + '/>';
+    const line = (pts, stroke, w, cls) => path('M' + pts.map(q => q.join(' ')).join(' L'), null, stroke, w, cls);
+    const rrect = (x, y, w, h2, r, fill, stroke, sw) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h2 + '" rx="' + r + '" fill="' + fill + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + sw + '"' : '') + '/>';
+    const star = (cx, cy, r, fill, cls, extra) => { const k = r * 0.16; return path('M' + cx + ' ' + f(cy - r) + ' Q' + f(cx + k) + ' ' + f(cy - k) + ' ' + f(cx + r) + ' ' + cy + ' Q' + f(cx + k) + ' ' + f(cy + k) + ' ' + cx + ' ' + f(cy + r) + ' Q' + f(cx - k) + ' ' + f(cy + k) + ' ' + f(cx - r) + ' ' + cy + ' Q' + f(cx - k) + ' ' + f(cy - k) + ' ' + cx + ' ' + f(cy - r) + 'Z', fill, null, 0, cls, extra); };
+    const heart = (cx, cy, r, fill, cls, extra) => path('M' + cx + ' ' + f(cy + r) + ' C' + f(cx - r * .3) + ' ' + f(cy + r * .55) + ' ' + f(cx - r) + ' ' + f(cy + r * .3) + ' ' + f(cx - r) + ' ' + f(cy - r * .2) + ' C' + f(cx - r) + ' ' + f(cy - r * .85) + ' ' + f(cx - r * .2) + ' ' + f(cy - r * .85) + ' ' + cx + ' ' + f(cy - r * .35) + ' C' + f(cx + r * .2) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .2) + ' C' + f(cx + r) + ' ' + f(cy + r * .3) + ' ' + f(cx + r * .3) + ' ' + f(cy + r * .55) + ' ' + cx + ' ' + f(cy + r) + 'Z', fill, null, 0, cls, extra);
+    const eye = (cx, cy, r, shine) => oval(cx, cy, r, r, ink) + (shine === false ? '' : oval(f(cx - r * .32), f(cy - r * .36), f(r * .34), f(r * .34), '#fff'));
+    const smile = () => path('M-9 11 Q0 22 9 11', null, mouthC, 3.2);
+    const tw = i => 'lm-tw" style="animation-delay:' + (i * 0.3) + 's';      // twinkle
+    let face = '', extras = '', beside = '';
+    switch (mood) {
+      case 'trip':
+        face = eye(-17, -3, 4.8) + eye(17, -3, 4.8) + smile();
+        beside = '<g class="lm-glide">' + line([[22, -18], [30, -24], [35, -22]], '#8C99AD', 1.6).replace('/>', ' stroke-dasharray="3 4"/>') +
+          path('M38 -38 L64 -48 L50 -26Z', '#FAFAFC', '#8C99AD', 1.8) + path('M50 -34 L64 -48 L50 -26Z', '#D6E0F0', '#8C99AD', 1.4) + line([[38, -38], [50, -34]], '#8C99AD', 1.6) + '</g>';
+        break;
+      case 'coins': {
+        face = eye(-17, -3, 4.8) + eye(17, -3, 4.8) + smile();
+        const coin = (cx, cy, r, d) => '<g class="lm-fl" style="animation-delay:' + d + 's">' + oval(cx, cy, r, r, '#FFCC3D', '#D1940E', 2) + oval(cx, cy, f(r * .62), f(r * .62), null, 'rgba(209,148,14,.75)', 1.3) + line([[f(cx - r * .45), f(cy - r * .55)], [f(cx - r * .1), f(cy - r * .8)]], 'rgba(255,255,255,.7)', 1.6) + '</g>';
+        beside = coin(52, -26, 10, 0) + coin(-52, -34, 7, .5) + coin(56, 14, 6, .9);
+        break; }
+      case 'sad':
+        face = eye(-17, 0, 5) + eye(17, 0, 5) + line([[-26, -11], [-11, -15]], ink, 2.6) + line([[26, -11], [11, -15]], ink, 2.6) + path('M-9 22 Q0 12 9 22', null, mouthC, 3.2) +
+          path('M-22 6 C-27 12 -27 18 -22 18 C-17 18 -17 12 -22 6Z', tearC, null, 0, 'lm-drip');
+        break;
+      case 'love':
+        face = heart(-17, -3, 7.5, pinkRed) + heart(17, -3, 7.5, pinkRed) + oval(-19.5, -6, 1.6, 1.6, '#fff') + oval(14.5, -6, 1.6, 1.6, '#fff') + path('M-9 11 Q0 24 9 11Z', mouthC);
+        extras = heart(-52, -34, 5, pinkRed, tw(0)) + heart(54, -28, 4.2, pinkRed, tw(1)) + heart(50, 38, 3.6, pinkRed, tw(2));
+        break;
+      case 'cool':
+        face = rrect(-30, -12, 25, 17, 6, ink) + rrect(5, -12, 25, 17, 6, ink) + line([[-5, -7], [5, -7]], ink, 3) + line([[-27, -9], [-20, -9]], 'rgba(255,255,255,.6)', 2.4) + line([[8, -9], [15, -9]], 'rgba(255,255,255,.6)', 2.4) + path('M-9 15 Q0 22 10 13', null, mouthC, 3.2);
+        break;
+      case 'amazed':
+        face = eye(-17, -3, 7.2) + eye(17, -3, 7.2) + path('M-26 -17 Q-17 -25 -9 -18', null, ink, 2.6) + path('M9 -18 Q17 -25 26 -17', null, ink, 2.6) + oval(0, 19, 5.5, 7, mouthC) + oval(0, 22, 3, 3, cheek);
+        break;
+      case 'tears':
+        face = path('M-25 0 Q-17 -10 -9 0', null, ink, 3.2) + path('M9 0 Q17 -10 25 0', null, ink, 3.2) + path('M-11 10 Q0 32 11 10Z', mouthC) + oval(0, 21, 5, 2.6, cheek) +
+          [-1, 1].map(sx => path('M' + sx * 27 + ' 2 C' + sx * 22 + ' 8 ' + sx * 27 + ' 16 ' + sx * 31 + ' 16 C' + sx * 36 + ' 14 ' + sx * 33 + ' 6 ' + sx * 27 + ' 2Z', tearC)).join('');
+        extras = star(-52, -34, 7, gold, tw(0)) + star(54, -30, 6, gold, tw(1));
+        break;
+      case 'sparkle':
+        face = eye(-17, -3, 6.2) + eye(17, -3, 6.2) + oval(-14.6, -5.4, 1.5, 1.5, '#fff') + oval(19.4, -5.4, 1.5, 1.5, '#fff') + path('M-10 10 Q0 30 10 10Z', mouthC) + oval(0, 19.5, 4.6, 2.6, cheek);
+        extras = star(-50, -36, 8, gold, tw(0)) + star(54, -30, 7, gold, tw(1)) + star(48, 38, 6, gold, tw(2));
+        break;
+      case 'wonder':
+        face = eye(-17, -3, 4.8) + eye(17, -3, 4.8) + path('M-25 -14 Q-17 -21 -10 -15', null, ink, 2.6) + line([[10, -12], [24, -12]], ink, 2.6) + oval(3, 19, 3.6, 4.6, mouthC);
+        beside = '<text x="53" y="-36" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="24" fill="' + edge + '">?</text>';
+        break;
+      case 'worried':
+        face = eye(-17, -2, 5.2) + eye(17, -2, 5.2) + line([[-26, -11], [-11, -16]], ink, 2.6) + line([[26, -11], [11, -16]], ink, 2.6) + path('M-9 20 Q-6 15 -3 19 Q0 24 3 20 Q6 16 9 19', null, mouthC, 3) +
+          path('M40 -22 C33 -13 33 -6 40 -6 C47 -6 47 -13 40 -22Z', tearC, null, 0, 'lm-drip');
+        break;
+      case 'sleepy':
+        face = path('M-24 -3 Q-17 5 -10 -3', null, ink, 3) + path('M10 -3 Q17 5 24 -3', null, ink, 3) + oval(0, 18, 3.4, 2.8, mouthC);
+        beside = '<text x="52" y="-44" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="20" fill="' + edge + '" class="lm-tw">z</text>' +
+          '<text x="62" y="-52" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="14" fill="' + edge + '" class="lm-tw" style="animation-delay:.3s">z</text>';
+        break;
+      default:      // smile · wave
+        face = eye(-17, -3, 4.8) + eye(17, -3, 4.8) + smile();
+    }
+    const arm = mood === 'wave'
+      ? '<g class="lm-wave">' + line([[47, 6], [57, -12]], edge, 11) + line([[47, 6], [57, -12]], skin, 6.5) + '</g>'
+      : oval(52, 6, 7, 5.5, skin, edge, 2.5);
+    const body = 'M-50 2 C-50 -26 -28 -40 0 -40 C28 -40 50 -26 50 2 C50 28 28 40 0 40 C-28 40 -50 28 -50 2Z';
+    const leaf = line([[0, -39], [3, -47]], leafS, 3) + path('M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44Z', leafF, leafS, 2.2) + line([[6, -44], [21, -51]], leafS, 1.6);
+    // outfit: drawn last so it sits over the leaf and the face
+    const brand = o.brand || '#5a9ef2', brandD = shadeC(brand, .78);
+    let acc = o.outfit || 'auto';
+    if (acc === 'auto') acc = o.celebrate ? 'party' : (new Date().getMonth() === 11 ? 'santa' : 'none');
+    let wear = '';
+    if (acc === 'santa') wear = path('M-30 -27 C-28 -64 16 -80 38 -56 C42 -44 34 -34 31 -27Z', '#E33338', '#A31A24', 2) + rrect(-35, -36, 70, 13, 6.5, '#fff', '#D9D9D9', 1.5) + oval(40, -55, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
+    else if (acc === 'party') wear = path('M-14 -33 L5 -76 L18 -33Z', '#F56B99', '#C7386B', 2) + line([[-9, -43], [13, -48]], 'rgba(255,255,255,.85)', 2.4) + line([[-3, -57], [10, -60]], 'rgba(255,255,255,.85)', 2.4) + star(5, -78, 6, gold);
+    else if (acc === 'beanie') wear = path('M-33 -24 C-35 -52 -16 -60 0 -60 C16 -60 35 -52 33 -24Z', brand, brandD, 2) + rrect(-36, -33, 72, 13, 6.5, brandD, shadeC(brand, .62), 1.5) + oval(0, -62, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
+    else if (acc === 'scarf') wear = line([[26, 30], [36, 56]], brandD, 11) + line([[26, 30], [36, 56]], brand, 8) + path('M-42 17 Q0 52 42 17', null, brandD, 12) + path('M-42 17 Q0 52 42 17', null, brand, 9) + path('M-30 27 Q0 45 30 27', null, 'rgba(255,255,255,.55)', 1.8);
+    else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
+    const inner = oval(-52, 6, 7, 5.5, skin, edge, 2.5) + arm + path(body, skin, edge, 2.5) + line([[-34, -22], [-24, -29]], 'rgba(255,255,255,.55)', 4) + leaf +
+      oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + extras + wear;
+    return '<svg class="lm" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true"><g class="lm-bob"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g>' + beside + '</g></svg>';
+  }
+  const lemonOpts = extra => Object.assign({ outfit: lastOutfit, brand: lastBrand }, extra || {});
+  let lastOutfit = 'auto', lastBrand = '';
+  function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(mood, lemonOpts(extra)) }); }
+
+
+  /* ---------- full-screen picture (a receipt) ---------- */
+  function viewImage(src) {
+    const box = h('div', { class: 'w-viewer', onclick: () => box.remove() }, h('img', { src, alt: '' }), h('button', { class: 'w-viewer-x', 'aria-label': L('Close'), onclick: () => box.remove() }, svg('x', false, 20)));
+    root.appendChild(box);
+  }
+  /* ---------- confetti (a goal reached) ---------- */
+  function confetti() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = h('canvas', { class: 'w-confetti' }); cv.width = innerWidth; cv.height = innerHeight; root.appendChild(cv);
+    const g = cv.getContext('2d'), cols = ['#F7D84A', '#F56B99', '#4FD1A1', '#62AEFC', '#A58BFF', '#FF9A73'];
+    const ps = Array.from({ length: 120 }, () => ({ x: cv.width / 2 + (Math.random() - .5) * 120, y: cv.height * .35, vx: (Math.random() - .5) * 11, vy: -Math.random() * 12 - 3, r: Math.random() * 6 + 3, c: cols[Math.floor(Math.random() * cols.length)], a: Math.random() * 6, va: (Math.random() - .5) * .4 }));
+    let t = 0;
+    (function tick() {
+      g.clearRect(0, 0, cv.width, cv.height);
+      ps.forEach(p => { p.vy += .32; p.x += p.vx; p.y += p.vy; p.vx *= .99; p.a += p.va; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.globalAlpha = Math.max(0, 1 - t / 140); g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); });
+      if (++t < 140) requestAnimationFrame(tick); else cv.remove();
+    })();
+  }
+  /* ---------- monthly recap: swipeable cards, like the iPhone app ---------- */
+  const RECAP = { amber: ['#FAEEDA', '#412402', '#854F0B'], pink: ['#FBEAF0', '#4B1528', '#993556'], teal: ['#E1F5EE', '#04342C', '#0F6E56'], purple: ['#EEEDFE', '#26215C', '#534AB7'], plain: ['#FFF8E1', '#1D1C19', '#75716A'] };
+  function showRecap(r) {
+    let i = 0;
+    const ov = h('div', { class: 'w-recap' });
+    const draw = () => {
+      const p = r.pages[i], c = RECAP[p.color] || RECAP.plain;
+      ov.textContent = '';
+      const card = h('div', { class: 'w-recap-card', style: 'background:' + c[0] + ';color:' + c[1] },
+        h('div', { class: 'rs', style: 'color:' + c[2], text: p.small || '' }),
+        p.title ? h('div', { class: 'rt', text: p.title }) : null,
+        p.big ? h('div', { class: 'rb', text: p.big }) : null,
+        p.sub ? h('div', { class: 'rsub', style: 'color:' + c[2], text: p.sub }) : null,
+        (p.lines || []).length ? h('div', { class: 'rl', style: 'color:' + c[1] }, ...p.lines.map(x => h('div', { text: x }))) : null,
+        h('span', { class: 'rlm' }, lemon(p.mood || 'smile', 132)));
+      const dots = h('div', { class: 'w-recap-dots' }, ...r.pages.map((_, k) => h('i', { class: k === i ? 'on' : '' })));
+      const nav = h('div', { class: 'w-recap-nav' },
+        h('button', { class: 'w-btn', text: r.doneTitle || L('Done'), onclick: () => ov.remove() }),
+        i > 0 ? h('button', { class: 'w-btn', text: '‹', 'aria-label': 'prev', onclick: () => { i--; draw(); } }) : null,
+        i < r.pages.length - 1 ? h('button', { class: 'w-btn g', text: isTh() ? 'ต่อไป' : 'Next', onclick: () => { i++; draw(); } })
+          : (p.share ? h('button', { class: 'w-btn g', text: r.shareTitle || L('Share'), onclick: () => shareRecap(r, p, c) }) : null));
+      ov.append(dots, card, nav);
+    };
+    ov.addEventListener('click', ev => { if (ev.target === ov) ov.remove(); });
+    draw(); root.appendChild(ov);
+  }
+  function wrapText(g, text, x, y, maxW, lh) { const words = String(text).split(/(?<=[\s])|(?<=[฀-๿])(?=[เ-ไ])/); let line = ''; words.forEach(wd => { const t = line + wd; if (g.measureText(t).width > maxW && line) { g.fillText(line.trim(), x, y); y += lh; line = wd; } else line = t; }); g.fillText(line.trim(), x, y); return y + lh; }
+  function svgToImage(svg, w, h2) { return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h2 + '" ')); }); }
+  async function shareRecap(r, p, c) {
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    g.fillStyle = c[0]; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.fillStyle = c[2]; g.font = '600 40px system-ui,sans-serif'; g.fillText(p.small || 'Lemoney', 90, 150);
+    g.fillStyle = c[1]; g.font = '700 78px system-ui,sans-serif'; let y = wrapText(g, p.title || '', 90, 280, W - 180, 96);
+    g.font = '500 54px system-ui,sans-serif'; y += 30; (p.lines || []).forEach(x => { y = wrapText(g, x, 90, y, W - 180, 76); });
+    const im = await svgToImage(lemonSVG(p.mood || 'sparkle', lemonOpts()), 360, 318); if (im) g.drawImage(im, W - 450, H - 440, 360, 318);
+    g.fillStyle = c[2]; g.font = '600 36px system-ui,sans-serif'; g.fillText('Lemoney', 90, H - 90);
+    cv.toBlob(b => shareBlob(b, 'lemoney-recap-' + r.key + '.png'), 'image/png');
+  }
+  async function shareBlob(blob, name) {
+    if (!blob) return;
+    const file = new File([blob], name, { type: blob.type });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+    const a = h('a', { href: URL.createObjectURL(blob), download: name }); root.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+  /* ---------- a split bill as a picture ---------- */
+  async function payPicture(d) {
+    const W = 1080, pad = 70, rows = (d.items || []).length, H = 720 + rows * 70 + (d.more ? 60 : 0), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    g.fillStyle = '#FFFBEA'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1D1C19'; g.font = '700 60px system-ui,sans-serif'; g.fillText(d.title || '', pad, 130);
+    g.fillStyle = '#B7791F'; g.font = '700 110px system-ui,sans-serif'; g.fillText(d.total || '', pad, 270);
+    const im = await svgToImage(lemonSVG('coins', lemonOpts()), 200, 177); if (im) g.drawImage(im, W - pad - 200, 60, 200, 177);
+    let y = 350; g.font = '500 40px system-ui,sans-serif';
+    (d.items || []).forEach(x => { g.fillStyle = '#75716A'; g.textAlign = 'left'; g.fillText((x.d ? x.d + '  ' : '') + x.t, pad, y); g.fillStyle = '#1D1C19'; g.textAlign = 'right'; g.fillText(x.a, W - pad, y); y += 70; });
+    g.textAlign = 'left'; if (d.more) { g.fillStyle = '#75716A'; g.fillText(d.more, pad, y); y += 60; }
+    if (d.qr && window.qrcode) {
+      try { const q = window.qrcode(0, 'M'); q.addData(d.qr, 'Byte'); q.make(); const n = q.getModuleCount(), cell = Math.floor(380 / n), size = cell * n, x0 = (W - size) / 2; y += 20;
+        g.fillStyle = '#fff'; g.fillRect(x0 - 24, y - 24, size + 48, size + 48); g.fillStyle = '#000';
+        for (let r2 = 0; r2 < n; r2++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r2, c2)) g.fillRect(x0 + c2 * cell, y + r2 * cell, cell, cell);
+        y += size + 70; g.fillStyle = '#1D1C19'; g.textAlign = 'center'; g.font = '600 38px system-ui,sans-serif'; g.fillText(d.pp || '', W / 2, y); y += 52; g.fillStyle = '#75716A'; g.font = '500 32px system-ui,sans-serif'; g.fillText(d.hint || '', W / 2, y); } catch (err) { /* no QR */ }
+    }
+    g.fillStyle = '#75716A'; g.textAlign = 'center'; g.font = '500 30px system-ui,sans-serif'; g.fillText(d.foot || 'Lemoney', W / 2, H - 40);
+    cv.toBlob(b => shareBlob(b, 'lemoney-pay.png'), 'image/png');
+  }
+  /* ---------- the monthly report: a clean page, printed (Save as PDF) ---------- */
+  function printReport(d) {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const css = 'body{font:13px/1.5 -apple-system,system-ui,"Helvetica Neue",sans-serif;color:#1a1a1a;margin:0;padding:28px 36px}h1{font-size:30px;margin:0 0 2px;border-left:6px solid #34a98a;padding-left:12px}.sub{color:#777;margin:0 0 20px 18px;font-size:12px}.k{display:flex;gap:10px;margin-bottom:22px}.k div{flex:1;background:#f4f4f4;border-radius:12px;padding:10px 14px}.k small{display:block;color:#777;font-size:11px}.k b{font-size:20px}h2{font-size:15px;margin:22px 0 6px}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:.5px solid #e2e2e2;vertical-align:top}td.a{text-align:right;white-space:nowrap}td.m{color:#777;font-size:12px}td.n{color:#d14540}tr{break-inside:avoid}.f{margin-top:26px;color:#999;text-align:center;font-size:11px}@page{size:A4;margin:12mm}';
+    const html = '<!doctype html><meta charset="utf-8"><title>' + esc(d.name || 'report') + '</title><style>' + css + '</style><h1>' + esc(d.title) + '</h1><p class="sub">' + esc(d.sub) + '</p><div class="k">' +
+      (d.kpis || []).map(k => '<div><small>' + esc(k[0]) + '</small><b>' + esc(k[1]) + '</b></div>').join('') + '</div>' +
+      (d.blocks || []).filter(b => (b.rows || []).length).map(b => '<h2>' + esc(b.head) + '</h2><table>' + b.rows.map(r => '<tr><td style="width:24%">' + esc(r[0]) + '</td><td class="m">' + esc(r[1]) + '</td><td class="a' + (/^[-−]/.test(r[2]) ? ' n' : '') + '">' + esc(r[2]) + '</td></tr>').join('') + '</table>').join('') +
+      '<div class="f">' + esc(d.footer) + '</div>';
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; root.appendChild(fr);
+    fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (err) { /* ignore */ } setTimeout(() => fr.remove(), 60000); }, 350);
+  }
+
+  function showToast(t, undo, mascot) {
+    toastEl.textContent = '';
+    if (mascot) { toastEl.append(lemon(mascot, 36)); toastEl.classList.add('has-lm'); } else toastEl.classList.remove('has-lm');
+    toastEl.append(h('span', { text: t }));
+    toastEl.classList.toggle('has-undo', !!undo);
+    if (undo) toastEl.append(h('button', { class: 'w-toast-undo', text: undo, onclick: () => { toastEl.classList.remove('show'); clearTimeout(toastT); const c = $c(); if (c && c.undo) c.undo(); } }));
+    toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), undo ? 6000 : 2000);
   }
   let lastSync = '', syncT;
   const syncEl = h('div', { class: 'w-synced', role: 'status' }, h('i', { html: '' }), h('span'));
@@ -498,6 +718,7 @@
   }
   /* ---------- pick a photo: square 256 for the profile, 4:3 720×540 for a goal ---------- */
   function doPhoto(n) {
+    const receipt = Number(n) === 3;
     const wide = Number(n) > 1;
     const W = wide ? 720 : 256, H = wide ? 540 : 256;
     const inp = h('input', { type: 'file', accept: 'image/*', style: 'position:fixed;left:-999px' });
@@ -507,6 +728,20 @@
       const url = URL.createObjectURL(f);
       const img = new Image();
       img.onload = () => {
+        if (receipt) {      // kept whole, shrunk to about 100 KB
+          let side = 1280, q = 0.7, out = '';
+          for (let i = 0; i < 6; i++) {
+            const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c2 = document.createElement('canvas');
+            c2.width = Math.round(img.naturalWidth * k); c2.height = Math.round(img.naturalHeight * k);
+            const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(img, 0, 0, c2.width, c2.height);
+            out = c2.toDataURL('image/jpeg', q);
+            if (out.length * 0.75 < 110000) break;
+            side = Math.round(side * 0.82); q = Math.max(0.5, q - 0.05);
+          }
+          URL.revokeObjectURL(url);
+          const c = $c(); if (c && c.photo) c.photo(out);
+          return;
+        }
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
         const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
@@ -593,6 +828,17 @@
       if (!e.setup) bn.appendChild(h('button', { class: 'w-banner-x', 'aria-label': L('Close'), onclick: () => { dueDismissed(e.due); bn.remove(); } }, svg('x', false, 14)));
       wrap.appendChild(bn);
     }
+    if ((e.today || []).length) {
+      const tc = h('div', { class: 'w-today-card' }, h('div', { class: 'w-today-h', text: e.todayHead || L('Today') }));
+      e.today.forEach(x => tc.appendChild(h('div', { class: 'w-today-row' },
+        h('div', { class: 'tt' }, h('div', { class: 'tn', text: x.title }), h('div', { class: 'ts', text: x.sub })),
+        h('div', { class: 'ta' + (x.inc ? ' inc' : ''), text: x.amt }),
+        h('div', { class: 'tb' },
+          h('button', { class: 'w-tbtn go', text: x.ok, onclick: () => send('entry', 'todayApprove', x.id) }),
+          h('button', { class: 'w-tbtn', text: x.snz, onclick: () => send('entry', 'todaySnooze', x.id) })))));
+      if (e.todayMore) tc.appendChild(h('div', { class: 'w-today-m', text: e.todayMore }));
+      wrap.appendChild(tc);
+    }
     const card = h('div', { class: 'w-card wentry' });
     const modes = [['expense', 'Expense'], ['income', 'Income'], ['travel', 'Travel'], ['transfer', 'Transfer']];
     card.appendChild(seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent'));
@@ -602,7 +848,12 @@
     const size = () => { amt.style.width = Math.max(4, (amt.value || amt.placeholder).length + 0.6) + 'ch'; };
     amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^\d.,]/g, ''); size(); send('entry', 'amount', amt.value); });
     size();
-    card.appendChild(h('div', { class: 'w-amount-row' }, h('span', { class: 'wbaht', text: '฿' }), amt));
+    const amtN = Number(String(e.fill !== undefined && !prevAmount ? '' : prevAmount).replace(/,/g, '')) || 0;
+    const addMood = !prevAmount ? 'sleepy' : amtN >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad';
+    const addLm = h('span', { class: 'w-add-lm', html: lemonSVG(addMood, lemonOpts()) });
+    card.appendChild(h('div', { class: 'w-amount-row' }, h('span', { class: 'wbaht', text: '฿' }), amt, addLm));
+    const moodNow = () => { const v = amt.value, n = Number(String(v).replace(/,/g, '')) || 0, m = !v ? 'sleepy' : n >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad'; if (addLm.dataset.m !== m) { addLm.dataset.m = m; addLm.innerHTML = lemonSVG(m, lemonOpts()); } addLm.classList.toggle('off', amt.value.length > 8); };
+    addLm.dataset.m = addMood; amt.addEventListener('input', moodNow);
     entryEl.amount = amt;
     if (e.mode === 'transfer') {
       const ends = e.ends || [];
@@ -620,6 +871,7 @@
       card.appendChild(h('div', { class: 'w-eg' + (via ? '' : ' wide') },
         h('div', { class: 'w-label', text: e.catLabel }),
         chipFlow((e.cats || []).map(n => ({ v: n, n })), e.category, v => send('entry', 'category', v))));
+      if ((e.subs || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Subcategory') }), chipFlow(e.subs.map(n => ({ v: n, n })), e.sub, v => send('entry', 'sub', v))));
       if (e.fareOn) card.appendChild(h('button', { class: 'w-farebtn', onclick: () => openFare() }, svg('train', false, 18), h('span', { text: L('Calculate train fare') })));
       if ((e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
     }
@@ -631,7 +883,8 @@
     date.addEventListener('change', () => send('entry', 'date', date.value));
     card.appendChild(h('div', { class: 'w-note-row' }, note, date));
     const save = h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) });
-    card.appendChild(save);
+    const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
+    card.appendChild(h('div', { class: 'w-save-row' }, save, clip));
     wrap.appendChild(card);
     main.appendChild(wrap);
     main.scrollTop = st;
@@ -678,11 +931,12 @@
     const t = r.type || 'row';
     const id = r.id || '';
     switch (t) {
-      case 'hero': return h('div', { class: 'w-hero' },
+      case 'hero': return h('div', { class: 'w-hero' + (r.mas ? ' has-lm' : '') },
+        r.mas ? h('span', { class: 'w-hero-lm' }, h('i', { class: 'hill' }), lemon(r.mas, 46)) : null,
         h('div', { class: 'small', text: r.small || '' }),
         h('div', { class: 'wbig' + (r.neg ? ' neg' : '') }, r.big || '', r.unit ? h('small', { text: r.unit }) : null),
         r.sub ? h('div', { class: 'sub', text: r.sub }) : null);
-      case 'empty': return h('div', { class: 'w-empty', text: r.text || '' });
+      case 'empty': return h('div', { class: 'w-empty' + (r.mascot ? ' has-lm' : '') }, r.mascot ? lemon(r.mascot, 84) : null, h('div', { text: r.text || '' }));
       case 'note': return h('div', { class: 'w-note-t ' + (r.nk || ''), text: r.text || '' });
       case 'button': return h('div', { class: 'w-btnrow' + (r.glass ? ' glass' : '') },
         h('button', { class: 'w-btn' + (r.glass ? ' g' : '') + (r.style === 'danger' ? ' danger' : ''), text: r.title || '', onclick: () => send('screen', 'button', id) }));
@@ -732,7 +986,10 @@
       case 'bar': {
         const k = r.k || '';
         const tapBar = r.tap ? { class: 'w-bar tap', role: 'button', tabindex: '0', onclick: () => send('screen', 'row', id) } : { class: 'w-bar' };
+        const bm = r.mas === 'goal' ? (k === 'ok' ? 'love' : (r.w || 0) < 0.1 ? 'sleepy' : (r.w || 0) >= 0.5 ? 'wave' : 'smile') : r.mas === 'budget' ? (k === 'over' ? 'tears' : k === 'warn' ? 'worried' : 'smile') : '';
+        if (bm) tapBar.class += ' has-lm';
         return h('div', tapBar,
+          bm ? h('span', { class: 'w-bar-lm' }, h('i', { class: 'hill' }), lemon(bm, 46, r.mas === 'goal' && k === 'ok' ? { celebrate: true } : null)) : null,
           h('div', { class: 'wtop' }, h('span', { class: 'n', text: r.title || '' }), h('span', { class: 'v', text: r.value || '' })),
           h('div', { class: 'wtrack' }, h('i', { class: 'k-' + k, style: 'width:' + Math.round(Math.min(1, Math.max(0, r.w || 0)) * 1000) / 10 + '%' })),
           r.note ? h('div', { class: 'note k-' + k, text: r.note }) : null);
@@ -752,6 +1009,7 @@
         inp.addEventListener('change', () => send('screen', 'field', { id, v: inp.value }));
         return h('label', { class: 'w-row' }, h('div', { class: 'wmid' }, h('div', { class: 'ti', text: r.title || '' })), inp);
       }
+      case 'skins': return h('div', { class: 'w-skins' }, ...(r.items || []).map(k => h('button', { class: 'w-skin' + (k === r.sel ? ' on' : ''), 'aria-label': k, title: k, style: 'background:' + ((r.hex || {})[k] || '#f5c518'), onclick: () => send('screen', 'chip', { id, v: k }) })));
       case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
       default: return renderMoneyRow(r, ctx);
     }
@@ -921,7 +1179,7 @@
         h('span', { class: 'wlb', text: x.l || '' }));
       plot.appendChild(col);
     });
-    const leg = h('div', { class: 'w-cleg' }, h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income')));
+    const leg = h('div', { class: 'w-cleg' }, ...(r.legend ? [h('span', {}, h('i', { class: 'wii' }), r.legend)] : [h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income'))]));
     return h('div', { class: 'w-chart' + (b.length > 14 ? ' dense' : '') }, plot, tip, leg);
   }
 
@@ -964,7 +1222,7 @@
       if (s === 'welcome') {
         box.classList.add('welcome');
         const t = L('Welcome\nto Lemoney');
-        box.appendChild(h('div', { class: 'wc' }, h('h1', { text: t }), h('p', { text: 'Simple, native, mindful expense tracking designed to keep you in control.' })));
+        box.appendChild(h('div', { class: 'wc' }, lemon('wave', 150), h('h1', { text: t }), h('p', { text: 'Simple, native, mindful expense tracking designed to keep you in control.' })));
         box.appendChild(h('div', { class: 'wb' },
           h('button', { class: 'w-big primary', text: L('Create account'), onclick: () => send('auth', 'step', 'up') }),
           h('button', { class: 'w-big soft', text: L('Sign in'), onclick: () => send('auth', 'step', 'in') }),
