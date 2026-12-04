@@ -537,7 +537,7 @@
   const shadeC = (c, k) => { const r = rgbOf(c); return 'rgb(' + r.map(v => Math.round(v * k)).join(',') + ')'; };
   function lemonSVG(mood, o) {
     o = o || {};
-    const skin = '#F7D84A', edge = '#D9A81E', ink = '#3A2A12', mouthC = '#8A4A2B', leafF = '#7CC46B', leafS = '#4E9A45', blush = 'rgba(255,180,168,.85)';
+    const skin = '#F7D24A', edge = '#D9A81E', ink = '#3A2A12', mouthC = '#8A4A2B', leafF = '#7CC46B', leafS = '#4E9A45', blush = 'rgba(255,180,168,.85)';
     const pinkRed = '#F24566', tearC = '#8EC9F2', gold = '#FFC93C', cheek = '#FF998F';
     const f = n => Math.round(n * 100) / 100;
     const A = (a, cls) => Object.keys(a).map(k => k + '="' + a[k] + '"').join(' ') + (cls ? ' class="' + cls + '"' : '');
@@ -601,10 +601,14 @@
       default:      // smile · wave
         face = eye(-17, -3, 4.8) + eye(17, -3, 4.8) + smile();
     }
+    // Buddy lemon: pointed lemon body, black stubby arms and legs, holding a ฿ coin
+    const limb = '#1B1B1F';
     const arm = mood === 'wave'
-      ? '<g class="lm-wave">' + line([[47, 6], [57, -12]], edge, 11) + line([[47, 6], [57, -12]], skin, 6.5) + '</g>'
-      : oval(52, 6, 7, 5.5, skin, edge, 2.5);
-    const body = 'M-50 2 C-50 -26 -28 -40 0 -40 C28 -40 50 -26 50 2 C50 28 28 40 0 40 C-28 40 -50 28 -50 2Z';
+      ? '<g class="lm-wave">' + path('M46 6 Q56 -2 58 -14', null, limb, 5) + '</g>'
+      : path('M45 6 Q53 13 48 20', null, limb, 5);
+    const coinHeld = mood === 'wave' ? '' : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
+    const body = 'M-54 0 C-54 -5 -50 -9 -45 -11 C-39 -31 -20 -40 0 -40 C20 -40 39 -31 45 -11 C50 -9 54 -5 54 0 C54 5 50 9 45 11 C39 31 20 40 0 40 C-20 40 -39 31 -45 11 C-50 9 -54 5 -54 0Z';
+    const shade = path('M-45 11 C-39 31 -20 40 0 40 C20 40 39 31 45 11 C30 26 -30 26 -45 11Z', '#E9B92C', null, 0, null, 'opacity=".55"');
     const leaf = line([[0, -39], [3, -47]], leafS, 3) + path('M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44Z', leafF, leafS, 2.2) + line([[6, -44], [21, -51]], leafS, 1.6);
     // outfit: drawn last so it sits over the leaf and the face
     const brand = o.brand || '#5a9ef2', brandD = shadeC(brand, .78);
@@ -616,8 +620,9 @@
     else if (acc === 'beanie') wear = path('M-33 -24 C-35 -52 -16 -60 0 -60 C16 -60 35 -52 33 -24Z', brand, brandD, 2) + rrect(-36, -33, 72, 13, 6.5, brandD, shadeC(brand, .62), 1.5) + oval(0, -62, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
     else if (acc === 'scarf') wear = line([[26, 30], [36, 56]], brandD, 11) + line([[26, 30], [36, 56]], brand, 8) + path('M-42 17 Q0 52 42 17', null, brandD, 12) + path('M-42 17 Q0 52 42 17', null, brand, 9) + path('M-30 27 Q0 45 30 27', null, 'rgba(255,255,255,.55)', 1.8);
     else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
-    const inner = oval(-52, 6, 7, 5.5, skin, edge, 2.5) + arm + path(body, skin, edge, 2.5) + line([[-34, -22], [-24, -29]], 'rgba(255,255,255,.55)', 4) + leaf +
-      oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + extras + wear;
+    const legs = path('M-15 36 L-17 49 M15 36 L17 49', null, limb, 5);
+    const inner = legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
+      oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + coinHeld + arm + extras + wear;
     return '<svg class="lm" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true"><g class="lm-bob"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g>' + beside + '</g></svg>';
   }
   const lemonOpts = extra => Object.assign({ outfit: lastOutfit, brand: lastBrand }, extra || {});
