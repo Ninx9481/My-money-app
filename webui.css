@@ -1303,3 +1303,16 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
   #webui .w-rail .w-st { padding: 10px; }
   #webui .w-rail .w-st b { overflow-wrap: normal; white-space: nowrap; font-size: clamp(13px, 1.15vw, 17px); }
 }
+
+/* ===== Home spending widget (v229): swipe between this week and this month ===== */
+#webui .w-hc.w-sw { padding: 0; cursor: default; }
+#webui .w-hc.w-sw:active { transform: none; }
+#webui .w-sw .sw-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; height: 100%; }
+#webui .w-sw .sw-track::-webkit-scrollbar { display: none; }
+#webui .w-sw .sw-pg { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; gap: 4px; padding: 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#webui .w-hc.bud .bars.m { gap: 2px; }
+#webui .w-hc.bud .bars.m i { border-radius: 2px; }
+#webui .w-sw .sw-dots { position: absolute; top: 18px; right: 14px; display: flex; gap: 4px; pointer-events: none; }
+#webui .w-sw .sw-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line2); transition: width .2s, background-color .2s; }
+#webui .w-sw .sw-dots i.on { width: 14px; background: var(--text); }
+#webui .w-sw .sw-pg .k { padding-right: 30px; }
