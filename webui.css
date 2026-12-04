@@ -1285,3 +1285,13 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 @media (max-width: 899px) { #webui .w-tabs > .w-tab.t-entry svg circle { display: none; } }
 @media (min-width: 900px) { #webui .w-tab-ind { background: var(--lem); } #webui .w-tab.on, #webui .w-tab.on:hover { color: #1B1B1F; } }
 @media (max-width: 899px) { #webui .w-tabs > .w-tab.t-entry svg { width: 44px; height: 44px; stroke-width: 1.5; } }
+/* Add button (v228): one size in both states; when open it gets a dark gap ring inside, the same in both themes */
+@media (max-width: 899px) {
+  #webui .w-tabs { translate: -37px 0; }
+  #webui .w-tabs > .w-tab.t-entry { width: 64px; height: 64px; margin-top: -32px; transition: transform .2s cubic-bezier(.32,.72,0,1), box-shadow .2s; }
+  #webui .w-tabs > .w-tab.t-entry.on { box-shadow: inset 0 0 0 3px var(--lem), inset 0 0 0 6px #1B1B1F, 0 10px 24px rgba(0, 0, 0, .3); }
+  #webui .w-tabs > .w-tab.t-entry.on { animation: waddpop .38s cubic-bezier(.32,.72,0,1); }
+}
+@keyframes waddpop { 0% { transform: scale(.88); } 55% { transform: scale(1.06); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #webui .w-tabs > .w-tab.t-entry.on { animation: none; }
+}
