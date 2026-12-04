@@ -887,17 +887,6 @@
       h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22)));
     card.appendChild(mkSave());
     wrap.appendChild(card);
-    /* phone: big on-screen number pad pinned to the bottom (the page above it scrolls); desktop keeps the keyboard */
-    const press = k => {
-      let v = amt.value;
-      if (k === 'b') v = v.slice(0, -1);
-      else if (k === '.') { if (v.indexOf('.') < 0) v = (v || '0') + '.'; }
-      else if (v.replace(/\D/g, '').length < 10 && !(v === '0' && k === '0')) v = (v === '0' ? '' : v) + k;
-      amt.value = v; amt.dispatchEvent(new Event('input'));
-    };
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'b'].map(k => h('button', { type: 'button', class: 'w-key' + (k === 'b' ? ' bk' : ''), 'aria-label': k === 'b' ? L('Delete') : k, onpointerdown: ev => ev.preventDefault(), onclick: () => press(k) }, k === 'b' ? svg('backspace', false, 22) : k));
-    wrap.appendChild(h('div', { class: 'w-np' }, h('div', { class: 'w-np-keys' }, keys), mkSave()));
-    amt.setAttribute('inputmode', matchMedia('(max-width: 899px)').matches ? 'none' : 'decimal');
     main.appendChild(wrap);
     main.scrollTop = st;
     if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); }

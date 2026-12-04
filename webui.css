@@ -664,30 +664,13 @@ html[data-theme="dark"]:not([data-skin]) body.webui { --bg: #2B2550; --card: #38
   #webui .w-tab .wdot { top: 6px; left: 58%; border: 2px solid var(--cap); box-sizing: content-box; }
 }
 
-/* ---- Add page (v213): number pad pinned at the bottom on phones, big centred amount, no card around the form ---- */
-#webui .w-np { display: none; }
+/* ---- Add page (v213): big centred amount, no card around the form on phones ---- */
 @media (max-width: 899px) {
-  .w-main[data-page="entry"] { display: flex; flex-direction: column; padding-bottom: 0; }
-  #webui .w-entry { flex: 1; display: flex; flex-direction: column; min-height: 100%; }
   #webui .w-card.wentry { background: transparent; box-shadow: none; padding: 0 2px; gap: 14px; border-radius: 0; }
-  #webui .w-card.wentry > .w-save-row { display: none; }
   #webui .w-amount-row { padding: 16px 0 6px; position: relative; justify-content: center; }
   #webui .w-amount-row .wbaht, #webui .w-amount { font-size: 54px; font-weight: 700; letter-spacing: -1.5px; }
-  #webui .w-add-lm { position: absolute; right: 0; top: 10px; }
-  #webui .w-np { display: block; position: sticky; bottom: 0; margin: 14px -14px 0; padding: 12px 14px 14px; background: var(--card); border-radius: 26px 26px 0 0; box-shadow: 0 -1px 0 var(--line), 0 -10px 30px rgba(60, 40, 0, .06); z-index: 3; }
-  #webui .w-np-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  #webui .w-key { height: 46px; border-radius: 15px; background: var(--chip); color: var(--text); font-size: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; transition: transform .08s, background .12s; -webkit-tap-highlight-color: transparent; }
-  #webui .w-key:active { transform: scale(.94); background: color-mix(in srgb, var(--lem) 55%, var(--chip)); }
-  #webui .w-key.bk { color: var(--muted); }
-  #webui .w-np .w-save-row { margin-top: 10px; }
-}
-@media (max-width: 899px) {
-  #webui .w-np { padding-bottom: calc(80px + var(--safe-b)); }
-  #webui .w-key { height: 40px; font-size: 20px; border-radius: 13px; }
-  #webui .w-np-keys { gap: 7px; }
-  #webui .w-np .w-save-row { margin-top: 9px; }
-  #webui .w-save { padding: 13px; }
-  #webui .w-add-lm { top: 26px; }
+  #webui .w-add-lm { position: absolute; right: 0; top: 26px; }
+  #webui .w-save { padding: 15px; }
   #webui .w-sync { font-size: 0; padding: 6px 4px; gap: 0; }
   #webui .w-sync i { width: 9px; height: 9px; }
 }
