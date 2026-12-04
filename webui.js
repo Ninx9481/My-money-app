@@ -11,6 +11,10 @@
   const isTh = () => typeof window.curLang === 'function' && window.curLang() === 'th';
   // words only the iPhone app's Swift code had (not part of the JS string table)
   const LOC = {
+    'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
+    'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
+    'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
     'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว',
     'Email address': 'อีเมล', "Don't have an account?": 'ยังไม่มีบัญชี?', 'Register now': 'สมัครเลย', 'Already have an account?': 'มีบัญชีแล้ว?',
     'Welcome\nto Lemoney': 'ยินดีต้อนรับ\nสู่ Lemoney', 'At least 6 characters': 'อย่างน้อย 6 ตัวอักษร', "Passwords don't match": 'รหัสผ่านไม่ตรงกัน',
@@ -75,6 +79,8 @@
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    home: '<path d="M4 11l8-6.5 8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
+    calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/><path d="M19 2v6M16 5h6"/>'
   };
   const svg = (name, fill, size) => h('span', { class: 'wi', html: '<svg viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="' + (fill ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[name] + '</svg>' });
@@ -136,10 +142,10 @@
 
   const brand = h('div', { class: 'w-brand' }, h('span', { class: 'lg', text: 'L' }), h('div', null, h('b', { text: 'Lemoney' }), h('small', { text: 'Personal Wealth' })));
   tabBar.appendChild(brand);
-  const TABS = [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'people', 'Debts'], ['summary', 'chart', 'Summary'], ['recent', 'clock', 'Recent']];
+  const TABS = [['home', 'home', 'Home'], ['summary', 'chart', 'Summary'], ['entry', 'plus', 'Add'], ['debts', 'people', 'Debts'], ['subs', 'repeat', 'Bills'], ['recent', 'clock', 'Recent']];
   const tabBtns = {};
   TABS.forEach(([page, icon, label]) => {
-    const b = h('button', { class: 'w-tab t-' + page, onclick: () => act(page), 'aria-label': label });
+    const b = h('button', { class: 'w-tab t-' + page, onclick: () => page === 'home' ? showHome() : goTab(page), 'aria-label': label });
     b.append(svg(icon, false, 24), h('span', { class: 'tl' }), h('i', { class: 'wdot', hidden: true }));
     tabBtns[page] = b; tabBar.appendChild(b);
   });
@@ -304,18 +310,30 @@
     root.classList.toggle('gated', authOn);
     if (authOn) renderAuth(m.auth); else authReset();
 
+    // Home is a web-only page shown while app.js sits on the Add page; leaving to a sub-page and coming back returns to it
+    lastModel = m;
+    if (!authOn) {
+      if (homeOn && m.page !== 'entry') { homeOn = false; backHome = depthOf(m.page) > 0; }
+      else if (!homeOn && backHome && m.page === 'entry') { homeOn = true; backHome = false; }
+      else if (!homeOn && m.page !== 'entry' && depthOf(m.page) === 0) backHome = false;
+    }
+    const onHome = homeOn && m.page === 'entry' && !authOn;
+    curHome = onHome;
+    root.classList.toggle('on-home', onHome);
+    root.classList.toggle('on-entry', !onHome && m.page === 'entry');
+
     // top bar
     const sheetOn = !!(m.form && m.sheet);
     if (m.page !== lastPage) closeMenu();
     if (lastSync === 'busy' && m.sync === 'ok') showSynced();
     lastSync = m.sync || '';
-    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang]);
+    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome]);
     if (barKey !== last.bar) { last.bar = barKey; renderTop(m); }
     // tab bar
     tabBar.classList.toggle('off', !m.tabs);
     TABS.forEach(([page, , label]) => {
       const b = tabBtns[page];
-      b.classList.toggle('on', m.page === page || (page === 'summary' && m.page === 'balance'));
+      b.classList.toggle('on', onHome ? page === 'home' : page !== 'home' && (m.page === page || (page === 'summary' && m.page === 'balance')));
       b.querySelector('.tl').textContent = L(label);
       b.querySelector('.wdot').hidden = !(page === 'subs' && m.due);
     });
@@ -326,10 +344,18 @@
     sideSet.classList.toggle('on', m.page === 'profile' || String(m.page || '').indexOf('settings') === 0);
     try { renderDesk(m); } catch (e) { rail.textContent = ''; }
     // body
-    main.dataset.page = m.page || '';
+    main.dataset.page = onHome ? 'home' : (m.page || '');
     const pageChanged = m.page !== lastPage;
     const trans = pageChanged ? snapOld(lastPage, m.page || '') : null;
-    if (m.entry) {
+    if (onHome) {
+      // redraw only when what Home shows has changed, so taps are never lost to a re-render
+      const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
+      const hk = JSON.stringify([D, m.lang, new Date().getHours()]);
+      if (last.kind !== 'home' || hk !== last.homeKey) {
+        const st = last.kind === 'home' ? main.scrollTop : 0;
+        last.kind = 'home'; last.homeKey = hk; renderHome(); main.scrollTop = st;
+      }
+    } else if (m.entry) {
       const k = JSON.stringify(m.entry);
       if (k !== last.entry || pageChanged || last.kind !== 'entry') { last.entry = k; last.kind = 'entry'; renderEntry(m.entry); }
     } else if (m.screen) {
@@ -375,8 +401,10 @@
     topBar.textContent = '';
     const sub = !!m.back;
     const left = h('div', { class: 'l' });
+    const homeBack = !sub && m.page === 'entry' && !curHome;
     if (sub) left.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: () => act('back') }, svg('back')));
-    left.appendChild(h('h1', { class: sub ? 'sub' : '', text: m.title || 'Lemoney' }));
+    else if (homeBack) left.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Home'), onclick: () => showHome() }, svg('back')));
+    left.appendChild(h('h1', { class: sub || homeBack ? 'sub' : '', text: homeBack ? L('New entry') : (m.title || 'Lemoney') }));
     const right = h('div', { class: 'r' });
     const st = m.sync || '';
     if (st !== 'ok' && st !== 'busy') {
@@ -778,6 +806,120 @@
 
   /* ---------- Add page ---------- */
   const entryEl = { amount: null };
+  const entryUi = { catMore: false, details: false };
+
+  /* ---------- Home (web only): a dashboard drawn from window.LMDATA (app.js) ---------- */
+  let homeOn = true, backHome = false, lastModel = null, curHome = false;
+  function goTab(page) { homeOn = false; backHome = false; act(page); if (lastModel && lastModel.page === page) apply(lastModel); }
+  function showHome() { homeOn = true; backHome = false; if (lastModel && lastModel.page !== 'entry') act('entry'); else if (lastModel) apply(lastModel); }
+  const MOOD = { good: ['#7ED9A6', 'M10 19 Q15 23 20 19'], ok: ['#FF8A4C', 'M11 20 H19'], over: ['#F6A6C8', 'M10 21 Q15 17 20 21'] };
+  const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const faceSVG = mood => mood
+    ? '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="' + MOOD[mood][0] + '"/><circle cx="11" cy="13" r="1.8" fill="#1B1B1F"/><circle cx="19" cy="13" r="1.8" fill="#1B1B1F"/><path d="' + MOOD[mood][1] + '" fill="none" stroke="#1B1B1F" stroke-width="1.8" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="none" stroke="#4A4950" stroke-width="1.5" stroke-dasharray="3 3"/></svg>';
+  function renderHome() {
+    main.textContent = '';
+    const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
+    if (!D) return;
+    const th = isTh(), B = v => D.baht(Math.round(v)), today = D.today;
+    const short = v => v >= 10000 ? '฿' + Math.round(v / 1000) + 'k' : B(v);
+    const byDay = {};
+    D.tx.forEach(t => { if (t.type === 'expense') byDay[t.date] = (byDay[t.date] || 0) + (Number(t.amount) || 0); });
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const monthSpent = Object.keys(byDay).filter(k => k.slice(0, 7) === today.slice(0, 7)).reduce((a, k) => a + byDay[k], 0);
+    // a normal day: the budget per day, or else the average spending day of the last 30 days
+    let ref = D.budget > 0 ? D.budget / dim : 0;
+    if (!ref) { let sum = 0, n = 0; for (let i = 1; i <= 30; i++) { const d = new Date(now); d.setDate(d.getDate() - i); const v = byDay[ymdOf(d)]; if (v) { sum += v; n++; } } ref = n ? sum / n : 0; }
+    const start = new Date(now); start.setDate(now.getDate() - ((now.getDay() - D.weekStart + 7) % 7));
+    const days = []; let weekSpent = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const k = ymdOf(d), v = byDay[k] || 0;
+      if (k <= today) weekSpent += v;
+      days.push({ d, k, v, fut: k > today, today: k === today });
+    }
+    const todaySpent = byDay[today] || 0, weekBudget = D.budget > 0 ? D.budget * 7 / dim : 0, left = weekBudget - weekSpent;
+
+    // greeting with the two numbers that matter
+    const hr = new Date().getHours();
+    const hi = th ? (hr < 12 ? 'อรุณสวัสดิ์' : hr < 18 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
+    const first = String(D.name || '').trim().split(/\s+/)[0];
+    const hl = (t, c) => h('span', { class: 'hl ' + c, text: t });
+    const g = h('h2', { class: 'w-home-hi' }, hi + (first ? ' ' + first : '') + '! ');
+    if (th) g.append('วันนี้ใช้ไป ', hl(B(todaySpent), 'o'), weekBudget ? (left >= 0 ? ' สัปดาห์นี้ยังเหลือ ' : ' สัปดาห์นี้เกินงบ ') : ' สัปดาห์นี้รวม ', hl(B(weekBudget ? Math.abs(left) : weekSpent), 'p'));
+    else g.append('You spent ', hl(B(todaySpent) + ' today', 'o'), weekBudget ? (left >= 0 ? ' and still have ' : ' and went ') : ' and ', hl(B(weekBudget ? Math.abs(left) : weekSpent), 'p'), weekBudget ? (left >= 0 ? ' left this week.' : ' over this week.') : ' this week.');
+
+    // this week, one face per day
+    const wdF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short' });
+    const strip = h('div', { class: 'w-week', role: 'list', 'aria-label': L('This week') });
+    days.forEach(x => {
+      const mood = x.fut ? '' : (!ref || x.v <= ref) ? 'good' : x.v <= ref * 1.5 ? 'ok' : 'over';
+      strip.appendChild(h('div', { class: 'wd' + (x.today ? ' today' : '') + (x.fut ? ' fut' : ''), role: 'listitem', 'aria-label': wdF.format(x.d) + ' ' + (x.fut ? '' : B(x.v)) },
+        h('span', { class: 'wf', html: faceSVG(mood) }), h('b', { text: wdF.format(x.d) }), h('small', { text: x.fut ? '—' : short(x.v) })));
+    });
+
+    // three cards: balance, budget, next bill
+    const total = D.bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
+    const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') },
+      h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
+      h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), h('span', { class: 'mas' }, lemon('sparkle', 96)));
+    const mx = Math.max(1, ...days.map(x => x.v));
+    const bars = h('span', { class: 'bars', 'aria-hidden': 'true' });
+    days.forEach(x => bars.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' })));
+    const budCard = h('button', { class: 'w-hc bud', onclick: () => goTab('summary') },
+      h('span', { class: 'k', text: D.budget > 0 ? L('Budget left this month') : L('Spent this month') }), bars, h('b', { text: B(D.budget > 0 ? D.budget - monthSpent : monthSpent) }));
+    const nx = (D.subs || [])[0];
+    const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
+    const dueCard = h('button', { class: 'w-hc due', onclick: () => goTab('subs') },
+      h('span', { class: 'k', text: nx ? dueTxt(nx.days) : L('Bills') }), h('span', { class: 'n', text: nx ? nx.name : L('Nothing due soon') }), h('b', { text: nx ? B(nx.amt) : '—' }));
+
+    // quick actions
+    const qa = (ic, label, fn, cls) => h('button', { class: 'w-qa' + (cls ? ' ' + cls : ''), onclick: fn }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(label) }));
+    const quick = h('div', { class: 'w-qas' },
+      qa('plus', 'Add', () => goTab('entry'), 'y'),
+      qa('swap', 'Transfer', () => { goTab('entry'); send('entry', 'mode', 'transfer'); }),
+      qa('qr', 'Receive', () => openQR()),
+      qa('people', 'Split bill', () => goTab('debts')));
+
+    // today's entries
+    const todays = D.tx.filter(t => t.date === today).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    let listEl;
+    if (todays.length) {
+      listEl = h('div', { class: 'w-hlist' });
+      todays.slice(0, 6).forEach(t => {
+        const col = t.type === 'income' ? 'var(--mint)' : t.type === 'transfer' ? 'var(--lav)' : t.travel ? 'var(--sky)' : pastel(t.title);
+        const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (t.account || L('Account'));
+        const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−';
+        listEl.appendChild(h('button', { class: 'w-hrow', onclick: () => act('txn:' + t.id) },
+          h('span', { class: 'ti', style: 'background:' + col, text: initialOf(t.title) }),
+          h('span', { class: 'm' }, h('b', { text: t.title + (t.note ? ' · ' + t.note : '') }), h('small', { text: way })),
+          h('span', { class: 'a ' + t.type, text: sign + B(t.amount) })));
+      });
+    } else listEl = h('div', { class: 'w-hempty' }, lemon('sleepy', 56), h('span', { text: L('Nothing yet today. Tap Add to start.') }));
+
+    main.appendChild(h('div', { class: 'w-home' }, g, strip,
+      h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
+      h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
+  }
+
+  /* "Paid from" picker on the Add page: cash, every account and (for spending) every credit card in one list */
+  function openPayPicker(e) {
+    const opts = [{ n: L('Cash'), on: e.method === 'cash', go: () => send('entry', 'method', 'cash') }];
+    const accs = e.allAccounts || [], cur = e.account || accs[0];
+    accs.forEach(a => opts.push({ n: a, on: e.method === 'account' && cur === a, go: () => { send('entry', 'method', 'account'); send('entry', 'account', a); } }));
+    if (e.cardOn) (e.cards || []).forEach(c => opts.push({ n: c, sub: L('Credit card'), on: e.method === 'card' && e.card === c, go: () => { send('entry', 'method', 'card'); send('entry', 'card', c); } }));
+    const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
+    alertEl.textContent = '';
+    const box = h('div', { class: 'w-alert w-picker', role: 'dialog', 'aria-label': L(e.mode === 'income' ? 'Received in' : 'Paid from') },
+      h('h3', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }),
+      h('div', { class: 'opts' }, ...opts.map(o => h('button', { class: 'opt' + (o.on ? ' on' : ''), onclick: () => { close(); o.go(); } },
+        h('span', { class: 'pi', style: 'background:' + pastel(o.n), text: initialOf(o.n) }), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null), o.on ? svg('check', false, 18) : null))),
+      h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
+    alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
+    alertEl.appendChild(box); alertEl.hidden = false;
+    const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
+  }
   let entryClear = 0, entryFocus = 0;
   const segPos = {};
   function seg(items, sel, onpick, cls) {
@@ -824,6 +966,15 @@
   function dueDismissed(set) {
     try { if (set !== undefined) localStorage.setItem('dueDismissed', set); return localStorage.getItem('dueDismissed') || ''; } catch (err) { return ''; }
   }
+  const phoneish = () => !!(window.matchMedia && matchMedia('(max-width: 899px)').matches);
+  function dateBtn(e) {
+    const label = v => { if (!v || v === ymdOf(new Date())) return L('Today'); const [y, mo, d] = v.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString(isTh() ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }); };
+    const shown = h('b', { text: label(e.date) });
+    const inp = h('input', { class: 'w-dhid', type: 'date', value: e.date, tabindex: '-1', 'aria-hidden': 'true' });
+    inp.addEventListener('change', () => { send('entry', 'date', inp.value || ''); shown.textContent = label(inp.value); });
+    return h('button', { class: 'w-pick', 'aria-label': L('Date'), onclick: () => { try { inp.showPicker(); } catch (x) { inp.focus(); inp.click(); } } },
+      svg('calendar', false, 20), h('span', { class: 'pm' }, h('small', { text: L('Date') }), shown), inp);
+  }
   function renderEntry(e) {
     const prevAmount = entryEl.amount ? entryEl.amount.value : '', prevNote = entryEl.note ? entryEl.note.value : '';
     const hadFocus = document.activeElement && main.contains(document.activeElement) ? document.activeElement.dataset.rid : '';
@@ -854,6 +1005,7 @@
     // amount
     const amt = h('input', { class: 'w-amount', type: 'text', inputmode: 'decimal', placeholder: '0.00', autocomplete: 'off', 'data-rid': 'amount', 'aria-label': L('Amount') });
     amt.value = prevAmount;
+    if (phoneish()) { amt.readOnly = true; amt.setAttribute('inputmode', 'none'); }
     const size = () => { amt.style.width = Math.max(4, (amt.value || amt.placeholder).length + 0.6) + 'ch'; };
     amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^\d.,]/g, ''); size(); send('entry', 'amount', amt.value); });
     size();
@@ -872,34 +1024,58 @@
         swap,
         h('div', { class: 'w-eg' }, h('div', { class: 'w-label', text: L('To') }), chipFlow(e.toEnds || ends, e.to, v => send('entry', 'to', v)))));
     } else {
-      // how it was paid: the segmented control sits above the boxes, full width
-      card.appendChild(seg([{ v: 'account', n: L('Account') }, { v: 'cash', n: L('Cash') }].concat(e.cardOn ? [{ v: 'card', n: L('Credit card') }] : []), e.method, v => send('entry', 'method', v)));
-      const via = e.method === 'card' ? ((e.cards || []).length ? chipFlow(e.cards.map(n => ({ v: n, n })), e.card, v => send('entry', 'card', v)) : h('div', { class: 'w-rn', text: L('Add a credit card in Settings first') })) :
-        (e.method === 'account' && (e.accounts || []).length) ? chipFlow(e.accounts.map(n => ({ v: n, n })), e.account, v => send('entry', 'account', v)) : null;
-      if (via) card.appendChild(h('div', { class: 'w-eg' }, h('div', { class: 'w-label', text: L(e.mode === 'income' ? 'Received in' : 'Paid via') }), via));
-      card.appendChild(h('div', { class: 'w-eg' + (via ? '' : ' wide') },
-        h('div', { class: 'w-label', text: e.catLabel }),
-        chipFlow((e.cats || []).map(n => ({ v: n, n })), e.category, v => send('entry', 'category', v))));
+      // "Paid from" and "Date" as two cards; cash, accounts and cards open in one picker
+      const nm = e.method === 'cash' ? L('Cash') : e.method === 'card' ? (e.card || L('Credit card')) : (e.account || (e.allAccounts || [])[0] || L('Account'));
+      const payBtn = h('button', { class: 'w-pick', onclick: () => openPayPicker(e) },
+        h('span', { class: 'pi', style: 'background:' + pastel(nm), text: initialOf(nm) }),
+        h('span', { class: 'pm' }, h('small', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }), h('b', { text: nm })), svg('down', false, 16));
+      card.appendChild(h('div', { class: 'w-picks' }, payBtn, dateBtn(e)));
+      // categories: the first few, the rest behind "more" (starred favourites, set in Settings, still work as before)
+      let cats = (e.cats || []).map(n => ({ v: n, n }));
+      const fav = cats.some(c => c.v === '__more__' || c.v === '__less__');
+      if (!fav && cats.length > 8) {
+        if (!entryUi.catMore) { const keep = cats.slice(0, 7), sel = cats.find(c => c.v === e.category); if (sel && keep.indexOf(sel) < 0) keep.push(sel); cats = keep.concat({ v: '__more__', n: '' }); }
+        else cats = cats.concat({ v: '__less__', n: '' });
+      }
+      card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: e.catLabel }),
+        chipFlow(cats, e.category, v => { if (!fav && (v === '__more__' || v === '__less__')) { entryUi.catMore = v === '__more__'; renderEntry(e); } else send('entry', 'category', v); })));
       if ((e.subs || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Subcategory') }), chipFlow(e.subs.map(n => ({ v: n, n })), e.sub, v => send('entry', 'sub', v))));
       if (e.fareOn) card.appendChild(h('button', { class: 'w-farebtn', onclick: () => openFare() }, svg('train', false, 18), h('span', { text: L('Calculate train fare') })));
-      if ((e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
     }
+    if (e.mode === 'transfer') card.appendChild(h('div', { class: 'w-picks one' }, dateBtn(e)));
+    // note, shop and receipt stay folded away until asked for
     const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), enterkeyhint: 'done', 'data-rid': 'note', autocomplete: 'off' });
     note.value = prevNote;
     note.addEventListener('input', () => send('entry', 'note', note.value));
     entryEl.note = note;
-    const date = h('input', { class: 'w-date', type: 'date', 'data-rid': 'date', value: e.date });
-    date.addEventListener('change', () => send('entry', 'date', date.value));
-    card.appendChild(h('div', { class: 'w-note-row' }, note, date));
-    const mkSave = () => h('div', { class: 'w-save-row' },
-      h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) }),
-      h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22)));
-    card.appendChild(mkSave());
+    const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
+    if (entryUi.details || prevNote || e.merchant || e.receipt) {
+      const det = h('div', { class: 'w-details' });
+      if ((e.mers || []).length) det.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
+      det.appendChild(h('div', { class: 'w-note-row' }, note, clip));
+      card.appendChild(det);
+    } else {
+      card.appendChild(h('button', { class: 'w-addnote', onclick: () => { entryUi.details = true; renderEntry(e); const n = main.querySelector('[data-rid="note"]'); if (n) n.focus(); } },
+        svg('pencil', false, 16), h('span', { text: L(e.mode === 'expense' || e.mode === 'travel' ? 'Add a note, shop or receipt' : 'Add a note') })));
+    }
+    // phones: a number pad with Save; computers type into the amount and use the Save button
+    const press = k => {
+      let a = amt.value.replace(/,/g, '');
+      if (k === 'del') a = a.slice(0, -1);
+      else if (k === '.') { if (a.indexOf('.') < 0) a = (a || '0') + '.'; }
+      else { if (a.indexOf('.') >= 0 && a.split('.')[1].length >= 2) return; if (a.replace('.', '').length >= 9) return; a = a === '0' ? k : a + k; }
+      amt.value = a; size(); moodNow(); send('entry', 'amount', a);
+    };
+    card.appendChild(h('div', { class: 'w-pad' },
+      h('div', { class: 'keys' }, ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k =>
+        h('button', { class: 'k', 'aria-label': k === 'del' ? L('Delete') : k, onclick: () => press(k) }, k === 'del' ? svg('backspace', false, 24) : k))),
+      h('button', { class: 'w-padsave', onclick: () => send('entry', 'save', 0) }, h('span', { class: 'ok' }, svg('check', false, 16)), h('span', { text: e.saveTitle || L('Save') }))));
+    card.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     wrap.appendChild(card);
     main.appendChild(wrap);
     main.scrollTop = st;
-    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); }
-    if (e.focus !== entryFocus) { entryFocus = e.focus; amt.focus(); }
+    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); if (!e.noteFill) entryUi.details = false; }
+    if (e.focus !== entryFocus) { entryFocus = e.focus; if (!phoneish()) amt.focus(); }
     else if (hadFocus) { const n = main.querySelector('[data-rid="' + hadFocus + '"]'); if (n) { n.focus(); } }
   }
 
@@ -1562,7 +1738,7 @@
   /* ---------- first-run tour (new accounts) ---------- */
   const TOUR = [
     { ic: 'plus', t: ['Record in seconds', 'บันทึกได้ในไม่กี่วินาที'],
-      b: ['Type the amount, pick how you paid and a category, then tap Save.\nUse Travel for trips and Transfer to move money between accounts.', 'ใส่จำนวนเงิน เลือกวิธีจ่ายและหมวด แล้วกดบันทึก\nใช้ "เดินทาง" สำหรับค่าเดินทาง และ "โอนเงิน" เมื่อย้ายเงินระหว่างบัญชี'] },
+      b: ['Tap Add on Home, type the amount, pick how you paid and a category, then tap Save.\nUse Travel for trips and Transfer to move money between accounts.', 'กด เพิ่ม ที่หน้าแรก ใส่จำนวนเงิน เลือกวิธีจ่ายและหมวด แล้วกดบันทึก\nใช้ "เดินทาง" สำหรับค่าเดินทาง และ "โอนเงิน" เมื่อย้ายเงินระหว่างบัญชี'] },
     { ic: 'star', t: ['Make it yours', 'ปรับให้เป็นของคุณ'],
       b: ['Add your own accounts, categories and shops in Profile → Settings.\nTap ★ to pin the ones you use most, so the Add page stays short.', 'เพิ่มบัญชี หมวด และร้านค้าของคุณเองที่ โปรไฟล์ → ตั้งค่า\nกด ★ ที่ตัวที่ใช้บ่อย หน้า Add จะได้สั้นและใช้ง่าย'] },
     { ic: 'train', t: ['Train fares in one tap', 'ค่ารถไฟฟ้าในไม่กี่แตะ'],

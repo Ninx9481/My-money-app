@@ -115,11 +115,18 @@ function trDeep(o, k) {
 }
 window.T = T; window.curLang = curLang;
 // read-only snapshot for the web dashboard widgets (webui.js)
-window.LMDATA = () => ({
-  bal: balances().map(r => ({ name: r.name, bal: r.bal })), tx: tx.map(t => ({ date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account })),
-  subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
-  people: peopleStat().map(p => ({ name: p.name, bal: p.bal })), baht, money
-});
+window.LMDATA = () => {
+  const mp = maps();
+  return {
+    bal: balances().map(r => ({ name: r.name, bal: r.bal })),
+    tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
+      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title) })),
+    subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
+    people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
+    budget: budgets().total, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
+    baht, money
+  };
+};
 const unT = v => (typeof v === 'string' && REV[v] !== undefined) ? REV[v] : v;
 let settings = Object.assign({}, DEFAULTS, LS.get('settings', {}));
 let tx = LS.get('tx', []);
@@ -2516,7 +2523,7 @@ function entryState() {
   return {
     mode: ui.mode, method: effMethod(), cardOn: ui.mode !== 'income' && ui.mode !== 'transfer', cards: cnames, card: ui.card,
     accounts: (!isTr && ui.method === 'account' && names.length > 1) ? favChips(names, 'accounts', ui.account, ui.accOpen) : [],
-    account: ui.account,
+    account: ui.account, allAccounts: names,   // every account, for the web app's "Paid from" picker
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
@@ -4524,6 +4531,7 @@ window.__chrome = {
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
     else if (name === 'unlock') unlock();
+    else if (String(name).indexOf('txn:') === 0) openTxPage(String(name).slice(4));   // the web Home page opens an entry
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
   photo(dataUrl) {
