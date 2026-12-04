@@ -1273,3 +1273,15 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 /* letter tiles (tools, settings): neutral instead of a rainbow */
 #webui .ic.tile.dl { --tile: var(--chip) !important; background: var(--chip) !important; color: var(--text) !important; }
 #webui .w-qrbtns .w-btn:not(.y), .w-qrbtns .w-btn.g:not(.y) { background: var(--chip2) !important; color: var(--text) !important; }
+
+/* ===== phone tab bar (v227): Add is a separate round butter button to the right of the bar ===== */
+@media (max-width: 899px) {
+  #webui .w-tabs { translate: -34px 0; overflow: visible; }
+  #webui .w-tabs > .w-tab.t-entry { position: absolute; left: calc(100% + 10px); top: 50%; width: 58px; height: 58px; margin-top: -29px;
+    background: var(--lem) !important; color: #1B1B1F; box-shadow: 0 10px 24px rgba(0, 0, 0, .3); }
+  #webui .w-tabs > .w-tab.t-entry svg { width: 26px; height: 26px; stroke-width: 2.4; }
+  #webui .w-tabs > .w-tab.t-entry.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--lem), 0 10px 24px rgba(0, 0, 0, .3); }
+}
+@media (max-width: 899px) { #webui .w-tabs > .w-tab.t-entry svg circle { display: none; } }
+@media (min-width: 900px) { #webui .w-tab-ind { background: var(--lem); } #webui .w-tab.on, #webui .w-tab.on:hover { color: #1B1B1F; } }
+@media (max-width: 899px) { #webui .w-tabs > .w-tab.t-entry svg { width: 44px; height: 44px; stroke-width: 1.5; } }
