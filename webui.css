@@ -1221,3 +1221,55 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
   #webui .w-card.wentry { display: flex !important; }
   #webui .w-card.wentry .w-amount-row { justify-content: center; padding: 30px 26px 8px; }
 }
+
+/* ===== Calm palette (v226): one soft butter accent (paler than the mascot), neutral cards everywhere else,
+   muted colours only where they carry meaning (spent / received / travel / transfer, chart slices) ===== */
+:root body.webui.webui {
+  --brand: #EFDC9A;
+  --exp: #E8A27E; --inc: #8FCDA8; --trv: #9BB0E0; --trf: #BEB4DF;
+  --c-exp: #E8A27E; --c-inc: #8FCDA8;
+  --peach: #EFDC9A; --pink: #EFDC9A; --lav: #EFDC9A; --sky: #EFDC9A; --mint: #EFDC9A;
+  --s1: #E6CF7A; --s2: #E2A587; --s3: #9BB0E0; --s4: #BEB4DF; --s5: #93C9A9; --s6: #DDB0C4;
+}
+:root[data-theme="light"] body.webui.webui { --brand: #F2E2A4; --exp: #C9744A; --inc: #3E9466; --trv: #5873B8; --trf: #7E70B5; --c-exp: #C9744A; --c-inc: #3E9466; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body.webui.webui { --brand: #F2E2A4; --exp: #C9744A; --inc: #3E9466; --trv: #5873B8; --trf: #7E70B5; --c-exp: #C9744A; --c-inc: #3E9466; } }
+
+/* Home */
+#webui .w-home-hi .hl.o { background: var(--lem); }
+#webui .w-home-hi .hl.p { background: var(--chip); color: var(--text); }
+#webui .w-week .wd.today, #webui .w-qa.y .qi { background: var(--lem); color: #1B1B1F; }
+#webui .w-hc.bal { background: var(--lem); }
+#webui .w-hc.bud, #webui .w-hc.due { background: var(--card); color: var(--text); }
+#webui .w-hc.bud .bars i { background: var(--lem); }
+#webui .w-hc.bud .bars i.f { background: var(--chip); }
+#webui .w-sec-h .act { color: var(--lem-text, var(--lem)); }
+#webui .w-hrow .ti { background: var(--chip) !important; color: var(--text); }
+#webui .w-hrow .a.income, #webui .w-fpill .fv.income { color: var(--inc); }
+
+/* page heroes: all the same soft butter */
+#webui .w-main .w-lcard, #webui .w-main .w-hero { background: var(--lem) !important; }
+#webui .w-main[data-page^="person-"] .w-pcenter, #webui .w-main[data-page="txn"] .w-pcenter { background: var(--card); color: var(--text); box-shadow: none; }
+#webui .w-tile, #webui .w-tiles > .w-tile:nth-child(n) { background: var(--card); color: var(--text); }
+#webui .w-banner { background: var(--card); color: var(--text); }
+#webui .w-sheet .w-group:has(> .w-row.field.bigrow), #webui .w-sheet .w-row.field.bigrow { background: var(--chip); }
+
+/* entry detail, profile, tax, QR, fare */
+#webui .w-txhero.t-expense, #webui .w-txhero.t-income, #webui .w-txhero.t-transfer, #webui .w-txhero.t-travel { --hc: var(--card); --hi: var(--text); }
+#webui .w-txhero .pic { background: var(--lem); color: #1B1B1F; }
+#webui .w-txhero.t-expense .pb { color: var(--exp); } #webui .w-txhero.t-income .pb { color: var(--inc); }
+#webui .w-twin.txb .tw.y, #webui .w-prof .w-av-big.ini { background: var(--lem); }
+#webui .w-pstats > div, #webui .w-pstats .c0, #webui .w-pstats .c1, #webui .w-pstats .c2 { background: var(--card); color: var(--text); }
+#webui .w-pgoals .g { background: var(--card) !important; color: var(--text); }
+#webui .w-pgoals .tr { background: var(--chip); } #webui .w-pgoals .tr i { background: var(--lem); }
+#webui .w-taxhero { background: var(--lem); }
+#webui .w-taxhero .f.must { color: var(--lem); }
+.w-qrfull.v2 .w-qrcard { background: var(--lem) !important; color: #1B1B1F !important; }
+.w-qrfull.v2 .pp { background: #1B1B1F; color: var(--lem); }
+.w-qrbtns .w-btn.y, .w-qrbtns .w-btn.y:not(#x), .w-fswap { background: var(--lem) !important; }
+.w-farecard { background: var(--lem); color: #1B1B1F; }
+.w-fst2.from .dot { border-color: var(--trv); } .w-fst2.to .dot { background: var(--exp); }
+.w-picker .opt .wi { color: var(--lem-text, var(--lem)); }
+#webui .w-switch:checked { background: var(--lem); }
+/* letter tiles (tools, settings): neutral instead of a rainbow */
+#webui .ic.tile.dl { --tile: var(--chip) !important; background: var(--chip) !important; color: var(--text) !important; }
+#webui .w-qrbtns .w-btn:not(.y), .w-qrbtns .w-btn.g:not(.y) { background: var(--chip2) !important; color: var(--text) !important; }

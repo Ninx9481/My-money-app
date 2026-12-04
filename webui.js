@@ -1079,7 +1079,7 @@
   }
 
   /* ---------- list screens ---------- */
-  const PASTEL = ['#F7D84A', '#8EC5F0', '#F3A99A', '#B79CF2', '#7FD1B9'];
+  const PASTEL = ['#EFDC9A', '#E4DED2', '#E9DCC4', '#DDD8CC', '#E6E0C8'];
   const pastel = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % PASTEL.length; return PASTEL[k]; };
   const initialOf = t => { t = String(t || '?').trim(); let g = t.slice(0, 1); try { const sg = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map(x => x.segment); g = sg.length > 1 && /^[เแโใไ]$/.test(sg[0]) ? sg[1] : sg[0]; } catch (e) { /* older browsers: first character */ } if (g && g.length > 1 && /^[\u0E01-\u0E2E]/.test(g)) g = g[0];   // Thai: the consonant without its vowel or tone mark
     return (g || '?').toUpperCase(); };
@@ -1173,7 +1173,7 @@
     return null;
   }
 
-  const DCOL = ['#7ED9A6', '#FF8A4C', '#C3B4FA', '#5E8BFF', '#F7D24A', '#F6A6C8'];
+  const DCOL = ['#93C9A9', '#E2A587', '#BEB4DF', '#9BB0E0', '#E6CF7A', '#DDB0C4'];
   const dcol = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % DCOL.length; return DCOL[k]; };
 
   /* Profile (web): photo and name, three numbers, savings goals, tools */
