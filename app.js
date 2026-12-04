@@ -793,7 +793,7 @@ function txPageModel(colors) {
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const kindName = t.type === 'transfer' ? 'Transfer' : t.type === 'income' ? 'Income' : t.travel ? 'Travel' : 'Expense';
-  const secs = [{ rows: [{ type: 'hero', mas: 'smile', small: isSplit(t) ? (th ? 'แบ่งหลายหมวด' : 'Split') : info.title, big: sign + baht(t.amount), neg: t.type === 'expense', sub: F_FULL.format(parseYmd(t.date)) }] }];
+  const secs = [{ rows: [{ type: 'hero', mas: 'smile', icon: window.WEBUI ? info.icon : undefined, small: isSplit(t) ? (th ? 'แบ่งหลายหมวด' : 'Split') : info.title, big: sign + baht(t.amount), neg: t.type === 'expense', sub: F_FULL.format(parseYmd(t.date)) }] }];
   const L1 = (title, value) => ({ type: 'row', title, value, vk: 'muted', light: true });
   const rows = [L1('Type', kindName)];
   if (t.type === 'transfer') { rows.push(L1('From', end(t.method === 'cash', t.account))); rows.push(L1('To', end(t.sub === TO_CASH, t.sub))); }
@@ -3563,11 +3563,20 @@ function netWorthSection() {
     footer: th ? 'ความมั่งคั่งสุทธิ = เงินในบัญชีและเงินสด + เงินที่เพื่อนค้างคุณ − เงินที่คุณค้างเพื่อน − ยอดค้างบัตรเครดิต ส่วนเดือนก่อนๆ คำนวณย้อนจากตอนนี้ด้วยรายรับและรายจ่ายของคุณ'
       : 'Net worth = accounts & cash + what friends owe you − what you owe friends − credit card balances. Past months are worked back from today’s figure using your income and expenses.', rows };
 }
+function sevenDaySpend() {
+  const th = curLang() === 'th', days = [], sums = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(ymd(d)); sums.push(0); }
+  tx.forEach(t => { if (t.type !== 'expense') return; const k = days.indexOf(t.date); if (k >= 0) sums[k] += Number(t.amount) || 0; });
+  const total = Math.round(sums.reduce((a, b) => a + b, 0) * 100) / 100;
+  return { type: 'spark', title: th ? 'ใช้จ่าย 7 วัน' : 'Spent, 7 days', value: baht(total), bars: sums.map(v => Math.round(v * 100) / 100), hi: sums.indexOf(Math.max(...sums)), labels: days.map(k => String(parseYmd(k).getDate())) };
+}
 function balanceSections() {
   const list = balances();
   const total = Math.round(list.reduce((s, r) => s + r.bal, 0) * 100) / 100;
+  const spark = window.WEBUI ? sevenDaySpend() : null;   // web only: the iPhone app ignores it
   return [
     { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: list.length > 1 ? 'Across ' + list.length + ' places' : '' }] },
+    ...(spark ? [{ rows: [spark] }] : []),
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
       rows: list.map(r => ({ type: 'row', id: r.key, tap: true, title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
         value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) },

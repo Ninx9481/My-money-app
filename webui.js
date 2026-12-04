@@ -57,7 +57,7 @@
     return el;
   }
   const ICON = {
-    backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', repeat: '<path d="M4 11V9a3 3 0 013-3h11l-3-3M20 13v2a3 3 0 01-3 3H6l3 3"/>',
     people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5M16 5.2a3.2 3.2 0 010 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
@@ -81,6 +81,9 @@
 
   /* ---------- shell ---------- */
   document.body.classList.add('webui');
+  /* the web app is light only: keep the page in light mode whatever the system or the saved setting says */
+  const forceLight = () => { const r = document.documentElement; if (r.getAttribute('data-theme') !== 'light') r.setAttribute('data-theme', 'light'); };
+  forceLight(); new MutationObserver(forceLight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const root = h('div', { id: 'webui' });
   const topBar = h('header', { class: 'w-top' });
   const main = h('main', { class: 'w-main' });
@@ -851,7 +854,7 @@
     const amtN = Number(String(e.fill !== undefined && !prevAmount ? '' : prevAmount).replace(/,/g, '')) || 0;
     const addMood = !prevAmount ? 'sleepy' : amtN >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad';
     const addLm = h('span', { class: 'w-add-lm', html: lemonSVG(addMood, lemonOpts()) });
-    card.appendChild(h('div', { class: 'w-amount-row' }, h('span', { class: 'wbaht', text: '฿' }), amt, addLm));
+    card.appendChild(h('div', { class: 'w-amount-row', 'data-l': L('Amount') }, h('span', { class: 'wbaht', text: '฿' }), amt, addLm));
     const moodNow = () => { const v = amt.value, n = Number(String(v).replace(/,/g, '')) || 0, m = !v ? 'sleepy' : n >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad'; if (addLm.dataset.m !== m) { addLm.dataset.m = m; addLm.innerHTML = lemonSVG(m, lemonOpts()); } addLm.classList.toggle('off', amt.value.length > 8); };
     addLm.dataset.m = addMood; amt.addEventListener('input', moodNow);
     entryEl.amount = amt;
@@ -898,9 +901,67 @@
   const PASTEL = ['#F7D84A', '#8EC5F0', '#F3A99A', '#B79CF2', '#7FD1B9'];
   const pastel = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % PASTEL.length; return PASTEL[k]; };
   const initialOf = t => { t = String(t || '?').trim(); let g = t.slice(0, 1); try { const sg = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map(x => x.segment); g = sg.length > 1 && /^[เแโใไ]$/.test(sg[0]) ? sg[1] : sg[0]; } catch (e) { /* older browsers: first character */ } return (g || '?').toUpperCase(); };
-  const SET_ICONS = [[/appearance|หน้าตา|ธีม/i, '🎨'], [/starting|ตั้งต้น|เริ่มต้น/i, '💰'], [/credit|บัตร/i, '💳'], [/account|บัญชี/i, '🏦'], [/expense|รายจ่าย/i, '🧾'], [/income|รายรับ/i, '💵'], [/travel|ทริป|เดินทาง/i, '✈️'], [/shop|ร้านค้า/i, '🛍️'], [/people|เพื่อน|คน/i, '👥'], [/fare|ค่าโดยสาร/i, '🚇'], [/promptpay|พร้อมเพย์/i, '📱'], [/tax|ภาษี/i, '🧮'], [/help|วิธีใช้|แนะนำ/i, '💡'], [/language|ภาษา/i, '🌐'], [/notif|แจ้งเตือน/i, '🔔'], [/export|ส่งออก/i, '📤'], [/lock|face|ล็อก/i, '🔒']];
+  const SET_ICONS = [[/appearance|หน้าตา|ธีม|การแสดงผล/i, '🎨'], [/starting|ตั้งต้น|เริ่มต้น/i, '💰'], [/credit|บัตร/i, '💳'], [/account|บัญชี/i, '🏦'], [/expense|รายจ่าย/i, '🧾'], [/income|รายรับ/i, '💵'], [/travel|ทริป|เดินทาง/i, '✈️'], [/shop|ร้านค้า/i, '🛍️'], [/people|เพื่อน|คน/i, '👥'], [/fare|ค่าโดยสาร|ผู้โดยสาร/i, '🚇'], [/promptpay|พร้อมเพย์/i, '📱'], [/tax|ภาษี/i, '🧮'], [/help|วิธีใช้|แนะนำ/i, '💡'], [/language|ภาษา/i, '🌐'], [/notif|แจ้งเตือน/i, '🔔'], [/export|ส่งออก/i, '📤'], [/lock|face|ล็อก/i, '🔒']];
   const setIcon = t => { for (const [re, ic] of SET_ICONS) if (re.test(t)) return ic; return '⚙️'; };
   const fmtVk = vk => ({ neg: 'exp', expense: 'exp', income: 'inc', transfer: 'trf', muted: 'muted' }[vk] || '');
+
+  /* ---------- page-specific layouts (web only): built from the same screen model the iPhone app draws ---------- */
+  const heroOf = sec => (sec.rows || []).length === 1 && sec.rows[0].type === 'hero' ? sec.rows[0] : null;
+  function lemonCard(r, extra) {
+    const c = h('div', { class: 'w-lcard' },
+      h('div', { class: 'lc-m' }, h('div', { class: 'lc-s', text: r.small || '' }), h('div', { class: 'lc-b' + (r.neg ? ' neg' : ''), text: r.big || '' }),
+        r.sub ? h('span', { class: 'lc-chip', text: r.sub }) : null, extra && extra.btn ? extra.btn : null),
+      extra && extra.side ? extra.side : (r.mas ? h('span', { class: 'lc-lm' }, lemon(r.mas, 64)) : null));
+    return h('section', { class: 'w-sec' }, c);
+  }
+  function buildSpecial(model, sec, si) {
+    const pg = String(model.page || ''), hero = heroOf(sec), secs = model.sections || [], rows = sec.rows || [];
+    if (hero && pg.indexOf('person-') === 0) {
+      const name = (document.querySelector('.w-top h1') || {}).textContent || pg.slice(7);
+      return h('section', { class: 'w-sec w-pcenter' }, h('span', { class: 'pav', style: 'background:' + pastel(name), text: initialOf(name) }),
+        h('div', { class: 'ps', text: hero.small || '' }), h('div', { class: 'pb' + (hero.neg ? ' neg' : ''), text: hero.big || '' }), hero.sub ? h('div', { class: 'pu', text: hero.sub }) : null);
+    }
+    if (hero && pg === 'txn') {
+      return h('section', { class: 'w-sec w-pcenter' }, h('span', { class: 'pic', style: 'background:' + pastel(hero.small), text: hero.icon || initialOf(hero.small) }),
+        h('div', { class: 'pb' + (hero.neg ? ' neg' : ''), text: hero.big || '' }), h('div', { class: 'ps', text: hero.small || '' }), hero.sub ? h('div', { class: 'pu', text: hero.sub }) : null);
+    }
+    if (hero && pg === 'subs') {
+      const up = secs.flatMap(x => x.rows || []).find(r => r.type !== 'hero' && r.button && r.button.title);
+      if (!up) return lemonCard(hero);
+      const btn = h('button', { class: 'lc-btn', text: up.button.title, onclick: () => send('screen', 'button', up.button.id) });
+      return lemonCard({ small: up.caption || hero.small, big: up.title + ' ' + (up.value || ''), sub: hero.small + ' ' + hero.big, mas: hero.mas }, { btn });
+    }
+    if (hero && pg === 'debts') {
+      const owed = secs.flatMap(x => x.rows || []).filter(r => String(r.id || '').indexOf('p:') === 0 && r.vk === 'income');
+      const btn = h('button', { class: 'lc-btn', text: L('Split bill'), onclick: () => send('screen', 'action', 'add') });
+      const side = h('div', { class: 'lc-col' }, owed.slice(0, 3).map(r => h('button', { class: 'cav', style: 'background:' + pastel(r.title), 'aria-label': r.title, text: initialOf(r.title), onclick: () => send('screen', 'row', r.id) })),
+        h('button', { class: 'cav add', 'aria-label': L('Add'), onclick: () => send('screen', 'action', 'add') }, svg('plus', false, 20)));
+      return lemonCard(hero, { btn, side });
+    }
+    if (hero && pg === 'summary-balance') {
+      const s = lemonCard(hero);
+      s.firstChild.classList.add('wq');
+      s.firstChild.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'people', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
+        h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
+      return s;
+    }
+    if (hero) return lemonCard(hero);
+    if (pg.indexOf('person-') === 0 && rows.length === 2 && rows.every(r => r.type === 'button')) {
+      const ask = rows.find(r => r.id === 'paylink'), paid = rows.find(r => r.id === 'paidall');
+      if (ask && paid) return h('section', { class: 'w-sec' }, h('div', { class: 'w-twin' },
+        h('button', { class: 'tw y', onclick: () => send('screen', 'button', ask.id) }, svg('bell', false, 18), h('span', { text: ask.title })),
+        h('button', { class: 'tw', onclick: () => send('screen', 'button', paid.id), text: paid.title })), sec.footer ? h('div', { class: 'w-sec-f', text: sec.footer }) : null);
+    }
+    if (pg === 'goal' && rows.length === 1 && rows[0].type === 'bar' && rows[0].mas === 'goal') {
+      const r = rows[0], w = Math.min(1, Math.max(0, r.w || 0)), C = 2 * Math.PI * 80;
+      const mood = r.k === 'ok' ? 'love' : w < 0.1 ? 'sleepy' : w >= 0.5 ? 'wave' : 'smile';
+      return h('section', { class: 'w-sec w-gbig' }, h('div', { class: 'ring', html: '<svg viewBox="0 0 200 200" width="200" height="200"><circle cx="100" cy="100" r="80" fill="none" stroke="var(--chip)" stroke-width="22"/><circle cx="100" cy="100" r="80" fill="none" stroke="var(--lem)" stroke-width="22" stroke-linecap="round" stroke-dasharray="' + (C * w).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 100 100)"/></svg>' },
+        h('div', { class: 'in' }, lemon(mood, 54, r.k === 'ok' ? { celebrate: true } : null), h('b', { text: Math.round(w * 100) + '%' }))),
+        h('div', { class: 'gv', text: r.value || '' }), r.note ? h('div', { class: 'gn', text: r.note }) : null);
+    }
+    return null;
+  }
+
   function renderListInto(container, model, opts) {
     const st = container.scrollTop;
     container.textContent = '';
@@ -912,9 +973,12 @@
       s.addEventListener('input', () => send('screen', 'search', s.value));
       list.appendChild(s);
     }
-    const isBal = model.page === 'summary-balance', heroIdx = (model.sections || []).findIndex(sc => (sc.rows || []).some(r => r.type === 'hero'));
+    const isBal = model.page === 'summary-balance', heroIdx = (model.sections || []).findIndex(sc => (sc.rows || []).some(r => r.type === 'hero')), sparkOn = isBal && (model.sections || []).some(sc => (sc.rows || []).some(r => r.type === 'spark')) ? 1 : 0;
     (model.sections || []).forEach((sec, si) => {
-      const wrap = h('section', { class: 'w-sec' });
+      const special = edit ? null : buildSpecial(model, sec, si);
+      if (special === false) return;
+      if (special) { list.appendChild(special); return; }
+      const wrap = h('section', { class: 'w-sec' + (model.page === 'recent' ? ' mini' : '') + (/^(txn|goal)$/.test(model.page) ? ' dash' : '') });
       if (sec.header) {
         const hd = h('div', { class: 'w-sec-h' }, h('span', { text: sec.header.title || '' }));
         if (sec.header.action) hd.appendChild(h('button', { class: 'act', text: sec.header.action.title, onclick: () => send('screen', 'action', sec.header.action.id) }));
@@ -924,9 +988,9 @@
       const rows = sec.rows || [];
       const bare = rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass));
       const pg = model.page;
-      const isAcc = isBal && si === heroIdx + 1 && rows.length && !edit;
-      const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0);
-      const isNw = isBal && si === heroIdx + 2 && rows.some(r => r.type === 'row') && !edit;
+      const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit;
+      const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');
+      const isNw = isBal && si === heroIdx + 2 + sparkOn && rows.some(r => r.type === 'row') && !edit;
       const ctxr = { edit, i: 0, lastMove: -1, rows, model };
       let card;
       if (isAcc) {
@@ -936,7 +1000,7 @@
       } else if (isPeople) {
         card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
           h('span', { class: 'fav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
-          h('span', { class: 'fn', text: r.title }), h('span', { class: 'fv ' + fmtVk(r.vk), text: r.value }))));
+          h('span', { class: 'fn', text: r.title }), h('span', { class: 'fv ' + fmtVk(r.vk), text: r.value }), r.vk === 'income' ? h('span', { class: 'fb' }, svg('bell', false, 14)) : null)));
       } else if (isNw) {
         const plain = rows.filter(r => r.type === 'row'), nw = plain[plain.length - 1], parts = plain.slice(0, -1), chart = rows.find(r => r.type === 'chart');
         card = h('div', { class: 'w-nw' },
@@ -1022,15 +1086,27 @@
         const tapBar = r.tap ? { class: 'w-bar tap', role: 'button', tabindex: '0', onclick: () => send('screen', 'row', id) } : { class: 'w-bar' };
         const bm = r.mas === 'goal' ? (k === 'ok' ? 'love' : (r.w || 0) < 0.1 ? 'sleepy' : (r.w || 0) >= 0.5 ? 'wave' : 'smile') : r.mas === 'budget' ? (k === 'over' ? 'tears' : k === 'warn' ? 'worried' : 'smile') : '';
         if (bm) tapBar.class += ' has-lm';
+        if (r.mas === 'goal') {
+          const w = Math.min(1, Math.max(0, r.w || 0)), C = 2 * Math.PI * 27;
+          const ring = h('span', { class: 'w-ring', html: '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--chip)" stroke-width="8"/><circle cx="32" cy="32" r="27" fill="none" stroke="var(--lem)" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * w).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/></svg>' }, h('b', { text: Math.round(w * 100) + '%' }));
+          const g = h('div', { class: 'w-goal' + (r.tap ? ' tap' : '') }, ring, h('div', { class: 'gm' }, h('div', { class: 'gt', text: r.title || '' }), h('div', { class: 'gv', text: r.value || '' }), r.note ? h('div', { class: 'gn k-' + k, text: r.note }) : null), bm ? h('span', { class: 'gl' }, lemon(bm, 40, k === 'ok' ? { celebrate: true } : null)) : null);
+          if (r.tap) { g.setAttribute('role', 'button'); g.tabIndex = 0; g.addEventListener('click', () => send('screen', 'row', id)); }
+          return g;
+        }
         return h('div', tapBar,
           bm ? h('span', { class: 'w-bar-lm' }, h('i', { class: 'hill' }), lemon(bm, 46, r.mas === 'goal' && k === 'ok' ? { celebrate: true } : null)) : null,
           h('div', { class: 'wtop' }, h('span', { class: 'n', text: r.title || '' }), h('span', { class: 'v', text: r.value || '' })),
           h('div', { class: 'wtrack' }, h('i', { class: 'k-' + k, style: 'width:' + Math.round(Math.min(1, Math.max(0, r.w || 0)) * 1000) / 10 + '%' })),
           r.note ? h('div', { class: 'note k-' + k, text: r.note }) : null);
       }
+      case 'spark': {
+        const mx = Math.max(1, ...(r.bars || [0]));
+        return h('div', { class: 'w-spark' }, h('div', { class: 'sh' }, h('span', { text: r.title || '' }), h('b', { text: r.value || '' })),
+          h('div', { class: 'sb' }, (r.bars || []).map((v, i) => h('span', { class: 'sc' + (i === r.hi && v > 0 ? ' hi' : '') }, h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 100)) + '%' }), h('em', { text: (r.labels || [])[i] || '' })))));
+      }
       case 'stack': return renderStack(r);
       case 'chart': return renderChart(r);
-      case 'field': return renderField(r);
+      case 'field': return String(r.id || '').indexOf('ds:') === 0 ? renderShare(r, ctx) : renderField(r);
       case 'switch': {
         const cb = h('input', { type: 'checkbox', class: 'w-switch', 'data-rid': id });
         cb.checked = !!r.on;
@@ -1055,6 +1131,7 @@
     const inner = [];
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
     if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: r.icon }));
+    else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(h('span', { class: 'ic tile owe', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
     else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: setIcon(r.title) }));
     else if (!ctx.edit && r.value != null && !r.chevron && r.title && !r.light) {
       let hs = 0; for (const ch of String(r.title)) hs = (hs * 31 + ch.charCodeAt(0)) % 6;
@@ -1168,6 +1245,19 @@
     return wrap;
   }
 
+  /* split bill: one slider per friend (0 → the whole bill), with the exact amount still typed in the box */
+  function renderShare(r, ctx) {
+    const id = r.id, name = r.title || '';
+    let total = 0;
+    ((ctx.model && ctx.model.sections) || []).forEach(sc => (sc.rows || []).forEach(x => { if (x.id === 'damt') total = Number(String(x.value || '').replace(/,/g, '')) || 0; }));
+    const inp = h('input', { class: 'sv', type: 'text', inputmode: 'decimal', placeholder: r.placeholder || '0.00', 'data-rid': id, value: r.value || '' });
+    const rng = h('input', { type: 'range', class: 'w-range', min: '0', max: String(Math.max(1, Math.round(total))), step: '1', value: String(Math.round(Number(r.value) || 0)), 'aria-label': name, style: '--c:' + pastel(name) });
+    const paint = () => { const mx = Number(rng.max) || 1; rng.style.setProperty('--p', Math.min(100, (Number(rng.value) || 0) / mx * 100) + '%'); };
+    inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^\d.,]/g, ''); rng.value = String(Math.round(Number(inp.value) || 0)); paint(); send('screen', 'field', { id, v: inp.value }); });
+    rng.addEventListener('input', () => { inp.value = rng.value === '0' ? '' : rng.value; paint(); send('screen', 'field', { id, v: inp.value }); });
+    paint();
+    return h('div', { class: 'w-share' }, h('div', { class: 'shh' }, h('span', { class: 'av', style: 'background:' + pastel(name), text: initialOf(name) }), h('span', { class: 'nm', text: name }), h('span', { class: 'bt', text: '฿' }), inp), rng);
+  }
   function renderField(r) {
     const id = r.id || '';
     const kb = r.kbd || 'text';
