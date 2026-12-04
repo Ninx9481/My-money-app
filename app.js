@@ -1705,14 +1705,54 @@ const txOutLocal = o => ({ id: String(o.id || ''), date: String(o.date || '').sl
   amount: Number(o.amount) || 0, method: o.method === 'cash' ? 'cash' : 'account', account: String(o.account || ''), category: String(o.category || ''),
   sub: String(o.sub || ''), note: String(o.note || ''), travel: Number(o.travel) ? 1 : 0, createdAt: String(o.createdAt || ''),
   ...(Array.isArray(o.splits) && o.splits.length > 1 && o.type === 'expense' ? { splits: o.splits.map(p => ({ c: String(p.c || ''), a: Number(p.a) || 0 })) } : {}) });
+/* ---- import from Meowjot (เหมียวจด) CSV: Date,Time,Type,Category,Tag,Amount,Note,Payment method,Pay from,Receiving bank,Receiver ---- */
+const isMeowjot = rows => { const h = (rows[0] || []).map(x => x.trim().toLowerCase()); return ['date', 'type', 'amount', 'pay from', 'receiver'].every(k => h.includes(k)); };
+const MJ_ICON = { 'Transport & car': '🚗', 'Necessities': '🧴', 'Home & utilities': '🏠', 'Transfers': '🔁', 'Travel': '🧳', 'Pets': '🐾', 'Family': '👪', 'Beauty': '💄', 'Clothes': '👕', 'Insurance': '🛡️', 'Investment': '📈', 'Bonus': '🎉' };
+function fromMeowjot(rows) {
+  const head = rows[0].map(x => x.trim().toLowerCase()), col = k => head.indexOf(k);
+  const get = (r, k) => { const i = col(k); const v = i < 0 ? '' : String(r[i] || '').trim(); return v === '-' ? '' : v; };
+  const haveAcc = new Set(accountNames()), newAccounts = [];
+  const catNames = mode => listFor(mode).map(x => parseItem(x).name);
+  const newCats = [], newCatItems = [];
+  const useAcc = n => { if (n && !haveAcc.has(n)) { haveAcc.add(n); newAccounts.push(n); } return n; };
+  const useCat = (mode, n) => { if (!n) return ''; const hit = catNames(mode).find(c => c.toLowerCase() === n.toLowerCase()); if (hit) return hit;
+    if (!newCatItems.some(([m, it]) => m === mode && parseItem(it).name === n)) { newCatItems.push([mode, (MJ_ICON[n] || '🏷️') + ' ' + n]); newCats.push(n); } return n; };
+  // income has no account in the file: use the account the file pays from most
+  const freq = {}; rows.slice(1).forEach(r => { const a = get(r, 'pay from'); if (a) freq[a] = (freq[a] || 0) + 1; });
+  const mainAcc = Object.keys(freq).sort((x, y) => freq[y] - freq[x])[0] || accountNames()[0] || '';
+  const seen = {}; let personTransfers = 0;
+  const hash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const list = rows.slice(1).map(r => {
+    const dm = get(r, 'date').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!dm) return null;
+    let y = Number(dm[3]); if (y > 2400) y -= 543;
+    const date = y + '-' + pad(Number(dm[2])) + '-' + pad(Number(dm[1])), time = get(r, 'time') || '00:00';
+    const amount = Math.abs(Number(get(r, 'amount').replace(/[,\s฿]/g, ''))) || 0; if (!amount) return null;
+    const type = get(r, 'type').toLowerCase(), cat = get(r, 'category'), tag = get(r, 'tag');
+    const receiver = get(r, 'receiver'), note0 = get(r, 'note'), payFrom = get(r, 'pay from'), recvBank = get(r, 'receiving bank');
+    const cash = /cash|เงินสด/i.test(get(r, 'payment method'));
+    const note = [receiver, note0, tag ? '#' + tag : ''].filter(Boolean).join(' · ');
+    const key = [date, time, type, amount, receiver, note0, payFrom].join('|'); seen[key] = (seen[key] || 0) + 1;
+    const t = { id: 'mj' + hash(key) + (seen[key] > 1 ? '-' + seen[key] : ''), date, amount, note, travel: 0, sub: '', createdAt: new Date(date + 'T' + time + ':00').toISOString() };
+    if (/^income|รายรับ/.test(type)) Object.assign(t, { type: 'income', method: 'account', account: useAcc(recvBank || mainAcc), category: useCat('income', cat) });
+    else if (/^transfer|โอน/.test(type) && recvBank) Object.assign(t, { type: 'transfer', method: cash ? 'cash' : 'account', account: cash ? '' : useAcc(payFrom || mainAcc), sub: useAcc(recvBank), category: '' });
+    else {
+      if (/^transfer|โอน/.test(type)) personTransfers++;
+      Object.assign(t, { type: 'expense', method: cash ? 'cash' : 'account', account: cash ? '' : useAcc(payFrom || mainAcc), category: useCat('expense', cat || (/^transfer|โอน/.test(type) ? 'Transfers' : '')) });
+    }
+    return cleanTx(t);
+  }).filter(Boolean);
+  return { list, newAccounts, newCats, newCatItems, personTransfers };
+}
 async function importData(name, text) {
-  let list = [], newSettings = null, kind = '';
+  let list = [], newSettings = null, kind = '', meow = null;
   const raw = String(text || '').replace(/^﻿/, '').trim();
   try {
     if (raw[0] === '{') {
       const j = JSON.parse(raw);
       if (j.app !== 'lemoney' || !Array.isArray(j.tx)) throw new Error('bad');
       list = j.tx.map(cleanTx).filter(Boolean); newSettings = j.settings && typeof j.settings === 'object' ? j.settings : null; kind = 'backup';
+    } else if (isMeowjot(parseCsv(raw))) {
+      const mj = fromMeowjot(parseCsv(raw)); list = mj.list; kind = 'meowjot'; meow = mj;
     } else {
       const rows = parseCsv(raw); const head = (rows[0] || []).map(x => x.trim());
       if (!head.includes('id') || !head.includes('date') || !head.includes('amount')) throw new Error('bad');
@@ -1723,6 +1763,21 @@ async function importData(name, text) {
   const have = new Set(tx.map(t => t.id));
   const add = list.filter(t => !have.has(t.id));
   const msg = (kind === 'backup' ? 'Backup from the file: ' + list.length + ' entries (' + add.length + ' not here yet).\nYour settings, lists and debts will be replaced by the ones in the file.' : add.length + ' of ' + list.length + ' entries are new and will be added.') + '\nEntries that already exist are kept as they are.';
+  if (kind === 'meowjot') {
+    const th = curLang() === 'th', extra = meow.newAccounts.length + meow.newCats.length;
+    const m2 = th ? 'ไฟล์จากเหมียวจด: ' + list.length + ' รายการ (ใหม่ ' + add.length + ')' + (meow.newAccounts.length ? '\nบัญชีที่จะเพิ่ม: ' + meow.newAccounts.join(', ') : '') + (meow.newCats.length ? '\nหมวดที่จะเพิ่ม: ' + meow.newCats.join(', ') : '') + (meow.personTransfers ? '\nการโอนให้คนอื่น ' + meow.personTransfers + ' รายการ จะบันทึกเป็นรายจ่ายหมวด Transfers' : '')
+      : 'Meowjot file: ' + list.length + ' entries (' + add.length + ' new).' + (meow.newAccounts.length ? '\nAccounts to add: ' + meow.newAccounts.join(', ') : '') + (meow.newCats.length ? '\nCategories to add: ' + meow.newCats.join(', ') : '') + (meow.personTransfers ? '\n' + meow.personTransfers + ' transfers to other people are saved as expenses in Transfers.' : '');
+    const r2 = await askAlert(th ? 'นำเข้าจากเหมียวจด?' : 'Import from Meowjot?', m2, [{ id: 'ok', title: th ? 'นำเข้า' : 'Import' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+    if (r2 !== 'ok') return;
+    if (extra) {
+      settings.accounts = (settings.accounts || []).concat(meow.newAccounts);
+      meow.newCatItems.forEach(([mode, item]) => { settings[mode] = (settings[mode] || []).concat([item]); });
+      saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings });
+    }
+    if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); }
+    saveQueue(); render(); toast((th ? 'นำเข้าแล้ว ' : 'Imported ') + add.length + (th ? ' รายการ' : ' entries')); sync();
+    return;
+  }
   const r = await askAlert('Restore from ' + name + '?', msg, [{ id: 'ok', title: 'Restore' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'ok') return;
   if (add.length) {
