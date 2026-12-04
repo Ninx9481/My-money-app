@@ -806,3 +806,151 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-sheet .w-group:has(> .w-row.field.bigrow) { margin: 0 2px; }
 .w-gbig .ring > svg { position: absolute; inset: 0; width: 200px; height: 200px; }
 .w-gbig .ring .in svg { position: static !important; inset: auto !important; }
+
+/* ===== Lemoney 3 (v220): playful dark. Near-black ground, pastel cards with dark ink, Fraunces headings, floating glass tab bar.
+   The web app is dark only (webui.js keeps data-theme="dark"); the colour skin picks the accent. ===== */
+:root body.webui.webui {
+  --bg: #141416; --card: #1F1F23; --chip: #2B2A30; --line: #2B2A30; --text: #F4F1EA; --muted: #A09C94;
+  --exp: #FF8A4C; --inc: #7ED9A6; --trv: #5E8BFF; --trf: #C3B4FA; --brand: #F7D24A; --accent: var(--lem);
+  --lem: var(--brand); --lem-ink: #1B1B1F; --cap: rgba(44, 44, 48, .82); --shadow: none;
+  --peach: #F4C08A; --pink: #F6A6C8; --lav: #C3B4FA; --sky: #5E8BFF; --mint: #7ED9A6; --cream: #F4F1EA; --ink: #1B1B1F;
+  --s1: #F7D24A; --s2: #FF8A4C; --s3: #5E8BFF; --s4: #C3B4FA; --s5: #7ED9A6; --s6: #F6A6C8; --s-other: #6E6A64; --c-exp: #FF8A4C; --c-inc: #7ED9A6;
+  --disp: Fraunces, "Noto Serif Thai", Georgia, serif;
+  color-scheme: dark;
+  font-family: Inter, -apple-system, "Segoe UI", "Noto Sans Thai", system-ui, sans-serif;
+}
+:root[data-skin="mint"] body.webui.webui { --brand: #7ED9A6; }
+:root[data-skin="peach"] body.webui.webui { --brand: #FF8A4C; }
+:root[data-skin="sky"] body.webui.webui { --brand: #8DB0FF; }
+:root[data-skin="lavender"] body.webui.webui { --brand: #C3B4FA; }
+
+/* type: serif display for titles and big numbers */
+#webui .w-top h1 { font-family: var(--disp); font-weight: 600; font-size: 30px; letter-spacing: -.2px; }
+#webui .w-top h1.sub { font-weight: 500; font-size: 20px; }
+#webui .w-ph h1, #webui .w-auth-box .wc h1, #webui .w-tour-card h2, #webui .w-sheet-top h2, #webui .w-alert h3 { font-family: var(--disp); font-weight: 600; letter-spacing: -.3px; }
+#webui .w-lcard .lc-b, #webui .w-pcenter .pb, #webui .w-nwcard .v, #webui .w-gbig .ring b, #webui .w-gbig .gv, #webui .w-hero .wbig,
+#webui .w-amount-row .wbaht, #webui .w-amount, #webui .w-tile .tv, #webui .w-spark .sh b, #webui .w-fare, #webui .w-recap-card .rs { font-family: var(--disp); font-weight: 600; letter-spacing: -.5px; }
+#webui .w-amount-row .wbaht, #webui .w-amount { font-weight: 500; }
+#webui .w-amount-row .wbaht { color: var(--mode, var(--lem)); }
+#webui .w-card.wentry { --mode: var(--exp); }
+#webui .w-card.wentry[data-mode="income"] { --mode: var(--inc); } #webui .w-card.wentry[data-mode="travel"] { --mode: var(--trv); } #webui .w-card.wentry[data-mode="transfer"] { --mode: var(--trf); }
+
+/* surfaces */
+#webui .w-group, #webui .w-tile, #webui .w-nwpart, #webui .w-qrcard, #webui .w-today-card, #webui .w-goal, #webui .w-spark { box-shadow: none; }
+#webui .w-group { border-radius: 24px; background: var(--card); }
+#webui .w-group.bare { background: transparent; }
+#webui .w-row, #webui .w-empty, #webui .w-note-t, #webui .w-share, #webui .w-goal { background: var(--card); }
+#webui .w-sec-h { font-size: 15px; }
+#webui .w-sec-h .act { color: var(--lem); }
+
+/* round icon buttons */
+#webui .w-ib, #webui .w-top .r .w-ib, #webui .w-top .l .w-ib { border-radius: 50%; background: #232326; box-shadow: none; }
+#webui .w-ib.ok { background: var(--lem); color: var(--ink); }
+
+/* segmented controls, chips, pills */
+#webui .w-seg { background: var(--card); box-shadow: none; padding: 4px; }
+#webui .w-seg button { color: #C9C5BD; font-weight: 600; }
+#webui .w-seg button.on, #webui .w-seg.js > button.on, #webui .w-seg.accent button.on { color: var(--ink); }
+#webui .w-chip { background: var(--card); box-shadow: none; color: var(--text); font-weight: 600; }
+#webui .w-chip.on { background: var(--cream); color: var(--ink); }
+#webui .w-pill, #webui .w-fpill .fb { background: var(--lem); color: var(--ink); }
+#webui .w-flines button { background: var(--card); }
+#webui .w-switch { background: #3A393F; } #webui .w-switch:checked { background: var(--mint); } #webui .w-switch::after { background: var(--cream); }
+
+/* primary buttons: accent pills with dark ink */
+#webui .w-save, #webui .w-big.primary, #webui .w-btn.g, #webui .w-twin .tw.y, #webui .w-fareuse, #webui .w-tbtn.go, #webui .w-tour-next { background: var(--lem); color: var(--ink) !important; box-shadow: none; }
+#webui .w-big.soft, #webui .w-twin .tw, #webui .w-btnrow:not(.glass) .w-btn { background: #232326; box-shadow: none; color: var(--text); }
+#webui .w-btn.g.danger { background: transparent !important; color: #FF8F8F !important; box-shadow: inset 0 0 0 1.5px #FF6B6B !important; }
+#webui .w-alert-btns .main, #webui .w-nameok, #webui .w-av-badge { background: var(--lem); color: var(--ink); }
+
+/* inputs */
+#webui .w-in, #webui .w-note, #webui .w-date, #webui .w-search, #webui .w-dsearch { background: var(--card); color: var(--text); border: 0; box-shadow: inset 0 0 0 1.5px var(--line); }
+#webui .w-in { border-radius: 18px; height: 54px; }
+#webui .w-in:focus { box-shadow: inset 0 0 0 1.5px var(--lem); }
+#webui .w-field, #webui .w-share .sv, #webui .w-dsearch input { color: var(--text); }
+#webui input::placeholder { color: #8E8A83; }
+
+/* hero cards: pastel by page, dark ink */
+#webui .w-lcard, #webui .w-hero, #webui .w-nwcard { color: var(--ink); border-radius: 30px; }
+#webui .w-lcard, #webui .w-hero { background: var(--lem); }
+#webui .w-nwcard { background: var(--lem); }
+#webui .w-nwcard .k { color: color-mix(in srgb, var(--ink) 75%, transparent); }
+#webui .w-nwcard .chip { background: var(--ink); color: var(--lem); }
+#webui .w-nwcard .v.neg, #webui .w-lcard .lc-b.neg, #webui .w-hero .wbig.neg { color: #8A1F12; }
+#webui .w-lcard .lc-chip { background: rgba(27, 27, 31, .12); }
+#webui .w-lcard .lc-btn { background: var(--ink); color: var(--cream); border-radius: 16px; box-shadow: 0 6px 14px rgba(0, 0, 0, .3); }
+#webui .w-lcard .lc-col { background: #FFFDFA; }
+#webui .w-lcard .cav.add { background: var(--exp); color: var(--ink); }
+#webui .w-main[data-page="debts"] .w-lcard, #webui .w-main[data-page="debts"] .w-hero { background: var(--peach); box-shadow: 0 14px 30px rgba(0, 0, 0, .35); }
+#webui .w-main[data-page="subs"] .w-lcard, #webui .w-main[data-page="subs"] .w-hero { background: var(--pink); }
+#webui .w-main[data-page="recent"] .w-lcard, #webui .w-main[data-page="recent"] .w-hero { background: var(--lav); }
+#webui .w-main[data-page^="goal"] .w-lcard, #webui .w-main[data-page^="goal"] .w-hero { background: var(--sky); }
+#webui .w-quick .qi { background: rgba(27, 27, 31, .1); color: var(--ink); }
+#webui .w-quick .q { color: var(--ink); }
+
+/* person / entry headers become a peach / pink card */
+#webui .w-main[data-page^="person-"] .w-pcenter { background: var(--peach); color: var(--ink); border-radius: 30px; padding: 22px 18px 20px; box-shadow: 0 14px 30px rgba(0, 0, 0, .35); }
+#webui .w-main[data-page="txn"] .w-pcenter { background: var(--pink); color: #2A1020; border-radius: 30px; padding: 22px 18px 20px; }
+#webui .w-pcenter .ps, #webui .w-pcenter .pu { color: inherit; opacity: .8; }
+#webui .w-pcenter .pav { border: 4px solid #FFFDFA; }
+
+/* account tiles cycle through the pastels */
+#webui .w-tile { border-radius: 24px; padding: 14px; color: var(--ink); background: var(--mint); }
+#webui .w-tiles > .w-tile:nth-child(4n+2) { background: var(--lav); }
+#webui .w-tiles > .w-tile:nth-child(4n+3) { background: var(--peach); }
+#webui .w-tiles > .w-tile:nth-child(4n+4) { background: var(--pink); }
+#webui .w-tile .tn { color: inherit; opacity: .8; }
+#webui .w-tile .tv.exp { color: #8A1F12; }
+#webui .w-tile .tav { background: rgba(255, 255, 255, .55) !important; color: var(--ink); }
+#webui .w-nwpart { background: var(--card); border-radius: 20px; }
+
+/* friends: dark capsules like the bill-splitter mock-up */
+#webui .w-fpill { background: var(--chip); box-shadow: none; border-radius: 999px; }
+#webui .w-fpill .fv.income { color: var(--peach); }
+
+/* charts */
+#webui .w-spark { background: var(--cream); color: var(--ink); border-radius: 30px; }
+#webui .w-spark .sh span, #webui .w-spark .sc em { color: #5A564F; }
+#webui .w-spark .sc i { background: var(--ink); }
+#webui .w-spark .sc.hi i { background: var(--exp); }
+#webui .w-plot .bk.sel { background: rgba(244, 241, 234, .08); }
+#webui .w-bar .wtrack { background: var(--chip); }
+#webui .w-stackbar { gap: 3px; }
+
+/* banners, sheets, alerts, toasts */
+#webui .w-banner { background: var(--pink); color: #2A1020; }
+#webui .w-today { background: color-mix(in srgb, var(--lem) 22%, var(--card)); color: var(--text); }
+#webui .w-sheet { background: var(--bg); border-radius: 32px 32px 0 0; }
+#webui .w-sheet .w-group:has(> .w-row.field.bigrow), #webui .w-sheet .w-row.field.bigrow { background: var(--peach); }
+#webui .w-sheet .w-row.field.bigrow .w-field { color: var(--ink); }
+#webui .w-alert, #webui .w-menu { background: #232326; color: var(--text); }
+#webui .w-toast { background: rgba(44, 44, 48, .95); color: var(--text); border: 1px solid rgba(255, 255, 255, .08); }
+#webui .w-qrcard { background: var(--mint); color: #10261A; border-radius: 34px; }
+#webui .w-qrcard .w-qrhint, #webui .w-qrcard .w-qrid, #webui .w-qrcard .w-qracc { color: inherit; opacity: .8; }
+#webui .w-qrbox { border-radius: 24px; box-shadow: 0 10px 24px rgba(16, 38, 26, .25); }
+#webui .w-range::-webkit-slider-thumb { border-color: var(--bg); box-shadow: 0 4px 10px rgba(0, 0, 0, .4); }
+#webui .w-range::-moz-range-thumb { border-color: var(--bg); }
+
+/* launch cover */
+:root .w-cover, :root .w-cover .cbg { background: #141416 !important; fill: #141416 !important; }
+:root .w-cover .ctx { fill: #F4F1EA !important; }
+
+/* phone: floating glass tab bar */
+@media (max-width: 899px) {
+  #webui .w-main { padding-bottom: 110px; }
+  #webui .w-tabs { position: absolute; left: 0; right: 0; bottom: calc(16px + var(--safe-b)); margin: 0 auto; width: max-content; gap: 6px; padding: 7px;
+    border-radius: 999px; background: var(--cap); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); z-index: 20; }
+  #webui .w-tabs > .w-tab { flex: none; width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 50%; color: #C9C5BD; }
+  #webui .w-tab.on, #webui .w-tab.on:hover { color: var(--ink); }
+  #webui .w-tab-ind { background: var(--cream); border-radius: 50%; }
+  #webui .w-tab .wdot { top: 9px; left: 60%; border: 2px solid #2C2C30; background: var(--exp); }
+}
+
+/* desktop: dark sidebar */
+@media (min-width: 900px) {
+  #webui .w-tabs, #webui .w-tabs.off { background: #18181B; border-right-color: var(--line); }
+  #webui .w-tab.on, #webui .w-side-set.on { background: var(--lem); color: var(--ink); }
+  #webui .w-tab:hover:not(.on), #webui .w-side-set:hover { background: var(--card); }
+  #webui .w-brand .lg { background: var(--lem); color: var(--ink); }
+  #webui .w-brand b { font-family: var(--disp); font-weight: 600; }
+}

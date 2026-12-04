@@ -81,9 +81,15 @@
 
   /* ---------- shell ---------- */
   document.body.classList.add('webui');
-  /* the web app is light only: keep the page in light mode whatever the system or the saved setting says */
-  const forceLight = () => { const r = document.documentElement; if (r.getAttribute('data-theme') !== 'light') r.setAttribute('data-theme', 'light'); };
-  forceLight(); new MutationObserver(forceLight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  /* the web app is dark only (Lemoney 3): keep the page in dark mode whatever the system or the saved setting says,
+     and paint the browser / home-screen status bar to match */
+  const DARK_BG = '#141416';
+  const forceDark = () => {
+    const r = document.documentElement;
+    if (r.getAttribute('data-theme') !== 'dark') r.setAttribute('data-theme', 'dark');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== DARK_BG) { m.setAttribute('media', 'all'); m.setAttribute('content', DARK_BG); } });
+  };
+  forceDark(); new MutationObserver(forceDark).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const root = h('div', { id: 'webui' });
   const topBar = h('header', { class: 'w-top' });
   const main = h('main', { class: 'w-main' });
@@ -842,7 +848,7 @@
       if (e.todayMore) tc.appendChild(h('div', { class: 'w-today-m', text: e.todayMore }));
       wrap.appendChild(tc);
     }
-    const card = h('div', { class: 'w-card wentry' });
+    const card = h('div', { class: 'w-card wentry', 'data-mode': e.mode || 'expense' });
     const modes = [['expense', 'Expense'], ['income', 'Income'], ['travel', 'Travel'], ['transfer', 'Transfer']];
     card.appendChild(seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent'));
     // amount
