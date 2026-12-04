@@ -211,7 +211,7 @@
   const sideQr = h('button', { class: 'w-side-set', onclick: () => openQR() }, svg('qr'), h('span', { class: 'sl' }));
   tabBar.append(h('span', { class: 'w-grow' }), sideQr, sideSet);
 
-  let last = {}, lastPage = '', queued = null;
+  let last = {}, lastPage = '', lastView = '', queued = null;
 
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -230,16 +230,24 @@
     const inner = h('div', { class: 'w-snap-in', style: 'padding:' + getComputedStyle(main).padding + ';transform:translateY(' + (-main.scrollTop) + 'px)' });
     Array.from(main.childNodes).forEach(n => inner.appendChild(n.cloneNode(true)));
     snap.appendChild(inner);
-    return { snap, dir };
+    return { snap, dir, from, to };
   }
   function runTrans(t) {
     if (!t || !main.animate) return;
-    const { snap, dir } = t;
+    const { snap, dir, from, to } = t;
     root.appendChild(snap);
     const done = () => { snap.remove(); main.style.position = ''; main.style.zIndex = ''; main.style.background = ''; main.style.boxShadow = ''; };
     const opt = ms => ({ duration: ms, easing: EASE, fill: 'both' });
     let a;
-    if (dir === 0 || wide()) {            // tab change (or desktop): quick cross-fade
+    if (dir === 0 && !wide() && to === 'entry') {          // into Add (phone): the form rises up while the old page sinks back
+      snap.style.zIndex = '2'; main.style.position = 'relative'; main.style.zIndex = '3';
+      snap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.95)' }], opt(260));
+      a = main.animate([{ opacity: 0, transform: 'translateY(56px) scale(.98)' }, { opacity: 1, transform: 'none' }], opt(420));
+    } else if (dir === 0 && !wide() && from === 'entry') {  // out of Add (phone): the form drops away, the new page settles in
+      snap.style.zIndex = '4'; snap.style.background = 'var(--bg)'; main.style.position = 'relative'; main.style.zIndex = '2';
+      main.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], opt(380));
+      a = snap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(64px)' }], opt(300));
+    } else if (dir === 0 || wide()) {            // tab change (or desktop): quick cross-fade
       const sx = dir === 0 ? 0 : dir * 28;
       snap.animate([{ opacity: 1 }, { opacity: 0 }], opt(180));
       a = main.animate([{ opacity: 0, transform: 'translateX(' + sx + 'px)' }, { opacity: 1, transform: 'none' }], opt(220));
@@ -255,7 +263,7 @@
       a = snap.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], opt(270));
     }
     a.onfinish = a.oncancel = done;
-    setTimeout(done, 450);                // safety net
+    setTimeout(done, 520);                // safety net
   }
   // swipe from the left edge to go back (phones)
   (function () {
@@ -358,7 +366,8 @@
     // body
     main.dataset.page = onHome ? 'home' : (m.page || '');
     const pageChanged = m.page !== lastPage;
-    const trans = pageChanged ? snapOld(lastPage, m.page || '') : null;
+    const view = onHome ? 'home' : (m.page || ''), viewChanged = view !== lastView;   // Home and Add share app.js's 'entry' page
+    const trans = viewChanged ? snapOld(lastView, view) : null;
     if (onHome) {
       // redraw only when what Home shows has changed, so taps are never lost to a re-render
       const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
@@ -382,7 +391,8 @@
       }
     } else if (last.kind) { last.kind = ''; main.textContent = ''; }
     last.kindPrev = last.kind;
-    if (pageChanged) { main.scrollTop = 0; lastPage = m.page; runTrans(trans); }
+    if (pageChanged) lastPage = m.page;
+    if (viewChanged) { main.scrollTop = 0; lastView = view; runTrans(trans); }
 
     // form sheet
     if (sheetOn) {
