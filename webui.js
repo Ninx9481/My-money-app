@@ -973,7 +973,6 @@
   function dueDismissed(set) {
     try { if (set !== undefined) localStorage.setItem('dueDismissed', set); return localStorage.getItem('dueDismissed') || ''; } catch (err) { return ''; }
   }
-  const phoneish = () => !!(window.matchMedia && matchMedia('(max-width: 899px)').matches);
   function dateBtn(e) {
     const label = v => { if (!v || v === ymdOf(new Date())) return L('Today'); const [y, mo, d] = v.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString(isTh() ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }); };
     const shown = h('b', { text: label(e.date) });
@@ -1012,7 +1011,6 @@
     // amount
     const amt = h('input', { class: 'w-amount', type: 'text', inputmode: 'decimal', placeholder: '0.00', autocomplete: 'off', 'data-rid': 'amount', 'aria-label': L('Amount') });
     amt.value = prevAmount;
-    if (phoneish()) { amt.readOnly = true; amt.setAttribute('inputmode', 'none'); }
     const size = () => { amt.style.width = Math.max(4, (amt.value || amt.placeholder).length + 0.6) + 'ch'; };
     amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^\d.,]/g, ''); size(); send('entry', 'amount', amt.value); });
     size();
@@ -1065,24 +1063,12 @@
       card.appendChild(h('button', { class: 'w-addnote', onclick: () => { entryUi.details = true; renderEntry(e); const n = main.querySelector('[data-rid="note"]'); if (n) n.focus(); } },
         svg('pencil', false, 16), h('span', { text: L(e.mode === 'expense' || e.mode === 'travel' ? 'Add a note, shop or receipt' : 'Add a note') })));
     }
-    // phones: a number pad with Save; computers type into the amount and use the Save button
-    const press = k => {
-      let a = amt.value.replace(/,/g, '');
-      if (k === 'del') a = a.slice(0, -1);
-      else if (k === '.') { if (a.indexOf('.') < 0) a = (a || '0') + '.'; }
-      else { if (a.indexOf('.') >= 0 && a.split('.')[1].length >= 2) return; if (a.replace('.', '').length >= 9) return; a = a === '0' ? k : a + k; }
-      amt.value = a; size(); moodNow(); send('entry', 'amount', a);
-    };
-    card.appendChild(h('div', { class: 'w-pad' },
-      h('div', { class: 'keys' }, ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k =>
-        h('button', { class: 'k', 'aria-label': k === 'del' ? L('Delete') : k, onclick: () => press(k) }, k === 'del' ? svg('backspace', false, 24) : k))),
-      h('button', { class: 'w-padsave', onclick: () => send('entry', 'save', 0) }, h('span', { class: 'ok' }, svg('check', false, 16)), h('span', { text: e.saveTitle || L('Save') }))));
     card.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     wrap.appendChild(card);
     main.appendChild(wrap);
     main.scrollTop = st;
     if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); if (!e.noteFill) entryUi.details = false; }
-    if (e.focus !== entryFocus) { entryFocus = e.focus; if (!phoneish()) amt.focus(); }
+    if (e.focus !== entryFocus) { entryFocus = e.focus; amt.focus(); }
     else if (hadFocus) { const n = main.querySelector('[data-rid="' + hadFocus + '"]'); if (n) { n.focus(); } }
   }
 
