@@ -1198,3 +1198,26 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-tabs { --text: #F4F1EA; --muted: #A09C94; --muted2: #C9C5BD; --chip: #2B2A30; }
 /* yellow text links get a deeper amber on the light ground */
 #webui .w-sec-h .act, #webui .w-hgrid ~ .w-sec-h .act { color: var(--lem-text, var(--lem)); }
+
+/* ===== Add page in layers (v225): mode switch, a coloured amount box, the details on a card, Save underneath ===== */
+#webui .w-entry { display: flex; flex-direction: column; gap: 12px; }
+#webui .w-emode .w-seg { width: 100%; }
+#webui .w-card.wentry, #webui.on-entry .w-card.wentry { background: var(--card) !important; border-radius: 28px; padding: 14px !important; box-shadow: none; display: flex; flex-direction: column; gap: 14px; }
+#webui .w-card.wentry .w-amount-row { background: var(--mode); color: #1B1B1F; border-radius: 22px; padding: 30px 16px 16px; margin: 0; box-shadow: none; justify-content: center; align-items: baseline; }
+#webui .w-card.wentry .w-amount-row::before { top: 12px; color: rgba(27, 27, 31, .62); }
+#webui .w-card.wentry .w-amount-row .wbaht, #webui .w-card.wentry .w-amount { color: #1B1B1F !important; }
+#webui .w-card.wentry .w-amount::placeholder { color: rgba(27, 27, 31, .35); }
+#webui .w-card.wentry .w-amount-row .w-add-lm { top: 50%; right: 14px; margin-top: -22px; width: 50px; }
+#webui .w-card.wentry .w-amount-row { position: relative; overflow: hidden; }
+/* things that sat on the page now sit on the card: one step lighter */
+#webui .w-card.wentry .w-chip, #webui .w-card.wentry .chip { background: var(--chip); }
+#webui .w-card.wentry .w-chip.on { background: var(--text); color: var(--bg); }
+#webui .w-card.wentry .w-pick, #webui .w-card.wentry .w-note, #webui .w-card.wentry .w-clip, #webui .w-card.wentry .w-swap { background: var(--chip); }
+#webui .w-card.wentry .w-note { border-color: transparent; }
+#webui .w-entry > .w-save-row { margin: 0; padding: 0; }
+#webui .w-entry > .w-save-row .w-save { width: 100%; height: 56px; border-radius: 999px; }
+@media (min-width: 900px) {
+  #webui .w-entry { max-width: 640px; }
+  #webui .w-card.wentry { display: flex !important; }
+  #webui .w-card.wentry .w-amount-row { justify-content: flex-start; padding: 34px 26px 18px; }
+}
