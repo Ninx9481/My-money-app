@@ -674,3 +674,36 @@ html[data-theme="dark"]:not([data-skin]) body.webui { --bg: #2B2550; --card: #38
   #webui .w-sync { font-size: 0; padding: 6px 4px; gap: 0; }
   #webui .w-sync i { width: 9px; height: 9px; }
 }
+
+/* ---- v215: new structure — quick buttons in the hero, account tiles, net-worth bento, friend pills, icon tiles ---- */
+#webui .w-hero { position: relative; }
+#webui .w-quick { display: flex; justify-content: space-between; gap: 6px; margin-top: 14px; width: 100%; }
+#webui .w-quick .q { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--lem-ink); font-size: 12px; font-weight: 600; }
+#webui .w-quick .qi { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .85); display: inline-flex; align-items: center; justify-content: center; color: var(--lem-ink); }
+#webui .w-quick .q:active .qi { transform: scale(.92); }
+.w-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.w-tile { background: var(--card); border-radius: 20px; box-shadow: 0 0 0 1px var(--line); padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-width: 0; }
+.w-tile .tav, .w-fpill .fav { width: 34px; height: 34px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; color: #2B2552; margin-bottom: 6px; }
+.w-tile .tn { font-size: 13px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-tile .tv { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.w-tile .tv.exp { color: var(--exp); }
+.w-nw { display: flex; flex-direction: column; gap: 10px; }
+.w-nwcard { background: var(--cap); color: #FFF6D6; border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.w-nwcard .k { font-size: 13px; opacity: .75; } .w-nwcard .v { font-size: 32px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; } .w-nwcard .v.neg { color: #FF9A86; }
+.w-nwcard .chip { margin-top: 6px; font-size: 12px; font-weight: 600; background: rgba(247, 216, 74, .2); color: #F7D84A; padding: 4px 10px; border-radius: 99px; }
+.w-nwparts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.w-nwpart { background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 18px; padding: 11px 14px; }
+.w-nwpart .k { font-size: 12px; color: var(--muted); } .w-nwpart .v { font-size: 16px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; } .w-nwpart .v.exp { color: var(--exp); }
+.w-pills { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
+.w-pills::-webkit-scrollbar { display: none; }
+.w-fpill { flex: none; width: 96px; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 34px; padding: 14px 8px 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.w-fpill .fav { width: 46px; height: 46px; border-radius: 50%; font-size: 19px; margin-bottom: 4px; }
+.w-fpill .fn { font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-fpill .fv { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; } .w-fpill .fv.income { color: var(--inc); } .w-fpill .fv.expense { color: var(--exp); } .w-fpill .fv.muted { color: var(--muted); font-weight: 500; }
+.w-fpill.done { opacity: .6; }
+#webui .w-row .ic.tile { width: 42px; height: 42px; border-radius: 15px; background: var(--tile, var(--chip)); display: inline-flex; align-items: center; justify-content: center; font-size: 21px; }
+#webui .w-row .ic.auto { width: 42px; height: 42px; border-radius: 15px; }
+@media (min-width: 900px) { .w-pills { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; } }
+#webui .w-hero-lm { top: 8px; bottom: auto; right: 10px; width: 52px; }
+#webui .w-hero-lm .hill { display: none; }
+@media (max-width: 899px) { #webui .w-top .l .w-ib { background: var(--card); box-shadow: 0 0 0 1px var(--line); margin-left: 0; border-radius: 14px; } #webui .w-top h1.sub { font-size: 20px; } }

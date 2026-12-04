@@ -895,6 +895,11 @@
   }
 
   /* ---------- list screens ---------- */
+  const PASTEL = ['#F7D84A', '#8EC5F0', '#F3A99A', '#B79CF2', '#7FD1B9'];
+  const pastel = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % PASTEL.length; return PASTEL[k]; };
+  const initialOf = t => { t = String(t || '?').trim(); let g = t.slice(0, 1); try { const sg = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map(x => x.segment); g = sg.length > 1 && /^[เแโใไ]$/.test(sg[0]) ? sg[1] : sg[0]; } catch (e) { /* older browsers: first character */ } return (g || '?').toUpperCase(); };
+  const SET_ICONS = [[/appearance|หน้าตา|ธีม/i, '🎨'], [/starting|ตั้งต้น|เริ่มต้น/i, '💰'], [/credit|บัตร/i, '💳'], [/account|บัญชี/i, '🏦'], [/expense|รายจ่าย/i, '🧾'], [/income|รายรับ/i, '💵'], [/travel|ทริป|เดินทาง/i, '✈️'], [/shop|ร้านค้า/i, '🛍️'], [/people|เพื่อน|คน/i, '👥'], [/fare|ค่าโดยสาร/i, '🚇'], [/promptpay|พร้อมเพย์/i, '📱'], [/tax|ภาษี/i, '🧮'], [/help|วิธีใช้|แนะนำ/i, '💡'], [/language|ภาษา/i, '🌐'], [/notif|แจ้งเตือน/i, '🔔'], [/export|ส่งออก/i, '📤'], [/lock|face|ล็อก/i, '🔒']];
+  const setIcon = t => { for (const [re, ic] of SET_ICONS) if (re.test(t)) return ic; return '⚙️'; };
   const fmtVk = vk => ({ neg: 'exp', expense: 'exp', income: 'inc', transfer: 'trf', muted: 'muted' }[vk] || '');
   function renderListInto(container, model, opts) {
     const st = container.scrollTop;
@@ -907,6 +912,7 @@
       s.addEventListener('input', () => send('screen', 'search', s.value));
       list.appendChild(s);
     }
+    const isBal = model.page === 'summary-balance', heroIdx = (model.sections || []).findIndex(sc => (sc.rows || []).some(r => r.type === 'hero'));
     (model.sections || []).forEach((sec, si) => {
       const wrap = h('section', { class: 'w-sec' });
       if (sec.header) {
@@ -917,9 +923,36 @@
       }
       const rows = sec.rows || [];
       const bare = rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass));
-      const card = h('div', { class: 'w-group' + (bare ? ' bare' : '') });
-      let lastMove = -1; rows.forEach((r, i) => { if (r.move != null) lastMove = i; });
-      rows.forEach((r, i) => { const el = renderRow(r, { edit, i, lastMove, rows, model }); if (el) card.appendChild(el); });
+      const pg = model.page;
+      const isAcc = isBal && si === heroIdx + 1 && rows.length && !edit;
+      const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0);
+      const isNw = isBal && si === heroIdx + 2 && rows.some(r => r.type === 'row') && !edit;
+      const ctxr = { edit, i: 0, lastMove: -1, rows, model };
+      let card;
+      if (isAcc) {
+        card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
+          h('span', { class: 'tav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
+          h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv ' + fmtVk(r.vk), text: r.value }))));
+      } else if (isPeople) {
+        card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
+          h('span', { class: 'fav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
+          h('span', { class: 'fn', text: r.title }), h('span', { class: 'fv ' + fmtVk(r.vk), text: r.value }))));
+      } else if (isNw) {
+        const plain = rows.filter(r => r.type === 'row'), nw = plain[plain.length - 1], parts = plain.slice(0, -1), chart = rows.find(r => r.type === 'chart');
+        card = h('div', { class: 'w-nw' },
+          h('div', { class: 'w-nwcard' }, h('div', { class: 'k', text: nw.title }), h('div', { class: 'v' + (nw.vk === 'neg' ? ' neg' : ''), text: nw.value }), nw.sub ? h('span', { class: 'chip', text: nw.sub }) : null),
+          parts.length ? h('div', { class: 'w-nwparts' }, parts.map(r => h('div', { class: 'w-nwpart' }, h('div', { class: 'k', text: r.title }), h('div', { class: 'v ' + fmtVk(r.vk), text: r.value })))) : null,
+          chart ? h('div', { class: 'w-group' }, renderRow(chart, ctxr)) : null);
+      } else {
+        card = h('div', { class: 'w-group' + (bare ? ' bare' : '') });
+        let lastMove = -1; rows.forEach((r, i) => { if (r.move != null) lastMove = i; });
+        rows.forEach((r, i) => { const el = renderRow(r, { edit, i, lastMove, rows, model }); if (el) card.appendChild(el); });
+      }
+      if (isBal && si === heroIdx && !edit) {
+        const hero = card.querySelector('.w-hero');
+        if (hero) hero.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'people', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
+          h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
+      }
       wrap.appendChild(card);
       if (sec.footer) wrap.appendChild(h('div', { class: 'w-sec-f', text: sec.footer }));
       list.appendChild(wrap);
@@ -1021,10 +1054,11 @@
     const row = h('div', { class: 'w-row' + (r.tap ? ' tap' : '') });
     const inner = [];
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
-    if (r.icon) inner.push(h('span', { class: 'ic', text: r.icon }));
+    if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: r.icon }));
+    else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: setIcon(r.title) }));
     else if (!ctx.edit && r.value != null && !r.chevron && r.title && !r.light) {
       let hs = 0; for (const ch of String(r.title)) hs = (hs * 31 + ch.charCodeAt(0)) % 6;
-      inner.push(h('span', { class: 'ic auto', style: '--av:var(--s' + (hs + 1) + ')', text: String(r.title).trim().slice(0, 1).toUpperCase() }));
+      inner.push(h('span', { class: 'ic auto', style: '--av:var(--s' + (hs + 1) + ')', text: initialOf(r.title) }));
     }
     inner.push(h('div', { class: 'wmid' }, h('div', { class: 'ti' + (r.light ? ' light' : ''), text: r.title || '' }), r.sub ? h('div', { class: 'su', text: r.sub }) : null));
     if (r.value != null || r.caption) {
