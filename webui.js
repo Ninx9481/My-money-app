@@ -15,7 +15,7 @@
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
     'Duplicate entry': 'ทำซ้ำรายการนี้', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
-    'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
+    'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
@@ -93,15 +93,20 @@
 
   /* ---------- shell ---------- */
   document.body.classList.add('webui');
-  /* the web app is dark only (Lemoney 3): keep the page in dark mode whatever the system or the saved setting says,
-     and paint the browser / home-screen status bar to match */
-  const DARK_BG = '#141416';
-  const forceDark = () => {
-    const r = document.documentElement;
-    if (r.getAttribute('data-theme') !== 'dark') r.setAttribute('data-theme', 'dark');
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== DARK_BG) { m.setAttribute('media', 'all'); m.setAttribute('content', DARK_BG); } });
+  /* light or dark follows Settings → Theme (app.js sets data-theme; none = follow the device);
+     paint the browser / home-screen status bar to match the page */
+  const BAR = { dark: '#141416', light: '#F6F3EC' };
+  const syncBar = () => {
+    const t = document.documentElement.getAttribute('data-theme'), sysLight = !!(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      const md = m.getAttribute('media') || '';
+      const want = BAR[t] || (/dark/.test(md) ? BAR.dark : /light/.test(md) ? BAR.light : sysLight ? BAR.light : BAR.dark);
+      if (m.getAttribute('content') !== want) m.setAttribute('content', want);
+    });
   };
-  forceDark(); new MutationObserver(forceDark).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  syncBar();
+  new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme: light)'); if (mq.addEventListener) mq.addEventListener('change', syncBar); }
   const root = h('div', { id: 'webui' });
   const topBar = h('header', { class: 'w-top' });
   const main = h('main', { class: 'w-main' });
@@ -368,8 +373,11 @@
       const k = JSON.stringify(m.screen);
       if (k !== last.screen || last.kind !== 'screen') {
         last.screen = k; last.kind = 'screen';
+        const prevScreenPage = last.screenPage;
         if (m.screen.page === 'profile' && m.screen.web) keepFocus(main, () => renderProfile(m.screen, pageChanged || last.kindPrev !== 'screen'));
         else keepFocus(main, () => renderListInto(main, m.screen, { page: m.page, reset: pageChanged || last.kindPrev !== 'screen' }));
+        if (prevScreenPage && m.screen.page !== prevScreenPage) main.scrollTop = 0;   // a different sub-page (e.g. Settings → Tax) opens at the top
+        last.screenPage = m.screen.page;
       }
     } else if (last.kind) { last.kind = ''; main.textContent = ''; }
     last.kindPrev = last.kind;
@@ -821,7 +829,7 @@
   const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const faceSVG = mood => mood
     ? '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="' + MOOD[mood][0] + '"/><circle cx="11" cy="13" r="1.8" fill="#1B1B1F"/><circle cx="19" cy="13" r="1.8" fill="#1B1B1F"/><path d="' + MOOD[mood][1] + '" fill="none" stroke="#1B1B1F" stroke-width="1.8" stroke-linecap="round"/></svg>'
-    : '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="none" stroke="#4A4950" stroke-width="1.5" stroke-dasharray="3 3"/></svg>';
+    : '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="none" style="stroke:var(--line2)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>';
   function renderHome() {
     main.textContent = '';
     const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
