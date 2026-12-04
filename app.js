@@ -182,7 +182,7 @@ const saveQueue = () => LS.set('queue', queue);
 }
 
 /* ================= theme ================= */
-const COLORS = { light: '#f4f2ed', dark: '#0e0f13' };
+const COLORS = { light: '#F6F3EC', dark: '#141416' };   // browser bar colours, the same as the page background
 const SKINS = { lemon: '#f5c518', mint: '#4fd1a1', peach: '#ff9a73', sky: '#62aefc', lavender: '#a58bff' };   // swatch colours for the picker
 function applyTheme() {
   const r = document.documentElement;
@@ -2912,6 +2912,7 @@ function settingsModel(colors) {
   if (!sub) {
     secs.push({ header: { title: 'Account' }, rows: [{ type: 'row', id: 'sub:account', tap: true, title: fbUser ? fbUser.email : 'Sign in or create account', value: '', vk: 'muted', chevron: 'right', light: true }] });
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
+      { type: 'seg', id: 'theme', title: 'Theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) },
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
       { type: 'seg', id: 'week', title: 'Week starts on', plain: true, sel: String(cfg.weekStart), items: segItems([['1', 'Monday'], ['0', 'Sunday']]) }] });
     else secs.push({ rows: [{ type: 'row', id: 'sub:appearance', tap: true, title: SET_SUBS.appearance[0], value: '', vk: 'muted', chevron: 'right', light: true }] });
