@@ -165,7 +165,8 @@
   let tabFirst = true;
   const moveTabInd = () => {
     const b = tabBar.querySelector('.w-tab.on'), r = tabBar.getBoundingClientRect();
-    if (!b || !r.width || !b.offsetWidth) { tabInd.style.opacity = 0; return; }
+    // phone: Add sits apart from the bar as its own round button, so the sliding indicator does not go to it
+    if (!b || !r.width || !b.offsetWidth || (b.classList.contains('t-entry') && matchMedia('(max-width: 899px)').matches)) { tabInd.style.opacity = 0; return; }
     const q = b.getBoundingClientRect();
     if (!q.width) { tabInd.style.opacity = 0; return; }
     if (tabFirst) tabInd.style.transition = 'none';
