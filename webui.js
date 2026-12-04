@@ -16,7 +16,7 @@
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
     'Duplicate entry': 'ทำซ้ำรายการนี้', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
-    'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
@@ -838,7 +838,7 @@
   const entryUi = { catMore: false };
 
   /* ---------- Home (web only): a dashboard drawn from window.LMDATA (app.js) ---------- */
-  let homeOn = true, backHome = false, lastModel = null, curHome = false;
+  let homeOn = true, backHome = false, lastModel = null, curHome = false, spPage = 0;
   function goTab(page) { homeOn = false; backHome = false; act(page); if (lastModel && lastModel.page === page) apply(lastModel); }
   function showHome() { homeOn = true; backHome = false; if (lastModel && lastModel.page !== 'entry') act('entry'); else if (lastModel) apply(lastModel); }
   const MOOD = { good: ['#7ED9A6', 'M10 19 Q15 23 20 19'], ok: ['#FF8A4C', 'M11 20 H19'], over: ['#F6A6C8', 'M10 21 Q15 17 20 21'] };
@@ -875,9 +875,7 @@
     const hi = th ? (hr < 12 ? 'อรุณสวัสดิ์' : hr < 18 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
     const first = String(D.name || '').trim().split(/\s+/)[0];
     const hl = (t, c) => h('span', { class: 'hl ' + c, text: t });
-    const g = h('h2', { class: 'w-home-hi' }, hi + (first ? ' ' + first : '') + '! ');
-    if (th) g.append('วันนี้ใช้ไป ', hl(B(todaySpent), 'o'), weekBudget ? (left >= 0 ? ' สัปดาห์นี้ยังเหลือ ' : ' สัปดาห์นี้เกินงบ ') : ' สัปดาห์นี้รวม ', hl(B(weekBudget ? Math.abs(left) : weekSpent), 'p'));
-    else g.append('You spent ', hl(B(todaySpent) + ' today', 'o'), weekBudget ? (left >= 0 ? ' and still have ' : ' and went ') : ' and ', hl(B(weekBudget ? Math.abs(left) : weekSpent), 'p'), weekBudget ? (left >= 0 ? ' left this week.' : ' over this week.') : ' this week.');
+    const g = h('h2', { class: 'w-home-hi' }, hi + (first ? ' ' + first : '') + '!');
 
     // this week, one face per day
     const wdF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short' });
@@ -893,11 +891,20 @@
     const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') },
       h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
       h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), h('span', { class: 'mas' }, lemon('sparkle', 96)));
-    const mx = Math.max(1, ...days.map(x => x.v));
-    const bars = h('span', { class: 'bars', 'aria-hidden': 'true' });
-    days.forEach(x => bars.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' })));
-    const budCard = h('button', { class: 'w-hc bud', onclick: () => goTab('summary') },
-      h('span', { class: 'k', text: D.budget > 0 ? L('Budget left this month') : L('Spent this month') }), bars, h('b', { text: B(D.budget > 0 ? D.budget - monthSpent : monthSpent) }));
+    // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
+    const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
+      list.forEach(x => el.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' }))); return el; };
+    const mdays = []; for (let i = 1; i <= dim; i++) { const k = today.slice(0, 8) + String(i).padStart(2, '0'); mdays.push({ v: byDay[k] || 0, fut: k > today }); }
+    const page = (k, bars, v) => h('button', { class: 'sw-pg', onclick: () => goTab('summary') }, h('span', { class: 'k', text: k }), bars, h('b', { text: B(v) }));
+    const track = h('div', { class: 'sw-track' },
+      page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent),
+      page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent));
+    const dots = h('span', { class: 'sw-dots', 'aria-hidden': 'true' }, h('i'), h('i'));
+    const setDots = n => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === n));
+    setDots(spPage);
+    track.addEventListener('scroll', () => { const n = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (n !== spPage) { spPage = n; setDots(n); } }, { passive: true });
+    requestAnimationFrame(() => { track.scrollLeft = spPage * track.clientWidth; });
+    const budCard = h('div', { class: 'w-hc bud w-sw' }, track, dots);
     const nx = (D.subs || [])[0];
     const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
     const dueCard = h('button', { class: 'w-hc due', onclick: () => goTab('subs') },
