@@ -408,10 +408,8 @@
     topBar.textContent = '';
     const sub = !!m.back;
     const left = h('div', { class: 'l' });
-    const homeBack = !sub && m.page === 'entry' && !curHome;
     if (sub) left.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: () => act('back') }, svg('back')));
-    else if (homeBack) left.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Home'), onclick: () => showHome() }, svg('back')));
-    left.appendChild(h('h1', { class: sub || homeBack ? 'sub' : '', text: homeBack ? L('New entry') : (m.title || 'Lemoney') }));
+    left.appendChild(h('h1', { class: sub ? 'sub' : '', text: m.title || 'Lemoney' }));
     const right = h('div', { class: 'r' });
     const st = m.sync || '';
     if (st !== 'ok' && st !== 'busy') {
@@ -813,7 +811,7 @@
 
   /* ---------- Add page ---------- */
   const entryEl = { amount: null };
-  const entryUi = { catMore: false, details: false };
+  const entryUi = { catMore: false };
 
   /* ---------- Home (web only): a dashboard drawn from window.LMDATA (app.js) ---------- */
   let homeOn = true, backHome = false, lastModel = null, curHome = false;
@@ -1048,26 +1046,19 @@
       if (e.fareOn) card.appendChild(h('button', { class: 'w-farebtn', onclick: () => openFare() }, svg('train', false, 18), h('span', { text: L('Calculate train fare') })));
     }
     if (e.mode === 'transfer') card.appendChild(h('div', { class: 'w-picks one' }, dateBtn(e)));
-    // note, shop and receipt stay folded away until asked for
     const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), enterkeyhint: 'done', 'data-rid': 'note', autocomplete: 'off' });
     note.value = prevNote;
     note.addEventListener('input', () => send('entry', 'note', note.value));
     entryEl.note = note;
     const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
-    if (entryUi.details || prevNote || e.merchant || e.receipt) {
-      const det = h('div', { class: 'w-details' });
-      if ((e.mers || []).length) det.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
-      det.appendChild(h('div', { class: 'w-note-row' }, note, clip));
-      card.appendChild(det);
-    } else {
-      card.appendChild(h('button', { class: 'w-addnote', onclick: () => { entryUi.details = true; renderEntry(e); const n = main.querySelector('[data-rid="note"]'); if (n) n.focus(); } },
-        svg('pencil', false, 16), h('span', { text: L(e.mode === 'expense' || e.mode === 'travel' ? 'Add a note, shop or receipt' : 'Add a note') })));
-    }
+    // shop / app, then the note with the receipt button: always shown
+    if ((e.mode === 'expense' || e.mode === 'travel') && (e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
+    card.appendChild(h('div', { class: 'w-note-row' }, note, clip));
     card.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     wrap.appendChild(card);
     main.appendChild(wrap);
     main.scrollTop = st;
-    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); if (!e.noteFill) entryUi.details = false; }
+    if (e.clear !== entryClear) { entryClear = e.clear; amt.value = e.fill || ''; note.value = e.noteFill || ''; size(); }
     if (e.focus !== entryFocus) { entryFocus = e.focus; amt.focus(); }
     else if (hadFocus) { const n = main.querySelector('[data-rid="' + hadFocus + '"]'); if (n) { n.focus(); } }
   }
