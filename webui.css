@@ -1029,11 +1029,8 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-picker .cancel { width: 100%; margin-top: 8px; min-height: 46px; border-radius: 999px; background: #2B2A30; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 
 @media (max-width: 899px) {
-  /* the Add page: the phone's own keyboard, and a Save button kept at the bottom instead of the tab bar */
-  #webui.on-entry .w-tabs { display: none; }
-  #webui.on-entry .w-main { padding-bottom: 0 !important; }
+  /* the Add page is a normal tab page: the tab bar stays, the Save button sits above it */
   #webui.on-entry .w-card.wentry { background: transparent; box-shadow: none; padding-left: 0; padding-right: 0; }
-  #webui.on-entry .w-save-row { position: sticky; bottom: 0; z-index: 3; margin: 8px -18px 0; padding: 12px 18px calc(14px + var(--safe-b, 0px)); background: linear-gradient(to bottom, rgba(20,20,22,0), #141416 30%); }
   #webui.on-entry .w-save-row .w-save { width: 100%; height: 56px; border-radius: 999px; }
 }
 @media (min-width: 900px) {
@@ -1041,7 +1038,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
   #webui .w-home { padding-top: 12px; }
   #webui .w-home-hi { font-size: 32px; }
 }
-@media (max-width: 899px) { #webui.on-entry .w-top .r, #webui.on-entry .w-top .w-sync { display: none; } }
 #webui .w-hgrid > .w-hc, #webui .w-hgrid .col > .w-hc { width: 100%; box-sizing: border-box; align-self: stretch; }
 #webui .w-hgrid .col > .w-hc { flex: 1 0 auto; }
 #webui .w-hc.bud .bars { flex: none; }
