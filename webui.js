@@ -974,10 +974,11 @@
   function dateBtn(e) {
     const label = v => { if (!v || v === ymdOf(new Date())) return L('Today'); const [y, mo, d] = v.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString(isTh() ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }); };
     const shown = h('b', { text: label(e.date) });
-    const inp = h('input', { class: 'w-dhid', type: 'date', value: e.date, tabindex: '-1', 'aria-hidden': 'true' });
+    // the real date input covers the whole card, so a tap lands on it and the phone opens its own date picker
+    const inp = h('input', { class: 'w-dpick', type: 'date', value: e.date, 'aria-label': L('Date') });
     inp.addEventListener('change', () => { send('entry', 'date', inp.value || ''); shown.textContent = label(inp.value); });
-    return h('button', { class: 'w-pick', 'aria-label': L('Date'), onclick: () => { try { inp.showPicker(); } catch (x) { inp.focus(); inp.click(); } } },
-      svg('calendar', false, 20), h('span', { class: 'pm' }, h('small', { text: L('Date') }), shown), inp);
+    inp.addEventListener('click', () => { try { inp.showPicker(); } catch (x) { /* the browser opens it itself */ } });
+    return h('label', { class: 'w-pick' }, svg('calendar', false, 20), h('span', { class: 'pm' }, h('small', { text: L('Date') }), shown), inp);
   }
   function renderEntry(e) {
     const prevAmount = entryEl.amount ? entryEl.amount.value : '', prevNote = entryEl.note ? entryEl.note.value : '';

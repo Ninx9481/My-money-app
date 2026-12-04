@@ -1173,3 +1173,8 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-segrow.labeled .w-seg button { width: auto !important; flex: none !important; padding: 0 12px !important; height: 32px; white-space: nowrap; font-size: 13px; }
 .w-qrbtns .w-btn:not(.y) { background: #232326 !important; color: #F4F1EA !important; }
 .w-qrbtns .w-btn.y { background: #F7D24A !important; color: #1B1B1F !important; }
+/* v223: Home uses the same side spacing as the other pages; the Add page's date card is a real date input */
+#webui .w-home { padding-left: 0; padding-right: 0; }
+#webui .w-pick .w-dpick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; margin: 0; padding: 0; cursor: pointer; -webkit-appearance: none; appearance: none; font-size: 16px; z-index: 1; }
+#webui .w-pick .w-dpick::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#webui .w-pick:has(.w-dpick:focus-visible) { outline: 2px solid #F7D24A; outline-offset: 2px; }
