@@ -1708,41 +1708,90 @@ const txOutLocal = o => ({ id: String(o.id || ''), date: String(o.date || '').sl
 /* ---- import from Meowjot (เหมียวจด) CSV: Date,Time,Type,Category,Tag,Amount,Note,Payment method,Pay from,Receiving bank,Receiver ---- */
 const isMeowjot = rows => { const h = (rows[0] || []).map(x => x.trim().toLowerCase()); return ['date', 'type', 'amount', 'pay from', 'receiver'].every(k => h.includes(k)); };
 const MJ_ICON = { 'Transport & car': '🚗', 'Necessities': '🧴', 'Home & utilities': '🏠', 'Transfers': '🔁', 'Travel': '🧳', 'Pets': '🐾', 'Family': '👪', 'Beauty': '💄', 'Clothes': '👕', 'Insurance': '🛡️', 'Investment': '📈', 'Bonus': '🎉' };
-function fromMeowjot(rows) {
+// read the file into plain items; nothing is saved until commitMeowjot
+function parseMeowjot(rows) {
   const head = rows[0].map(x => x.trim().toLowerCase()), col = k => head.indexOf(k);
   const get = (r, k) => { const i = col(k); const v = i < 0 ? '' : String(r[i] || '').trim(); return v === '-' ? '' : v; };
-  const haveAcc = new Set(accountNames()), newAccounts = [];
-  const catNames = mode => listFor(mode).map(x => parseItem(x).name);
-  const newCats = [], newCatItems = [];
-  const useAcc = n => { if (n && !haveAcc.has(n)) { haveAcc.add(n); newAccounts.push(n); } return n; };
-  const useCat = (mode, n) => { if (!n) return ''; const hit = catNames(mode).find(c => c.toLowerCase() === n.toLowerCase()); if (hit) return hit;
-    if (!newCatItems.some(([m, it]) => m === mode && parseItem(it).name === n)) { newCatItems.push([mode, (MJ_ICON[n] || '🏷️') + ' ' + n]); newCats.push(n); } return n; };
-  // income has no account in the file: use the account the file pays from most
   const freq = {}; rows.slice(1).forEach(r => { const a = get(r, 'pay from'); if (a) freq[a] = (freq[a] || 0) + 1; });
-  const mainAcc = Object.keys(freq).sort((x, y) => freq[y] - freq[x])[0] || accountNames()[0] || '';
-  const seen = {}; let personTransfers = 0;
+  const mainAcc = Object.keys(freq).sort((x, y) => freq[y] - freq[x])[0] || accountNames()[0] || 'Main account';
+  const seen = {};
   const hash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(36); };
-  const list = rows.slice(1).map(r => {
+  return rows.slice(1).map(r => {
     const dm = get(r, 'date').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!dm) return null;
     let y = Number(dm[3]); if (y > 2400) y -= 543;
     const date = y + '-' + pad(Number(dm[2])) + '-' + pad(Number(dm[1])), time = get(r, 'time') || '00:00';
     const amount = Math.abs(Number(get(r, 'amount').replace(/[,\s฿]/g, ''))) || 0; if (!amount) return null;
-    const type = get(r, 'type').toLowerCase(), cat = get(r, 'category'), tag = get(r, 'tag');
+    const type = get(r, 'type').toLowerCase(), tag = get(r, 'tag');
     const receiver = get(r, 'receiver'), note0 = get(r, 'note'), payFrom = get(r, 'pay from'), recvBank = get(r, 'receiving bank');
     const cash = /cash|เงินสด/i.test(get(r, 'payment method'));
     const note = [receiver, note0, tag ? '#' + tag : ''].filter(Boolean).join(' · ');
     const key = [date, time, type, amount, receiver, note0, payFrom].join('|'); seen[key] = (seen[key] || 0) + 1;
-    const t = { id: 'mj' + hash(key) + (seen[key] > 1 ? '-' + seen[key] : ''), date, amount, note, travel: 0, sub: '', createdAt: new Date(date + 'T' + time + ':00').toISOString() };
-    if (/^income|รายรับ/.test(type)) Object.assign(t, { type: 'income', method: 'account', account: useAcc(recvBank || mainAcc), category: useCat('income', cat) });
-    else if (/^transfer|โอน/.test(type) && recvBank) Object.assign(t, { type: 'transfer', method: cash ? 'cash' : 'account', account: cash ? '' : useAcc(payFrom || mainAcc), sub: useAcc(recvBank), category: '' });
-    else {
-      if (/^transfer|โอน/.test(type)) personTransfers++;
-      Object.assign(t, { type: 'expense', method: cash ? 'cash' : 'account', account: cash ? '' : useAcc(payFrom || mainAcc), category: useCat('expense', cat || (/^transfer|โอน/.test(type) ? 'Transfers' : '')) });
-    }
+    const isTr = /^transfer|โอน/.test(type);
+    const kind = /^income|รายรับ/.test(type) ? 'income' : isTr ? (recvBank ? 'transfer' : 'ptransfer') : 'expense';
+    return { id: 'mj' + hash(key) + (seen[key] > 1 ? '-' + seen[key] : ''), date, time, amount, kind, cash, note, receiver,
+      cat: kind === 'income' || kind === 'expense' ? get(r, 'category') : '', from: kind === 'income' ? '' : (cash ? '' : (payFrom || mainAcc)), to: kind === 'income' ? (recvBank || mainAcc) : kind === 'transfer' ? recvBank : '' };
+  }).filter(Boolean);
+}
+// opts: acc { fileName: existing name, or '' = add as new }, cat { 'expense:Name': existing name or '' = add as new },
+//       noCat { expense: name or '', income: name or '' }, ptransfer 'expense' | 'skip', open { fileName: starting balance }
+function buildMeowjot(items, opts) {
+  opts = opts || {};
+  const accOf = n => { if (!n) return ''; const m = (opts.acc || {})[n]; return m || n; };
+  const newAccounts = [], newCatItems = [];
+  const have = new Set(accountNames());
+  const useAcc = n => { const t = accOf(n); if (t && !have.has(t)) { have.add(t); newAccounts.push(t); } return t; };
+  const catOf = (mode, n) => {
+    if (!n) { const d = (opts.noCat || {})[mode] || ''; return d; }
+    const m = (opts.cat || {})[mode + ':' + n]; if (m) return m;
+    const hit = listFor(mode).map(x => parseItem(x).name).find(c => c.toLowerCase() === n.toLowerCase()); if (hit) return hit;
+    if (!newCatItems.some(([md, it]) => md === mode && parseItem(it).name === n)) newCatItems.push([mode, (MJ_ICON[n] || '🏷️') + ' ' + n]);
+    return n;
+  };
+  const list = items.filter(it => !(it.kind === 'ptransfer' && opts.ptransfer === 'skip')).map(it => {
+    const t = { id: it.id, date: it.date, amount: it.amount, note: it.note, travel: 0, sub: '', createdAt: new Date(it.date + 'T' + it.time + ':00').toISOString() };
+    if (it.kind === 'income') Object.assign(t, { type: 'income', method: 'account', account: useAcc(it.to), category: catOf('income', it.cat) });
+    else if (it.kind === 'transfer') Object.assign(t, { type: 'transfer', method: it.cash ? 'cash' : 'account', account: it.cash ? '' : useAcc(it.from), sub: useAcc(it.to), category: '' });
+    else Object.assign(t, { type: 'expense', method: it.cash ? 'cash' : 'account', account: it.cash ? '' : useAcc(it.from), category: it.kind === 'ptransfer' ? catOf('expense', 'Transfers') : catOf('expense', it.cat) });
     return cleanTx(t);
   }).filter(Boolean);
-  return { list, newAccounts, newCats, newCatItems, personTransfers };
+  return { list, newAccounts, newCatItems };
 }
+function commitMeowjot(items, opts) {
+  const { list, newAccounts, newCatItems } = buildMeowjot(items, opts);
+  const have = new Set(tx.map(t => t.id)), add = list.filter(t => !have.has(t.id));
+  const open = Object.assign({}, openingMap()); let openChanged = false;
+  Object.keys((opts && opts.open) || {}).forEach(n => { const v = Number(opts.open[n]) || 0; const target = (opts.acc || {})[n] || n; if (v && newAccounts.includes(target)) { open[target] = v; openChanged = true; } });
+  if (newAccounts.length || newCatItems.length || openChanged) {
+    settings.accounts = (settings.accounts || []).concat(newAccounts);
+    newCatItems.forEach(([mode, item]) => { settings[mode] = (settings[mode] || []).concat([item]); });
+    if (openChanged) settings.opening = open;
+    saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings });
+  }
+  if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); }
+  saveQueue(); render(); toast((curLang() === 'th' ? 'นำเข้าแล้ว ' : 'Imported ') + add.length + (curLang() === 'th' ? ' รายการ' : ' entries')); sync();
+  return add.length;
+}
+// what the web app's review page shows
+function meowReview(items, name) {
+  const have = new Set(tx.map(t => t.id)), accs = accountNames();
+  const accCount = {}; items.forEach(it => [it.from, it.to].forEach(a => { if (a) accCount[a] = (accCount[a] || 0) + 1; }));
+  const cats = {}; const noCat = { expense: 0, income: 0 };
+  items.forEach(it => { if (it.kind !== 'expense' && it.kind !== 'income') return; if (!it.cat) { noCat[it.kind]++; return; } const k = it.kind + ':' + it.cat; cats[k] = (cats[k] || 0) + 1; });
+  const choices = mode => listFor(mode).map(x => parseItem(x)).map(p => ({ icon: p.icon && !/^sf:/.test(p.icon) ? p.icon : '', name: p.name }));
+  const sumOf = k => items.filter(it => it.kind === k).reduce((a, it) => a + it.amount, 0);
+  const ptr = items.filter(it => it.kind === 'ptransfer');
+  const dates = items.map(it => it.date).sort();
+  return { name, from: dates[0] || '', to: dates[dates.length - 1] || '', inc: sumOf('income'), exp: sumOf('expense'), tr: sumOf('ptransfer') + sumOf('transfer'),
+    accounts: Object.keys(accCount).map(n => ({ name: n, count: accCount[n], exists: accs.includes(n) })), existingAccounts: accs,
+    cats: Object.keys(cats).map(k => { const [mode, n] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+      const match = listFor(mode).map(x => parseItem(x).name).find(c => c.toLowerCase() === n.toLowerCase()) || '';
+      return { mode, name: n, count: cats[k], match, icon: MJ_ICON[n] || '' }; }),
+    choices: { expense: choices('expense'), income: choices('income') }, noCat,
+    ptr: { count: ptr.length, sum: ptr.reduce((a, it) => a + it.amount, 0), example: ptr.slice().sort((x, y) => y.amount - x.amount)[0] || null },
+    items: items.map(it => ({ id: it.id, date: it.date, kind: it.kind, amount: it.amount, note: it.note, cat: it.cat, isNew: !have.has(it.id) })) };
+}
+let meowPending = null;
+window.LMMEOW = { commit: opts => { if (!meowPending) return 0; const n = commitMeowjot(meowPending, opts); meowPending = null; return n; }, cancel: () => { meowPending = null; } };
 async function importData(name, text) {
   let list = [], newSettings = null, kind = '', meow = null;
   const raw = String(text || '').replace(/^﻿/, '').trim();
@@ -1752,7 +1801,10 @@ async function importData(name, text) {
       if (j.app !== 'lemoney' || !Array.isArray(j.tx)) throw new Error('bad');
       list = j.tx.map(cleanTx).filter(Boolean); newSettings = j.settings && typeof j.settings === 'object' ? j.settings : null; kind = 'backup';
     } else if (isMeowjot(parseCsv(raw))) {
-      const mj = fromMeowjot(parseCsv(raw)); list = mj.list; kind = 'meowjot'; meow = mj;
+      const items = parseMeowjot(parseCsv(raw));
+      if (!items.length) throw new Error('bad');
+      if (window.WEBUI && window.WEBUI.meowReview) { meowPending = items; window.WEBUI.meowReview(meowReview(items, name)); return; }
+      const mj = buildMeowjot(items, {}); list = mj.list; kind = 'meowjot'; meow = { items, newAccounts: mj.newAccounts, newCats: mj.newCatItems.map(x => parseItem(x[1]).name), personTransfers: items.filter(i => i.kind === 'ptransfer').length };
     } else {
       const rows = parseCsv(raw); const head = (rows[0] || []).map(x => x.trim());
       if (!head.includes('id') || !head.includes('date') || !head.includes('amount')) throw new Error('bad');
@@ -1769,13 +1821,7 @@ async function importData(name, text) {
       : 'Meowjot file: ' + list.length + ' entries (' + add.length + ' new).' + (meow.newAccounts.length ? '\nAccounts to add: ' + meow.newAccounts.join(', ') : '') + (meow.newCats.length ? '\nCategories to add: ' + meow.newCats.join(', ') : '') + (meow.personTransfers ? '\n' + meow.personTransfers + ' transfers to other people are saved as expenses in Transfers.' : '');
     const r2 = await askAlert(th ? 'นำเข้าจากเหมียวจด?' : 'Import from Meowjot?', m2, [{ id: 'ok', title: th ? 'นำเข้า' : 'Import' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
     if (r2 !== 'ok') return;
-    if (extra) {
-      settings.accounts = (settings.accounts || []).concat(meow.newAccounts);
-      meow.newCatItems.forEach(([mode, item]) => { settings[mode] = (settings[mode] || []).concat([item]); });
-      saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings });
-    }
-    if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); }
-    saveQueue(); render(); toast((th ? 'นำเข้าแล้ว ' : 'Imported ') + add.length + (th ? ' รายการ' : ' entries')); sync();
+    commitMeowjot(meow.items, {});
     return;
   }
   const r = await askAlert('Restore from ' + name + '?', msg, [{ id: 'ok', title: 'Restore' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);

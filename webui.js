@@ -771,6 +771,117 @@
     const a = h('a', { href: URL.createObjectURL(new Blob([s.text || ''], { type: 'text/plain;charset=utf-8' })), download: s.name || 'lemoney.txt' });
     document.body.appendChild(a); a.click(); a.remove();
   }
+  /* ---------- review page for a Meowjot (เหมียวจด) import: nothing is saved until Import is tapped ---------- */
+  function meowReview(d) {
+    const th = isTh(), T = (t, e) => th ? t : e;
+    const B = v => '฿' + Math.round(v).toLocaleString('en-US');
+    const dF = new Intl.DateTimeFormat(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const dS = new Intl.DateTimeFormat(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' });
+    const dOf = k => new Date(k + 'T00:00:00');
+    const findC = (mode, n) => (d.choices[mode] || []).find(c => c.name === n);
+    const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon ? c.icon + ' ' : ''; };
+    const opts = { acc: {}, cat: {}, noCat: {}, ptransfer: 'expense', open: {} };
+    d.accounts.forEach(a => { opts.acc[a.name] = a.exists ? a.name : ''; });
+    d.cats.forEach(c => { opts.cat[c.mode + ':' + c.name] = c.match || ''; });
+    ['expense', 'income'].forEach(m => { opts.noCat[m] = findC(m, 'Other') ? 'Other' : ''; });
+    let showAll = false;
+    const wrap = h('div', { class: 'w-imp', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('ตรวจก่อนนำเข้า', 'Review import') });
+    const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220); if (window.LMMEOW) window.LMMEOW.cancel(); };
+    const pill = (value, list, onchange, label) => {
+      const sel = h('select', { class: 'w-imp-sel', 'aria-label': label || '' });
+      list.forEach(([v, t]) => sel.appendChild(h('option', { value: v, text: t })));
+      sel.value = value; sel.addEventListener('change', () => { onchange(sel.value); draw(); }); return sel;
+    };
+    const catLabel = (mode, n) => n ? icOf(mode, n) + n : T('ไม่มีหมวด', 'No category');
+    const finalCat = it => {
+      if (it.kind === 'ptransfer') return 'Transfers';
+      if (it.kind === 'transfer') return T('โอนระหว่างบัญชี', 'Transfer');
+      if (!it.cat) return opts.noCat[it.kind] || '';
+      return opts.cat[it.kind + ':' + it.cat] || it.cat;
+    };
+    const body = h('div', { class: 'w-imp-body' });
+    function draw() {
+      const keep = body.scrollTop; body.textContent = '';
+      const counted = d.items.filter(it => !(it.kind === 'ptransfer' && opts.ptransfer === 'skip'));
+      const nNew = counted.filter(it => it.isNew).length;
+      // summary
+      body.appendChild(h('div', { class: 'w-imp-hero' },
+        h('span', { class: 'f', text: '🐱 ' + T('ไฟล์จากเหมียวจด', 'From Meowjot') + ' · ' + (d.name || '') }),
+        h('b', { class: 'n', text: counted.length + T(' รายการ', counted.length === 1 ? ' entry' : ' entries') }),
+        h('span', { class: 'dt', text: (d.from ? dF.format(dOf(d.from)) + (d.to !== d.from ? ' – ' + dF.format(dOf(d.to)) : '') : '') + ' · ' +
+          (nNew === counted.length ? T('ใหม่ทั้งหมด', 'all new') : nNew ? T('ใหม่ ' + nNew + ' รายการ', nNew + ' new') : T('นำเข้าครบแล้ว', 'already imported')) }),
+        h('div', { class: 'kp' }, h('div', null, h('small', { text: T('รายรับ', 'Income') }), h('b', { text: B(d.inc) })),
+          h('div', null, h('small', { text: T('รายจ่าย', 'Spent') }), h('b', { text: B(d.exp) })),
+          h('div', null, h('small', { text: T('โอนออก', 'Transfers') }), h('b', { text: B(d.tr) })))));
+      // accounts
+      const accCard = h('div', { class: 'w-imp-card' });
+      d.accounts.forEach(a => {
+        const target = opts.acc[a.name], isNew = !target;
+        accCard.appendChild(h('div', { class: 'ar' }, h('span', { class: 'lt', text: initialOf(a.name) }),
+          h('span', { class: 'm' }, h('b', null, a.name, isNew ? h('span', { class: 'new', text: T('ใหม่', 'New') }) : null), h('small', { text: a.count + T(' รายการ', ' entries') })),
+          pill(target, [['', T('สร้างใหม่', 'Add as new')]].concat(d.existingAccounts.map(n => [n, (n === a.name ? '' : T('รวมกับ ', 'Merge into ')) + n])), v => { opts.acc[a.name] = v; }, a.name)));
+        if (isNew) {
+          const inp = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0', value: opts.open[a.name] || '', 'aria-label': T('ยอดเงินตั้งต้น ', 'Starting balance ') + a.name });
+          inp.addEventListener('input', () => { opts.open[a.name] = String(inp.value).replace(/[^\d.\-]/g, ''); });
+          accCard.appendChild(h('label', { class: 'w-imp-in' }, h('span', { text: d.from ? T('ยอดเงินก่อน ', 'Balance before ') + dS.format(dOf(d.from)) : T('ยอดเงินตั้งต้น', 'Starting balance') }), h('i', { text: '฿' }), inp));
+        }
+      });
+      body.append(h('h3', null, h('span', { text: T('บัญชี', 'Accounts') }), h('small', { text: T('ใส่ยอดเงินตั้งต้นได้เลย', 'Add a starting balance') })), accCard,
+        h('p', { class: 'w-imp-note', text: T('ยอดคงเหลือ = ยอดตั้งต้น + รายการในไฟล์ เพราะไฟล์เหมียวจดไม่มียอดเงินในบัญชี', 'Balance = starting balance + the entries, since Meowjot files have no account balances.') }));
+      // categories
+      const rows = d.cats.slice().sort((x, y) => y.count - x.count);
+      if (rows.length || d.noCat.expense || d.noCat.income) {
+        const cc = h('div', { class: 'w-imp-card' });
+        rows.forEach(c => {
+          const k = c.mode + ':' + c.name;
+          const list = [['', T('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+          if (c.match) list.shift();
+          cc.appendChild(h('div', { class: 'cm' }, h('span', { class: 'from' }, (c.icon ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, h('small', { text: (c.mode === 'income' ? T('รายรับ · ', 'Income · ') : '') + c.count })),
+            h('span', { class: 'arr', text: '→' }), pill(opts.cat[k], list, v => { opts.cat[k] = v; }, c.name)));
+        });
+        ['expense', 'income'].forEach(m => { if (!d.noCat[m]) return;
+          cc.appendChild(h('div', { class: 'cm' }, h('span', { class: 'from muted' }, T('ไม่มีหมวด', 'No category') + (m === 'income' ? T(' (รายรับ)', ' (income)') : ''), h('small', { text: String(d.noCat[m]) })),
+            h('span', { class: 'arr', text: '→' }), pill(opts.noCat[m], [['', T('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name])), v => { opts.noCat[m] = v; }))); });
+        body.append(h('h3', null, h('span', { text: T('หมวดหมู่', 'Categories') }), h('small', { text: T('เหมียวจด → Lemoney', 'Meowjot → Lemoney') })), cc);
+      }
+      // transfers to other people
+      if (d.ptr.count) {
+        const seg = h('div', { class: 'w-imp-seg', role: 'radiogroup' });
+        [['expense', T('นับเป็นรายจ่าย', 'Count as spending')], ['skip', T('ไม่ต้องนำเข้า', "Don't import")]].forEach(([v, t]) =>
+          seg.appendChild(h('button', { class: opts.ptransfer === v ? 'on' : '', role: 'radio', 'aria-checked': String(opts.ptransfer === v), text: t, onclick: () => { opts.ptransfer = v; draw(); } })));
+        const ex = d.ptr.example;
+        body.append(h('h3', null, h('span', { text: T('การโอนให้คนอื่น', 'Transfers to people') }), h('small', { text: d.ptr.count + T(' รายการ · ', ' · ') + B(d.ptr.sum) })),
+          h('div', { class: 'w-imp-card pad' }, seg, h('p', { class: 'w-imp-note in', text: (ex ? T('เช่น โอนให้ ' + (ex.receiver || ex.note) + ' ' + B(ex.amount) + ' ', 'e.g. ' + B(ex.amount) + ' to ' + (ex.receiver || ex.note) + '. ') : '') +
+            T('ถ้าเป็นการโอนเข้าบัญชีตัวเอง เลือก "ไม่ต้องนำเข้า" แล้วค่อยบันทึกเป็นการโอนทีหลัง', 'If it went to your own account, choose "Don\'t import" and add it later as a transfer.') })));
+      }
+      // entries
+      const lc = h('div', { class: 'w-imp-card' });
+      const shown = showAll ? counted : counted.slice(0, 5);
+      shown.forEach(it => {
+        const cat = finalCat(it), mode = it.kind === 'income' ? 'income' : 'expense';
+        lc.appendChild(h('div', { class: 'tr' + (it.isNew ? '' : ' old') }, h('span', { class: 'ti', text: (findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '·')) }),
+          h('span', { class: 'm' }, h('b', { text: it.note || cat || T('ไม่มีชื่อ', 'No name') }), h('small', { text: dS.format(dOf(it.date)) + ' · ' + (cat || T('ไม่มีหมวด', 'No category')) + (it.isNew ? '' : T(' · มีแล้ว', ' · already here')) })),
+          h('span', { class: 'a' + (it.kind === 'income' ? ' inc' : ''), text: (it.kind === 'income' ? '+' : it.kind === 'transfer' ? '' : '−') + B(it.amount) })));
+      });
+      if (counted.length > 5) lc.appendChild(h('button', { class: 'imp-more', text: showAll ? T('ย่อ', 'Show less') : T('ดูทั้งหมด ' + counted.length + ' รายการ', 'See all ' + counted.length), onclick: () => { showAll = !showAll; draw(); } }));
+      body.append(h('h3', null, h('span', { text: T('รายการ', 'Entries') }), h('small', { text: T('ชื่อร้าน/ผู้รับ อยู่ในโน้ต', 'Shop or receiver goes in the note') })), lc);
+      // actions
+      const go = h('button', { class: 'w-imp-go', text: nNew ? T('นำเข้า ' + nNew + ' รายการ', 'Import ' + nNew + (nNew === 1 ? ' entry' : ' entries')) : T('ไม่มีรายการใหม่', 'Nothing new to import'), onclick: () => {
+        if (!nNew || !window.LMMEOW) return;
+        const o = JSON.parse(JSON.stringify(opts)); Object.keys(o.open).forEach(k => { o.open[k] = Number(o.open[k]) || 0; });
+        window.LMMEOW.commit(o); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220);
+      } });
+      if (!nNew) go.disabled = true;
+      body.append(go, h('button', { class: 'w-imp-cancel', text: T('ยกเลิก', 'Cancel'), onclick: close }));
+      body.scrollTop = keep;
+    }
+    const MJI = { 'Transport & car': '🚗', 'Necessities': '🧴', 'Home & utilities': '🏠', 'Transfers': '🔁' };
+    wrap.append(h('div', { class: 'w-imp-top' }, h('button', { class: 'w-ib', 'aria-label': T('ปิด', 'Close'), onclick: close }, svg('x', false, 20)), h('h2', { text: T('ตรวจก่อนนำเข้า', 'Review import') }), h('span', { class: 'sp' })), body);
+    draw();
+    root.appendChild(wrap);
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    setTimeout(() => { const b = wrap.querySelector('.w-ib'); if (b) b.focus(); }, 50);
+  }
   function doPick() {
     const inp = h('input', { type: 'file', accept: '.json,.csv,application/json,text/csv,text/plain', style: 'position:fixed;left:-999px' });
     inp.addEventListener('change', () => {
@@ -1890,7 +2001,7 @@
       tour();
     }, 1800);
   }
-  window.WEBUI = { post, version: 1, tour };
+  window.WEBUI = { post, version: 1, tour, meowReview };
   window.__chrome_ready = () => { const c = $c(); if (c && c.ready) c.ready(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(window.__chrome_ready, 0)); else setTimeout(window.__chrome_ready, 0);
 })();
