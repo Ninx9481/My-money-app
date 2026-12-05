@@ -3201,7 +3201,7 @@ function maybeRecap() {
 /* ================= split-bill pay link =================
    A page on the web app that anyone with the link can open: what they owe, and your PromptPay QR with the amount filled in.
    Saved at shares/{random id}; the Firestore rules let anyone read one by its id, and only the owner change it. */
-const PAY_PAGE = 'https://ninx9481.github.io/My-money-app/pay.html#';
+const PAY_PAGE = 'https://lemoney-72d41.web.app/pay.html#';
 function randId(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); }
 async function askPay(p) {
   const th = curLang() === 'th';
