@@ -470,7 +470,6 @@
       right.appendChild(pill);
     }
     if (!sub) {
-      right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Receive money (QR)'), onclick: () => openQR() }, svg('qr')));
       right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Recent entries'), onclick: () => act('recent') }, svg('clock')));
       right.appendChild(avatarBtn());
     }
@@ -1253,8 +1252,8 @@
   /* ---------- page-specific layouts (web only): built from the same screen model the iPhone app draws ---------- */
   const heroOf = sec => (sec.rows || []).length === 1 && sec.rows[0].type === 'hero' ? sec.rows[0] : null;
   function lemonCard(r, extra) {
-    const c = h('div', { class: 'w-lcard' },
-      h('div', { class: 'lc-m' }, h('div', { class: 'lc-s', text: r.small || '' }), h('div', { class: 'lc-b' + (r.neg ? ' neg' : ''), text: r.big || '' }),
+    const c = h('div', { class: 'w-lcard' + (extra && extra.cls ? ' ' + extra.cls : '') },
+      h('div', { class: 'lc-m' }, h('div', { class: 'lc-s', text: r.small || '' }), r.name ? h('div', { class: 'lc-n', text: r.name }) : null, h('div', { class: 'lc-b' + (r.neg ? ' neg' : ''), text: r.big || '' }),
         r.sub ? h('span', { class: 'lc-chip', text: r.sub }) : null, extra && extra.btn ? extra.btn : null),
       extra && extra.side ? extra.side : (r.mas ? h('span', { class: 'lc-lm' }, lemon(r.mas, 64)) : null));
     return h('section', { class: 'w-sec' }, c);
@@ -1303,7 +1302,7 @@
       const up = secs.flatMap(x => x.rows || []).find(r => r.type !== 'hero' && r.button && r.button.title);
       if (!up) return lemonCard(hero);
       const btn = h('button', { class: 'lc-btn', text: up.button.title, onclick: () => send('screen', 'button', up.button.id) });
-      return lemonCard({ small: up.caption || hero.small, big: up.title + ' ' + (up.value || ''), sub: hero.small + ' ' + hero.big, mas: hero.mas }, { btn });
+      return lemonCard({ small: up.caption || hero.small, name: up.title, big: up.value || '', sub: hero.small + ' ' + hero.big, mas: hero.mas }, { btn, cls: 'bill' });
     }
     if (hero && pg === 'debts') {
       const owed = secs.flatMap(x => x.rows || []).filter(r => String(r.id || '').indexOf('p:') === 0 && r.vk === 'income');

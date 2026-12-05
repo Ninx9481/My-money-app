@@ -1384,3 +1384,27 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui.shell .w-main { padding-top: calc(var(--navh, 100px) + 8px); padding-bottom: calc(var(--tabh, 84px) + 28px); }
 #webui.shell .w-toast { bottom: calc(var(--tabh, 84px) + 16px); }
 #webui.shell .w-synced { top: calc(var(--navh, 100px) + 8px); }
+
+/* ===== v230 tweaks ===== */
+/* Home: the lemon stands in the middle of the Total balance card */
+#webui .w-hc.bal .mas { right: auto; left: 50%; transform: translateX(-50%); bottom: -8px; }
+/* Balance: "Spent, 7 days" is one plain card (not a card inside a card), with soft rounded bars; the busiest day in the app colour */
+#webui .w-list > .w-sec:has(.w-spark) { background: transparent !important; box-shadow: none !important; padding: 0 !important; }
+#webui .w-list > .w-sec:has(.w-spark) .w-group { background: transparent !important; box-shadow: none !important; border-radius: 0; overflow: visible; }
+#webui .w-spark { background: var(--card); color: var(--text); border-radius: 24px; padding: 16px 18px 12px; box-shadow: none; }
+#webui .w-spark .sh span { color: var(--muted); font-size: 14px; font-weight: 600; }
+#webui .w-spark .sh b { color: var(--text); }
+#webui .w-spark .sb { height: 96px; gap: 10px; margin-top: 14px; }
+#webui .w-spark .sc i { width: 100%; max-width: 30px; border-radius: 99px; background: var(--chip); }
+#webui .w-spark .sc.hi i { background: var(--lem); }
+#webui .w-spark .sc em { color: var(--muted); font-size: 11px; }
+/* Summary: Balance on its own row, Income and Expenses under it */
+#webui .w-totals { grid-template-columns: 1fr 1fr; }
+#webui .w-totals .wcol:first-child { grid-column: 1 / -1; }
+#webui .w-totals .wcol:first-child .v { font-size: 28px; }
+/* Bills: the name on one line, the amount (a little bigger) under it, the lemon in the bottom-right corner */
+#webui .w-lcard.bill .lc-n { font-family: var(--disp); font-size: 26px; font-weight: 600; letter-spacing: -.5px; line-height: 1.15; overflow-wrap: anywhere; }
+#webui .w-lcard.bill .lc-b { font-size: 34px; }
+#webui .w-lcard.bill .lc-lm { align-self: flex-end; margin: 0 -4px -6px 0; }
+/* phone tab bar: a little lower */
+@media (max-width: 899px) { #webui .w-tabs { bottom: calc(4px + var(--safe-b) * .6); } }
