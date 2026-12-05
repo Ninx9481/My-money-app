@@ -118,6 +118,7 @@ window.T = T; window.curLang = curLang;
 window.LMTOUR = {
   done() {
     if (settings.tourDone) return;
+    if (fbUser && !settingsPulled) { tourPending = true; return; }   // never upload settings before this run has read the account's copy
     settings = Object.assign({}, settings, { tourDone: true });
     saveSettingsLocal();
     queue = queue.filter(o => o.op !== 'saveSettings');
@@ -1396,6 +1397,48 @@ async function receiptFlush() {
   if (!fbUser) return;
   for (const id of rcPend()) { const d = LS.get('rc:' + id, ''); if (d) await receiptPut(id, d); else rcPendSet(rcPend().filter(x => x !== id)); }
 }
+/* Settings are one document in the account. A device may hold an older copy (it last synced before a change made on another
+   device), so a settings upload never replaces the account's copy whole: keys this device did not change since it last
+   pulled (settingsBase) keep the account's value. */
+let settingsPulled = false, tourPending = false;
+const baseKey = () => 'settingsBase:' + (fbUser ? fbUser.uid : '');
+const sameJ = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function mergeSettings(local, server, base) {
+  const out = Object.assign({}, server);
+  Object.keys(local).forEach(k => {
+    if (!(k in server)) out[k] = local[k];                       // new here: keep it
+    else if (base && !sameJ(local[k], base[k])) {               // changed here since the last pull
+      if (plainObj(local[k]) && plainObj(server[k]) && plainObj(base[k])) out[k] = mergeSettings(local[k], server[k], base[k]);   // per entry (logos, budgets…)
+      else out[k] = local[k];
+    }
+  });
+  if (base) Object.keys(base).forEach(k => { if (!(k in local) && sameJ(base[k], server[k])) delete out[k]; });   // removed here
+  if (!base) Object.assign(out, keepLocalOnly(server));         // no record of the last pull: only add what the account lacks
+  return out;
+}
+function keepLocalOnly(server) {   // bank logos are pictures added by hand: keep ones this device has and the account lost
+  const lg = settings.logos, sl = server.logos || {}, base = LS.get(baseKey(), null), bl = (base && base.logos) || {};
+  if (!lg || typeof lg !== 'object') return {};
+  // a logo the account lacks is kept, unless this device already knew the account had it (then it was removed on purpose elsewhere)
+  const add = {};
+  Object.keys(lg).forEach(n => { if (typeof lg[n] === 'string' && typeof sl[n] !== 'string' && bl[n] !== lg[n]) add[n] = lg[n]; });
+  return Object.keys(add).length ? { logos: Object.assign({}, sl, add) } : {};
+}
+async function mergePendingSettings() {
+  if (!fb || !fbUser) return;
+  const op = queue.find(o => o.op === 'saveSettings');
+  if (!op) return;
+  let sv;
+  try {
+    const st = await withTimeout(fb.getDoc(fb.settingsDoc(fbUser.uid)), 15000);
+    if (!st.exists()) return;
+    sv = JSON.parse(st.data().json) || {};
+  } catch (e) { return; }
+  const merged = mergeSettings(op.settings || {}, sv, LS.get(baseKey(), null));
+  op.settings = merged; saveQueue();
+  settings = merged; saveSettingsLocal();
+}
 async function sync(manual) {
   if (!hasBackend()) { setSync('unset'); return; }
   if (fbUser && rcPend().length) receiptFlush();
@@ -1403,6 +1446,7 @@ async function sync(manual) {
   syncing = true;
   setSync('busy');
   try {
+    await mergePendingSettings();
     const f = await flush();
     if (f === 'auth') { setSync('err', fbUser ? 'Sign in again' : 'Wrong key'); if (manual) toast(fbUser ? 'Please sign in again' : "Secret key doesn't match Code.gs"); return; }
     if (f === 'err') { setSync('err', 'Server error'); return; }
@@ -1434,10 +1478,11 @@ async function sync(manual) {
     const hasPendingSettings = queue.some(o => o.op === 'saveSettings');
     if (!hasPendingSettings) {
       if (Object.keys(sv).length) {
-        const m = migrate(Object.assign({}, DEFAULTS, sv));
+        const keep = keepLocalOnly(sv);   // e.g. bank logos only this device still has, after an older copy was saved over them
+        const m = migrate(Object.assign({}, DEFAULTS, sv, keep));
         settings = m.s;
         saveSettingsLocal();
-        if (m.changed) { queue.push({ op: 'saveSettings', settings }); saveQueue(); await flush(); }
+        if (m.changed || Object.keys(keep).length) { queue.push({ op: 'saveSettings', settings }); saveQueue(); await flush(); }
         if (pulledKey) LS.set(pulledKey, true);
       } else if (!fbUser || res.settingsMissing) {   // only a really empty account / sheet gets this device's settings; never when a read merely failed
         queue.push({ op: 'saveSettings', settings }); saveQueue();   // brand-new sheet → upload defaults
@@ -1445,6 +1490,9 @@ async function sync(manual) {
         if (pulledKey) LS.set(pulledKey, true);
       }
     }
+    if (fbUser && !queue.some(o => o.op === 'saveSettings')) LS.set(baseKey(), settings);   // what the account holds now
+    settingsPulled = true;
+    if (tourPending) { tourPending = false; window.LMTOUR.done(); }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
     if (manual) toast('All synced');
   } catch (e) {
