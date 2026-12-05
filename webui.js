@@ -397,7 +397,7 @@
     // body
     main.dataset.page = onHome ? 'home' : (m.page || '');
     const pageChanged = m.page !== lastPage;
-    const view = onHome ? 'home' : (m.page || ''), viewChanged = view !== lastView;   // Home and Add share app.js's 'entry' page
+    const view = onHome ? 'home' : (m.page === 'settings' && m.screen && /^settings:./.test(m.screen.page || '')) ? m.screen.page : (m.page || ''), viewChanged = view !== lastView;   // Settings' own pages slide too   // Home and Add share app.js's 'entry' page
     const trans = viewChanged ? snapOld(lastView, view) : null;
     if (onHome) {
       // redraw only when what Home shows has changed, so taps are never lost to a re-render
@@ -1572,7 +1572,12 @@
           inp.addEventListener('change', () => send('screen', 'chip', { id, v: inp.value, pick: true }));
           sw.push(h('label', { class: 'w-skin add', title: L('Choose a colour') }, h('span', { html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }), inp));
         }
-        return h('div', { class: 'w-skins' + (r.custom ? ' wrap' : '') }, ...sw);
+        const row = h('div', { class: 'w-skins' + (r.custom ? ' scroll' : '') }, ...sw);
+        if (r.custom) {   // one row that scrolls sideways (finger, trackpad, or the mouse wheel)
+          row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+          requestAnimationFrame(() => { const on = row.querySelector('.w-skin.on'); if (on && on.offsetLeft + on.offsetWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2; });
+        }
+        return row;
       }
       case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
       default: return renderMoneyRow(r, ctx);
