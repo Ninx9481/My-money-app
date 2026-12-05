@@ -253,7 +253,7 @@ const EMOJI_SF = {
 const SF_EMOJI = {}; Object.keys(EMOJI_SF).forEach(e => { const s = EMOJI_SF[e].split('@')[0]; if (!SF_EMOJI[s]) SF_EMOJI[s] = e; });
 function iconOut(ic) {
   ic = String(ic || ''); if (!ic) return '';
-  if (IOS) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);
+  if (IOSN) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);
   return ic.startsWith('sf:') ? (SF_EMOJI[ic.slice(3).split('@')[0]] || '🏷️') : ic;
 }
 const symOf = ic => (String(ic || '').startsWith('sf:') ? ic.slice(3).split('@')[0] : (EMOJI_SF[ic] || '').split('@')[0]);
@@ -972,7 +972,7 @@ function iconSections() {
 function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
-    ...(lf.sub === 'accounts' ? [] : IOS ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+    ...(lf.sub === 'accounts' ? [] : IOSN ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -1896,7 +1896,7 @@ async function importData(name, text) {
       const items = parseMeowjot(parseCsv(raw));
       if (!items.length) throw new Error('bad');
       if (window.WEBUI && window.WEBUI.meowReview) { meowPending = items; window.WEBUI.meowReview(meowReview(items, name)); return; }
-      if (IOS) { meowOpen(items, name); return; }      // the iPhone app: the same review, as a native page
+      if (IOSN) { meowOpen(items, name); return; }      // the iPhone app: the same review, as a native page
       const mj = buildMeowjot(items, {}); list = mj.list; kind = 'meowjot'; meow = { items, newAccounts: mj.newAccounts, newCats: mj.newCatItems.map(x => parseItem(x[1]).name), personTransfers: items.filter(i => i.kind === 'ptransfer').length };
     } else {
       const rows = parseCsv(raw); const head = (rows[0] || []).map(x => x.trim());
@@ -1943,6 +1943,7 @@ function backupModel(base) {
 /* ================= native iPhone app extras (Capacitor) ================= */
 // Only active inside the Capacitor shell; the web/PWA version ignores all of this.
 const IOS = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+const IOSN = IOS && !(window.WEBUI && window.WEBUI.shell);   // the iPhone app drawing pages natively (older app builds); with webui.js it draws the web's pages
 const NATIVE = IOS || !!window.WEBUI;   // the web app draws the same screens from the same models (webui.js) as the iPhone app does natively
 function chromeH() {
   if (window.WEBUI) return { postMessage: m => window.WEBUI.post(m) };
@@ -3015,7 +3016,7 @@ function summaryModel(colors) {
 
   /* vs previous period · top shops */
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
-  if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: IOS ? 'sf:sparkles@4' : '✨', title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
+  if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: IOSN ? 'sf:sparkles@4' : '✨', title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
 
   /* entries (collapsible) / monthly table */
@@ -3914,7 +3915,7 @@ function setupFinish() {
   saveQueue();
   sync();
   ui.account = accountNames()[0] || ui.account;
-  showPage(IOS ? 'home' : 'entry');
+  showPage(IOSN ? 'home' : 'entry');
   render();
 }
 function setupApplyAccounts() {
@@ -5039,7 +5040,7 @@ const goBack = () => {
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   if (ui.page === 'import') { meowAction('button', 'mj:cancel'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
-  showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOS ? 'home' : 'entry'));
+  showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOSN ? 'home' : 'entry'));
 };
 $('#recentBtn').addEventListener('click', () => ui.page === 'recent' ? goBack() : showPage('recent'));
 $('#backBtn').addEventListener('click', goBack);
@@ -5156,7 +5157,7 @@ new MutationObserver(() => { cancelAnimationFrame(segRaf); segRaf = requestAnima
 
 /* ================= boot ================= */
 applyTheme();
-if (IOS && ui.page === 'entry') showPage('home'); else render();
+if (IOSN && ui.page === 'entry') showPage('home'); else render();
 initNative();
 setTimeout(maybeRecap, 2500);
 syncSegs();

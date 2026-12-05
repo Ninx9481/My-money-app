@@ -1377,3 +1377,10 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-imp-in input { width: 96px; flex: none; }
 .w-imp-in input::placeholder { color: var(--muted); }
 .w-imp-in input { text-align: left; width: 88px; }
+
+/* ===== iPhone app ("shell"): the app shows its own native top bar and tab bar, so this page hides its own and leaves room for them ===== */
+#webui.shell { max-width: none; box-shadow: none; }
+#webui.shell .w-top, #webui.shell .w-tabs, #webui.shell .w-ph, #webui.shell .w-rail, #webui.shell .w-cover { display: none !important; }
+#webui.shell .w-main { padding-top: calc(var(--navh, 100px) + 8px); padding-bottom: calc(var(--tabh, 84px) + 28px); }
+#webui.shell .w-toast { bottom: calc(var(--tabh, 84px) + 16px); }
+#webui.shell .w-synced { top: calc(var(--navh, 100px) + 8px); }
