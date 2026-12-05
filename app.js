@@ -132,7 +132,7 @@ window.LMDATA = () => {
   return {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
-      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title) })),
+      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img })),
     subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
@@ -300,10 +300,11 @@ const ic = (map, raw) => map[raw] || map[tn(raw)] || '';
 const acctIcon = (mp, name) => ic(mp.accounts, name) || '🏦';
 
 function itemInfo(t, mp) {
+  const w = (o, st) => Object.assign(o, { tint: (st && st.c) || '', img: (st && st.img) || '' });
   if (t.type === 'transfer') return { icon: iconOut('🔁'), title: 'Transfer' };
-  if (t.travel) return { icon: iconOut(ic(mp.travel, t.sub) || '🚌'), title: tn(t.sub) || TRAVEL };
-  if (t.type === 'income') return { icon: iconOut(ic(mp.income, t.category) || '💰'), title: tn(t.category) || 'Income' };
-  return { icon: iconOut(ic(mp.expense, t.category) || (tn(t.category) === TRAVEL ? '🚌' : '🏷️')), title: tn(t.category) || NONE };
+  if (t.travel) return w({ icon: iconOut(ic(mp.travel, t.sub) || '🚌'), title: tn(t.sub) || TRAVEL }, stFor('travel', t.sub));
+  if (t.type === 'income') return w({ icon: iconOut(ic(mp.income, t.category) || '💰'), title: tn(t.category) || 'Income' }, stFor('income', t.category));
+  return w({ icon: iconOut(ic(mp.expense, t.category) || (tn(t.category) === TRAVEL ? '🚌' : '🏷️')), title: tn(t.category) || NONE }, stFor('expense', t.category));
 }
 
 function itemHTML(t, mp, showDate) {
@@ -813,7 +814,7 @@ function txPageModel(colors) {
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const kindName = t.type === 'transfer' ? 'Transfer' : t.type === 'income' ? 'Income' : t.travel ? 'Travel' : 'Expense';
-  const secs = [{ rows: [{ type: 'hero', mas: 'smile', icon: window.WEBUI ? info.icon : undefined, small: isSplit(t) ? (th ? 'แบ่งหลายหมวด' : 'Split') : info.title, big: sign + baht(t.amount), neg: t.type === 'expense', sub: F_FULL.format(parseYmd(t.date)) }] }];
+  const secs = [{ rows: [{ type: 'hero', mas: 'smile', icon: window.WEBUI ? info.icon : undefined, tint: info.tint, img: info.img, small: isSplit(t) ? (th ? 'แบ่งหลายหมวด' : 'Split') : info.title, big: sign + baht(t.amount), neg: t.type === 'expense', sub: F_FULL.format(parseYmd(t.date)) }] }];
   const L1 = (title, value) => ({ type: 'row', title, value, vk: 'muted', light: true });
   const rows = [L1('Type', kindName)];
   if (t.type === 'transfer') { rows.push(L1('From', end(t.method === 'cash', t.account))); rows.push(L1('To', end(t.sub === TO_CASH, t.sub))); }
@@ -963,7 +964,7 @@ const firstGlyph = str => { str = String(str || '').trim(); if (!str) return '';
 function openListEdit(sub, i) {
   const raw = (draft[sub] || [])[i]; if (raw === undefined) return;
   const it = parseItem(raw);
-  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
+  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : (styleOf(sub, it.name).img || ''), tint: CAT_SUBS.includes(sub) ? (styleOf(sub, it.name).c || '') : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
   formSession++; pushChrome();
 }
 function iconMatches() {
@@ -985,8 +986,12 @@ function iconSections() {
 function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
+    ...(CAT_SUBS.includes(lf.sub) ? [{ header: { title: 'Colour' }, footer: 'Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.',
+      rows: [{ type: 'skins', id: 'lcolw', sel: lf.tint, items: CAT_HEX, hex: Object.fromEntries(CAT_HEX.map(c => [c, c])) }] },
+      { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the emoji.',
+        rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
-      rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) }] : IOSN ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -1008,6 +1013,7 @@ function lfAction(kind, v) {
   }
   else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
     if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
+    else if (o.id === 'lcolw') { lf.tint = lf.tint === o.v ? '' : String(o.v); formSession++; }
     else if (o.id === 'lgrp') { lf.grp = String(o.v); lf.q = ''; formSession++; }
     else if (o.id === 'lcol') { lf.col = String(o.v); const s = symOf(lf.icon); if (s) lf.icon = 'sf:' + s + '@' + lf.col; }
     else if (o.id === 'lsym') {
@@ -1036,6 +1042,11 @@ function saveListEdit() {
   if (lf.sub === 'accounts' && ((lf.logo || '') !== logoOf(lf.orig) || name !== lf.orig)) {
     const lg = Object.assign({}, settings.logos || {}); delete lg[lf.orig]; if (lf.logo) lg[name] = lf.logo;
     settings = Object.assign({}, settings, { logos: lg }); pushSettings();
+  }
+  if (CAT_SUBS.includes(lf.sub)) {
+    const o = styleOf(lf.sub, lf.orig), cs = Object.assign({}, settings.cstyle || {}); delete cs[lf.sub + '|' + lf.orig];
+    if (lf.tint || lf.logo) cs[lf.sub + '|' + name] = Object.assign({}, lf.tint ? { c: lf.tint } : {}, lf.logo ? { img: lf.logo } : {});
+    if (JSON.stringify(cs) !== JSON.stringify(settings.cstyle || {})) { settings = Object.assign({}, settings, { cstyle: cs }); pushSettings(); }
   }
   if (name !== lf.orig) renameQ.push({ sub: lf.sub, from: lf.orig, to: name });
   lf = null; persistLists(); render(); toast('Saved');
@@ -2637,6 +2648,11 @@ function sheetInfo() {
 let avatarSent = null;
 // the profile photo goes to the native bar only when it changed (it is a long text)
 function avatarOut() { const a = (settings.profile && settings.profile.photo) || ''; if (a === avatarSent) return undefined; avatarSent = a; return a; }
+/* per-category look the user chose: colour and/or their own picture, kept in settings.cstyle["expense|Food"] = { c: '#rrggbb', img: dataURL } */
+const CAT_SUBS = ['expense', 'income', 'travel'];
+const CAT_HEX = ['#F6B58E', '#C9A27E', '#8ED9B0', '#8FC4F5', '#F5D86A', '#F4A6C6', '#F29AA8', '#C3B4FA', '#F2998A', '#8E9BEA', '#B8B2A8', '#7CCFC8'];
+const styleOf = (sub, name) => { const m = settings.cstyle; return (m && typeof m === 'object' && m[sub + '|' + name]) || {}; };
+const stFor = (sub, raw) => { const a = styleOf(sub, raw); return (a.c || a.img) ? a : styleOf(sub, tn(raw)); };
 const logoOf = name => { const m = settings.logos; return (m && typeof m === 'object' && typeof m[name] === 'string') ? m[name] : ''; };   // bank logo the user added to an account (a small image)
 function setProfile(p) {
   settings = Object.assign({}, settings, { profile: Object.assign({}, settings.profile || {}, p) });
@@ -2835,7 +2851,7 @@ function txRow(t, mp) {
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
-  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, title: info.title, sub: (t.rc ? '📎 ' : '') + [isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
+  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.rc ? '📎 ' : '') + [isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
     value: sign + money(t.amount), vk: t.type };
 }
 // transactions grouped under one header per day (Recent and the Summary entries list)
@@ -3194,9 +3210,9 @@ function settingsModel(colors) {
   const editing = NATIVE && ui.listEdit === sub;      // the − and ≡ controls only show while "Edit" is on
   const rows = (draft[sub] || []).map((raw, i) => {
     const pi = parseItem(raw), ico = sub === 'accounts' ? '' : iconOut(pi.icon);
-    const lg = sub === 'accounts' ? logoOf(pi.name) : '';
-    const r = NATIVE ? Object.assign({ type: 'row', id: 'ed:' + sub + ':' + i, tap: !editing, icon: ico, logo: lg, title: pi.name }, editing ? { del: 'li:' + sub + ':' + i, move: sub } : { chevron: 'right' })
-                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: ico, logo: lg, title: pi.name, move: sub };
+    const lg = sub === 'accounts' ? logoOf(pi.name) : (styleOf(sub, pi.name).img || ''), tnt = styleOf(sub, pi.name).c || '';
+    const r = NATIVE ? Object.assign({ type: 'row', id: 'ed:' + sub + ':' + i, tap: !editing, icon: ico, logo: lg, tint: tnt, title: pi.name }, editing ? { del: 'li:' + sub + ':' + i, move: sub } : { chevron: 'right' })
+                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: ico, logo: lg, tint: tnt, title: pi.name, move: sub };
     if (starable) r.button = { id: 'fav:' + sub + ':' + i, symbol: favOf(sub).includes(pi.name) ? 'star.fill' : 'star', on: favOf(sub).includes(pi.name) };
     return r;
   });
@@ -4851,7 +4867,7 @@ window.__chrome = {
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
   photo(dataUrl) {
-    if (lf && lf.sub === 'accounts' && /^data:image\//.test(String(dataUrl))) { lf.logo = String(dataUrl); formSession++; pushChrome(); return; }
+    if (lf && (lf.sub === 'accounts' || CAT_SUBS.includes(lf.sub)) && /^data:image\//.test(String(dataUrl))) { lf.logo = String(dataUrl); formSession++; pushChrome(); return; }
     if (gf && /^data:image\//.test(String(dataUrl))) { gf.photo = String(dataUrl); pushChrome(); return; }
     if (/^data:image\//.test(String(dataUrl))) { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },
   receipt(dataUrl) {      // a receipt photo from the native picker: for the entry being edited, or the one being added
