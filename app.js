@@ -1426,17 +1426,23 @@ async function sync(manual) {
     tx = server.filter(t => !pendDel.has(t.id)).map(t => pendUpd.has(t.id) ? Object.assign({}, pendUpd.get(t.id)) : t).concat(queue.filter(o => o.op === 'add' && !ids.has(o.tx.id)).map(o => o.tx));
     saveTx();
 
-    const hasPendingSettings = queue.some(o => o.op === 'saveSettings');
     const sv = res.settings || {};
+    // Safety: the first time this device syncs with this account, the saved settings in the account always win. A settings upload
+    // queued on a device that never pulled them (cleared storage, new browser) holds only defaults and would overwrite the real ones.
+    const pulledKey = fbUser ? 'settingsPulled:' + fbUser.uid : '';
+    if (fbUser && !LS.get(pulledKey, false) && Object.keys(sv).length) { queue = queue.filter(o => o.op !== 'saveSettings'); saveQueue(); }
+    const hasPendingSettings = queue.some(o => o.op === 'saveSettings');
     if (!hasPendingSettings) {
       if (Object.keys(sv).length) {
         const m = migrate(Object.assign({}, DEFAULTS, sv));
         settings = m.s;
         saveSettingsLocal();
         if (m.changed) { queue.push({ op: 'saveSettings', settings }); saveQueue(); await flush(); }
-      } else {
+        if (pulledKey) LS.set(pulledKey, true);
+      } else if (!fbUser || res.settingsMissing) {   // only a really empty account / sheet gets this device's settings; never when a read merely failed
         queue.push({ op: 'saveSettings', settings }); saveQueue();   // brand-new sheet → upload defaults
         await flush();
+        if (pulledKey) LS.set(pulledKey, true);
       }
     }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
@@ -1503,8 +1509,8 @@ async function fbGet() {
   try {
     const [snap, st] = await withTimeout(Promise.all([fb.getDocs(fb.txCol(u)), fb.getDoc(fb.settingsDoc(u))]), 30000);
     const list = []; snap.forEach(d => list.push(d.data()));
-    let sv = {}; if (st.exists()) { try { sv = JSON.parse(st.data().json) || {}; } catch (e) { sv = {}; } }
-    return { ok: true, tx: list, settings: sv };
+    let sv = {}; if (st.exists()) { try { sv = JSON.parse(st.data().json) || {}; } catch (e) { return { ok: false, error: 'settings unreadable' }; } }   // unreadable is not the same as empty: never upload defaults over it
+    return { ok: true, tx: list, settings: sv, settingsMissing: !st.exists() };
   } catch (e) {
     if (fbDenied(e)) return { ok: false, error: 'unauthorized' };
     throw e;
