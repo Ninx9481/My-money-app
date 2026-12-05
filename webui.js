@@ -614,7 +614,9 @@
     const rrect = (x, y, w, h2, r, fill, stroke, sw) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h2 + '" rx="' + r + '" fill="' + fill + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + sw + '"' : '') + '/>';
     const star = (cx, cy, r, fill, cls, extra) => { const k = r * 0.16; return path('M' + cx + ' ' + f(cy - r) + ' Q' + f(cx + k) + ' ' + f(cy - k) + ' ' + f(cx + r) + ' ' + cy + ' Q' + f(cx + k) + ' ' + f(cy + k) + ' ' + cx + ' ' + f(cy + r) + ' Q' + f(cx - k) + ' ' + f(cy + k) + ' ' + f(cx - r) + ' ' + cy + ' Q' + f(cx - k) + ' ' + f(cy - k) + ' ' + cx + ' ' + f(cy - r) + 'Z', fill, null, 0, cls, extra); };
     const heart = (cx, cy, r, fill, cls, extra) => path('M' + cx + ' ' + f(cy + r) + ' C' + f(cx - r * .3) + ' ' + f(cy + r * .55) + ' ' + f(cx - r) + ' ' + f(cy + r * .3) + ' ' + f(cx - r) + ' ' + f(cy - r * .2) + ' C' + f(cx - r) + ' ' + f(cy - r * .85) + ' ' + f(cx - r * .2) + ' ' + f(cy - r * .85) + ' ' + cx + ' ' + f(cy - r * .35) + ' C' + f(cx + r * .2) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .2) + ' C' + f(cx + r) + ' ' + f(cy + r * .3) + ' ' + f(cx + r * .3) + ' ' + f(cy + r * .55) + ' ' + cx + ' ' + f(cy + r) + 'Z', fill, null, 0, cls, extra);
-    const eye = (cx, cy, r, shine) => oval(cx, cy, r, r, ink) + (shine === false ? '' : oval(f(cx - r * .32), f(cy - r * .36), f(r * .34), f(r * .34), '#fff'));
+    // both eyes blink together, on a rhythm of their own for each lemon on screen
+    const blink = 'animation-duration:' + (3.6 + Math.random() * 2.6).toFixed(2) + 's;animation-delay:-' + (Math.random() * 4).toFixed(2) + 's';
+    const eye = (cx, cy, r, shine) => '<g class="lm-eye"><g class="lm-bl" style="' + blink + '">' + oval(cx, cy, r, r, ink) + (shine === false ? '' : oval(f(cx - r * .32), f(cy - r * .36), f(r * .34), f(r * .34), '#fff')) + '</g></g>';
     const smile = () => path('M-9 11 Q0 22 9 11', null, mouthC, 3.2);
     const tw = i => 'lm-tw" style="animation-delay:' + (i * 0.3) + 's';      // twinkle
     let face = '', extras = '', beside = '';
@@ -690,11 +692,29 @@
     const legs = path('M-15 36 L-17 49 M15 36 L17 49', null, limb, 5);
     const inner = legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
       oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + coinHeld + arm + extras + wear;
-    return '<svg class="lm" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true"><g class="lm-bob"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g>' + beside + '</g></svg>';
+    return '<svg class="lm" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true"><g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
   }
   const lemonOpts = extra => Object.assign({ outfit: lastOutfit, brand: lastBrand }, extra || {});
   let lastOutfit = 'auto', lastBrand = '';
-  function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(mood, lemonOpts(extra)) }); }
+  // late at night (22:00–05:00) a plain happy lemon is sleepy instead
+  const nightMood = m => { const hr = new Date().getHours(); return (hr >= 22 || hr < 5) && (m === 'smile' || m === 'sparkle' || m === 'wave') ? 'sleepy' : m; };
+  function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(nightMood(mood), lemonOpts(extra)) }); }
+  /* tap a lemon: it jumps, spins or wiggles (a different move each time) */
+  const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'];
+  let hopN = 0;
+  function hop(svgEl, kind) {
+    if (!svgEl || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const g = svgEl.querySelector('.lm-hopg'); if (!g) return;
+    HOPS.forEach(c => g.classList.remove(c)); void g.getBoundingClientRect();
+    g.classList.add(kind || HOPS[hopN++ % HOPS.length]);
+    g.addEventListener('animationend', () => HOPS.forEach(c => g.classList.remove(c)), { once: true });
+  }
+  document.addEventListener('click', e => {
+    const w = e.target.closest && e.target.closest('.lm-wrap, .w-add-lm');
+    if (!w) return;
+    e.preventDefault(); e.stopPropagation();   // tapping the lemon only plays with it (not the card it sits on)
+    hop(w.querySelector('svg'));
+  }, true);
 
 
   /* ---------- full-screen picture (a receipt) ---------- */
@@ -800,6 +820,7 @@
     t = String(t == null ? '' : t);
     kind = kind || (/^✓/.test(t) ? 'ok' : /couldn't|can't|didn't|error|failed|wrong|ไม่ได้|ผิดพลาด/i.test(t) ? 'err' : 'warn');
     if (/^✓\s*/.test(t)) t = t.replace(/^✓\s*/, '');
+    if (kind === 'ok' && /^(✓\s*)?(Saved|บันทึก)/.test(String(t))) setTimeout(() => document.querySelectorAll('.w-add-lm svg').forEach(x => hop(x, 'lm-hop')), 60);   // the Add lemon jumps for joy
     toastEl.textContent = '';
     toastEl.className = 'w-toast k-' + kind;
     if (mascot) { toastEl.append(lemon(mascot, 30)); toastEl.classList.add('has-lm'); }
@@ -1237,6 +1258,8 @@
     card.appendChild(h('div', { class: 'w-amount-row', 'data-l': L('Amount') }, h('span', { class: 'wbaht', text: '฿' }), amt, addLm));
     const moodNow = () => { const v = amt.value, n = Number(String(v).replace(/,/g, '')) || 0, m = !v ? 'sleepy' : n >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad'; if (addLm.dataset.m !== m) { addLm.dataset.m = m; addLm.innerHTML = lemonSVG(m, lemonOpts()); } addLm.classList.toggle('off', amt.value.length > 8); };
     addLm.dataset.m = addMood; amt.addEventListener('input', moodNow);
+    const eyeSize = () => { const n = Number(String(amt.value).replace(/,/g, '')) || 0; addLm.style.setProperty('--eye', n > 0 ? (1 + Math.min(0.55, Math.log10(n + 1) / 8)).toFixed(3) : '1'); };
+    eyeSize(); amt.addEventListener('input', eyeSize);
     entryEl.amount = amt;
     if (e.mode === 'transfer') {
       const ends = e.ends || [];
