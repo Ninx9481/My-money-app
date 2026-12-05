@@ -1448,3 +1448,22 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-skins.scroll::-webkit-scrollbar { display: none; }
 .w-skin.add { position: relative; display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line2, var(--line)); cursor: pointer; overflow: hidden; }
 .w-skin-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+
+/* messages: a single pill at the top (no bottom toast) */
+#webui .w-toast { top: calc(var(--safe-t) + 64px); bottom: auto; left: 50%; transform: translate(-50%, -12px) scale(.96); display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 18px 10px 14px; border-radius: 99px; font-size: 15px; font-weight: 700; max-width: min(92%, 460px); text-align: left; z-index: 56;
+  color: var(--text); background: color-mix(in srgb, var(--card) 82%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  border: 0; box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(0,0,0,.14); transition: opacity .22s, transform .3s cubic-bezier(.32,.72,0,1); }
+#webui .w-toast.show { opacity: 1; transform: translate(-50%, 0); }
+#webui .w-toast .ti { display: inline-flex; flex: none; }
+#webui .w-toast.k-ok { color: #1f9d4c; background: color-mix(in srgb, #34c759 16%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, #34c759 35%, transparent), 0 10px 30px rgba(0,0,0,.12); }
+#webui .w-toast.k-ok .ti { color: #34c759; }
+#webui .w-toast.k-err .ti { color: #ff3b30; } #webui .w-toast.k-warn .ti { color: #ff9f0a; }
+#webui .w-toast .w-toast-undo { color: var(--trv); }
+@media (min-width: 900px) { #webui .w-toast { top: 18px; } }
+#webui.shell .w-toast { top: calc(var(--navh, 100px) + 8px); bottom: auto; }
+.w-synced { display: none !important; }
+/* a receipt is shown whole (not cropped), at its own shape */
+#webui .w-photo.fit.has { aspect-ratio: auto; background: var(--chip); }
+#webui .w-photo.fit.has img { height: auto; max-height: 75vh; object-fit: contain; }
+#webui .w-toast { width: max-content; } #webui .w-toast span { min-width: 0; }
