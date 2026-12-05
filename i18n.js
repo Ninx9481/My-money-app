@@ -2,6 +2,14 @@
 (function () {
 const TH = {
 "How to use": "วิธีใช้",
+"Tools": "เครื่องมือ",
+"Accounts & money": "บัญชีและเงิน",
+"Categories & lists": "หมวดหมู่และรายการ",
+"Data": "ข้อมูล",
+"Bank logo": "โลโก้ธนาคาร",
+"Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.": "ไม่บังคับ เลือกโลโก้ที่คุณหามาเอง ถ้าไม่ใส่จะแสดงตัวอักษรแรกของชื่อ",
+"Add a logo": "เพิ่มโลโก้",
+"Remove logo": "ลบโลโก้",
 "Fare type": "ประเภทผู้โดยสาร",
 "Passenger type": "ประเภทผู้โดยสาร",
 "General": "บุคคลทั่วไป",
