@@ -167,7 +167,7 @@ const ui = {
   sumView: 'balance'   // the merged Summary tab: Balance | Summary (opens on Balance)
 };
 
-const saveCfg = () => LS.set('cfg', cfg);
+const saveCfg = () => { LS.set('cfg', cfg); prefsToAccount(); };
 const saveSettingsLocal = () => LS.set('settings', settings);
 const saveTx = () => LS.set('tx', tx);
 const saveQueue = () => LS.set('queue', queue);
@@ -1401,16 +1401,35 @@ async function receiptFlush() {
    device), so a settings upload never replaces the account's copy whole: keys this device did not change since it last
    pulled (settingsBase) keep the account's value. */
 let settingsPulled = false, tourPending = false;
-// the first day of the week is kept in the account, so signing in again (or on another browser) keeps it
-function setWeekStart(v) {
-  cfg.weekStart = Number(v) === 0 ? 0 : 1; saveCfg(); markSettingsSegs();
-  if (fbUser && settings.weekStart !== cfg.weekStart) { settings = Object.assign({}, settings, { weekStart: cfg.weekStart }); pushSettings(); sync(); }
+/* Preferences (theme, colours, language, first day of the week, summaries, haptics…) are kept in the account as settings.prefs,
+   so signing in again or on another browser keeps them. Device-only things (Face ID, notifications, backend address) stay here. */
+const PREF_KEYS = ['theme', 'skin', 'outfit', 'lang', 'weekStart', 'sumWeek', 'sumMonth', 'haptics'];
+var prefsLive = false;   // true once this run has read the account's settings (var: saveCfg can run before the sync code is set up)
+const prefsPick = () => { const o = {}; PREF_KEYS.forEach(k => { if (cfg[k] !== undefined) o[k] = cfg[k]; }); return o; };
+function prefsToAccount() {
+  if (!prefsLive || !fbUser) return;
+  const p = prefsPick();
+  if (sameJ(p, settings.prefs || {})) return;
+  settings = Object.assign({}, settings, { prefs: p }); pushSettings();
+  clearTimeout(prefsToAccount.t); prefsToAccount.t = setTimeout(() => sync(), 1500);
 }
+function setWeekStart(v) { cfg.weekStart = Number(v) === 0 ? 0 : 1; saveCfg(); markSettingsSegs(); }
 function accountPrefs() {
-  if (settings.weekStart === 0 || settings.weekStart === 1) {
-    if (cfg.weekStart !== settings.weekStart) { cfg.weekStart = settings.weekStart; saveCfg(); markSettingsSegs(); if (typeof pushChrome === 'function') pushChrome(); }
-  } else if (Number(cfg.weekStart) === 0) {   // chosen on this browser before it was kept in the account: save it there
-    settings = Object.assign({}, settings, { weekStart: 0 }); pushSettings(); setTimeout(sync, 0);
+  const p = settings.prefs;
+  if (p && typeof p === 'object') {
+    const old = prefsPick(), nx = Object.assign({}, cfg);
+    PREF_KEYS.forEach(k => { if (p[k] !== undefined) nx[k] = p[k]; });
+    if (!sameJ(old, PREF_KEYS.reduce((o, k) => (nx[k] !== undefined && (o[k] = nx[k]), o), {}))) {
+      cfg = nx; LS.set('cfg', cfg);
+      document.documentElement.lang = curLang(); applyTheme(); colorCache.key = ''; screenNonce++;
+      markSettingsSegs(); try { render(); } catch (e) { /* ignore */ }
+      if (typeof pushChrome === 'function') pushChrome();
+    }
+    prefsLive = true;
+  } else {   // the account has none yet: this browser's choices become the account's
+    prefsLive = true;
+    if (settings.weekStart === 0 || settings.weekStart === 1) { cfg.weekStart = settings.weekStart; LS.set('cfg', cfg); markSettingsSegs(); }   // kept on its own by an earlier version
+    settings = Object.assign({}, settings, { prefs: prefsPick() }); pushSettings(); setTimeout(() => sync(), 0);
   }
 }
 const baseKey = () => 'settingsBase:' + (fbUser ? fbUser.uid : '');
@@ -1653,6 +1672,7 @@ async function acctSignOut() {
   if (r !== 'ok') return;
   try { await fb.signOut(); } catch (e) { toast("Couldn't sign out"); return; }
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
+  prefsLive = false; settingsPulled = false;
   saveTx(); saveQueue(); saveSettingsLocal();
   ui.settingsSub = '';
   acct.step = 'welcome'; acct.msg = ''; acct.pass = '';
@@ -1698,6 +1718,7 @@ async function acctDelete() {
     return;
   }
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
+  prefsLive = false; settingsPulled = false;
   saveTx(); saveQueue(); saveSettingsLocal();
   cfg.faceLock = false; cfg.notify = false; saveCfg(); scheduleReminders();
   ui.settingsSub = '';
