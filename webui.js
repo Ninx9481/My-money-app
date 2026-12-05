@@ -1,10 +1,13 @@
 /* Lemoney web app renderer.
  * app.js builds one "model" per screen (the same ones the iPhone app draws natively) and hands it to chromeH().postMessage().
  * Here those models are drawn as HTML. Actions go back through window.__chrome (the same entry points the iPhone app uses).
- * Inactive inside the iPhone app (Capacitor). */
+ * Inside the iPhone app (Capacitor) it draws the pages too ("shell" mode): the app keeps its own native top bar and tab bar,
+ * so this page hides its own, tells the app what to show in them, and hands system things (share, files, photos,
+ * Google sign-in, widget) to the app. */
 (function () {
   'use strict';
-  if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) return;
+  const SHELL = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  const nativeH = () => (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.chrome) || null;
 
   const $c = () => window.__chrome;
   const tr = s => (typeof window.T === 'function' ? window.T(s) : s);
@@ -118,6 +121,7 @@
   const pageHead = h('div', { class: 'w-ph' });
   const rail = h('aside', { class: 'w-rail' });
   root.append(topBar, pageHead, main, rail, tabBar, sheetEl, authEl, alertEl, toastEl);
+  if (SHELL) { root.classList.add('shell'); document.body.classList.add('shell'); }
   document.body.appendChild(root);
 
   /* ---------- launch cover: the app icon's lemon on mint, fading into the first screen ---------- */
@@ -298,6 +302,9 @@
 
   /* ---------- messages from app.js ---------- */
   function post(m) {
+    // iPhone app: system things are done by the app itself
+    if (SHELL && (m.share || m.pdf || m.pick || m.shareLink || m.payImage || m.photo || m.google || m.widget || m.recap)) { const n = nativeH(); if (n) n.postMessage(m); return; }
+    if (m.widget) return;
     if (m.toast !== undefined) return showToast(m.toast, m.undo, m.mascot);
     if (m.alert) return showAlert(m.alert);
     if (m.share) return doShare(m.share);
@@ -405,6 +412,31 @@
     const acc = accentOf(m);
     if (acc) root.style.setProperty('--accent', acc);
     document.body.classList.toggle('w-modal', sheetOn || authOn);
+    if (SHELL) shellState(m, onHome, sheetOn, authOn);
+  }
+  /* ---------- iPhone app: what its native top bar and tab bar show ---------- */
+  let shellLast = null, shellKey = '';
+  const overlayOn = () => !alertEl.hidden || !menuEl.hidden || !!root.querySelector(':scope > .w-viewer, :scope > .w-imp, :scope > .w-tour, :scope > .w-modal, :scope > .w-recap');
+  function shellState(m, onHome, sheetOn, authOn) {
+    shellLast = { shell: 1, page: m.page || 'entry', tab: onHome ? 'home' : (m.page === 'balance' ? 'summary' : (m.page || 'entry')),
+      title: onHome ? 'Lemoney' : m.page === 'entry' ? L('New entry') : (m.title || 'Lemoney'), back: !!m.back, tabs: !!m.tabs,
+      due: !!m.due, dueN: m.dueN || 0, lang: m.lang, brand: m.brand, outfit: m.outfit, haptics: m.haptics, sync: m.sync, syncText: m.syncText,
+      theme: m.theme, bg: m.bg, protect: !!m.protect, lock: !!m.lock, setup: m.setup || null, sheet: sheetOn, auth: authOn };
+    if (m.avatar !== undefined) shellLast.avatar = m.avatar || '';
+    shellSend();
+  }
+  function shellSend() {
+    if (!shellLast) return;
+    const msg = Object.assign({}, shellLast, { overlay: overlayOn() });
+    const k = JSON.stringify(msg);
+    if (k === shellKey) return;
+    shellKey = k;
+    const n = nativeH(); if (n) n.postMessage(msg);
+  }
+  if (SHELL) {      // an alert, a menu or a full-screen layer opens or closes: hide or show the app's bars
+    const mo = new MutationObserver(() => shellSend());
+    mo.observe(root, { childList: true });
+    [alertEl, menuEl, sheetEl, authEl].forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }));
   }
   const tabsShown = m => !!m.tabs;
 
@@ -2001,7 +2033,9 @@
       tour();
     }, 1800);
   }
-  window.WEBUI = { post, version: 1, tour, meowReview };
+  // the iPhone app's native tab bar and top bar call these
+  window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL,
+    tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
   window.__chrome_ready = () => { const c = $c(); if (c && c.ready) c.ready(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(window.__chrome_ready, 0)); else setTimeout(window.__chrome_ready, 0);
 })();
