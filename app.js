@@ -3422,7 +3422,7 @@ function debtsModel(colors) {
     const group = list => { const days = []; list.forEach(e => { let g = days[days.length - 1]; if (!g || g.date !== e.date) { g = { date: e.date, items: [] }; days.push(g); } g.items.push(e); }); return days; };
     const isec = [hero, viewSeg, { header: { title: 'Items', action: { id: 'add', title: '+ Add' } }, rows: [] }];
     const open = all.filter(e => !e.paid), paid = all.filter(e => e.paid).slice(0, 30);
-    if (!open.length) isec.push({ header: { title: 'Unpaid' }, rows: [{ type: 'empty', text: 'No unpaid items', mascot: 'sparkle' }] });
+    if (!open.length) isec.push({ header: { title: 'Unpaid' }, rows: [{ type: 'empty', text: 'No unpaid items' }] });
     group(open).forEach(g => isec.push({ header: { title: dateLabel(g.date) }, rows: g.items.map(mk) }));
     if (paid.length) {
       group(paid).forEach((g, i) => isec.push({ header: { title: (i === 0 ? 'Paid · ' : '') + dateLabel(g.date) }, rows: g.items.map(mk) }));
@@ -3434,7 +3434,7 @@ function debtsModel(colors) {
     hero, viewSeg,
     { header: { title: 'Owed to you', action: { id: 'add', title: '+ Add' } }, rows: to.length ? to.map(p => rowOf(p, 'income')) : [{ type: 'empty', text: 'Nobody owes you' }] },
     { header: { title: 'You owe' }, footer: 'Tap a person to see what it is for, mark items paid or edit them. Use “+ Add” for a loan or a split bill.',
-      rows: owe.length ? owe.map(p => rowOf(p, 'expense')) : [{ type: 'empty', text: 'You’re debt-free with friends', mascot: 'sparkle' }] }
+      rows: owe.length ? owe.map(p => rowOf(p, 'expense')) : [{ type: 'empty', text: 'You’re debt-free with friends' }] }
   ];
   if (done.length) secs.push({ header: { title: 'Settled' }, rows: done.map(p => rowOf(p, 'muted')) });
   return { page: 'debts', colors, sections: secs };
@@ -3970,7 +3970,7 @@ function homeModel(colors) {
       { id: 'h:split', icon: 'person.2', title: 'Split bill' }] }] },
     { header: { title: 'Today', action: { id: 'h:recent', title: th ? 'ดูทั้งหมด' : 'See all' } },
       rows: todays.length ? todays.slice(0, 6).map(t => txRow(t, mp))
-        : [{ type: 'empty', text: th ? 'วันนี้ยังไม่มีรายการ แตะ Add เพื่อเริ่ม' : 'Nothing yet today. Tap Add to start.', mascot: 'sleepy' }] }
+        : [{ type: 'empty', text: th ? 'วันนี้ยังไม่มีรายการ แตะ Add เพื่อเริ่ม' : 'Nothing yet today. Tap Add to start.' }] }
   ] };
 }
 function homeAction(kind, v) {
@@ -4194,7 +4194,7 @@ function screenModel() {
       secs.push({ header: { title: 'Installments' }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'No installment plans', mascot: 'sleepy' }] });
       secs.push({ rows: [{ type: 'button', id: 'addplan', title: '+ Add installment plan', glass: true }] });
     } else {
-      secs.push({ header: { title: 'Upcoming', action: { id: 'add', title: '+ Add' } }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'Nothing here yet', mascot: 'sleepy' }] });
+      secs.push({ header: { title: 'Upcoming', action: { id: 'add', title: '+ Add' } }, rows: list.length ? list.map(planRow) : [{ type: 'empty', text: 'Nothing here yet' }] });
       if (tab === 'all' && cards.length) secs.push({ header: { title: 'Credit cards' }, rows: cards.map(cardRow) });
     }
     return { page: 'subs', colors, sections: secs };
