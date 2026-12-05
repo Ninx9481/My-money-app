@@ -1408,3 +1408,23 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-lcard.bill .lc-lm { align-self: flex-end; margin: 0 -4px -6px 0; }
 /* phone tab bar: a little lower */
 @media (max-width: 899px) { #webui .w-tabs { bottom: calc(4px + var(--safe-b) * .6); } }
+
+/* first-run setup for a new account (web) */
+.w-setup { z-index: 31; }
+.w-setup-box { gap: 14px; max-width: 480px; }
+.w-setup-top { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
+.w-setup-dots { display: flex; gap: 6px; }
+.w-setup-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--chip); transition: width .2s, background .2s; }
+.w-setup-dots i.done { background: color-mix(in srgb, var(--trv) 45%, var(--chip)); }
+.w-setup-dots i.on { width: 22px; background: var(--trv); }
+.w-setup-skip { font-weight: 600; color: var(--muted); }
+.w-setup-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; margin-top: 4px; }
+.w-setup-head h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -.6px; }
+.w-setup-head p { margin: 0; color: var(--muted); font-size: 15px; max-width: 340px; }
+.w-setup-body { flex: 1; }
+.w-setup-body .w-list { padding: 0; }
+.w-setup-foot { position: sticky; bottom: 0; padding: 10px 0 calc(4px + var(--safe-b)); background: linear-gradient(transparent, var(--bg) 30%); }
+.w-setup-foot .w-big { width: 100%; }
+#webui .w-setup-body .w-chip { background: var(--chip); }
+#webui .w-setup-body .w-chip.on { background: var(--text); color: var(--bg); }
+#webui .w-setup-body .w-chip.on::before { content: '✓'; margin-right: 6px; }
