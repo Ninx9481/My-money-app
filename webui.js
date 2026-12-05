@@ -326,7 +326,7 @@
     // iPhone app: system things are done by the app itself
     if (SHELL && (m.share || m.pdf || m.pick || m.shareLink || m.payImage || m.photo || m.google || m.widget || m.recap)) { const n = nativeH(); if (n) n.postMessage(m); return; }
     if (m.widget) return;
-    if (m.toast !== undefined) return showToast(m.toast, m.undo, m.mascot);
+    if (m.toast !== undefined) return showToast(m.toast, m.undo, m.mascot, m.kind);
     if (m.alert) return showAlert(m.alert);
     if (m.share) return doShare(m.share);
     if (m.pick) return doPick();
@@ -376,7 +376,6 @@
     // top bar
     const sheetOn = !!(m.form && m.sheet);
     if (m.page !== lastPage) closeMenu();
-    if (lastSync === 'busy' && m.sync === 'ok') showSynced();
     lastSync = m.sync || '';
     const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome]);
     if (barKey !== last.bar) { last.bar = barKey; renderTop(m); }
@@ -791,9 +790,20 @@
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (err) { /* ignore */ } setTimeout(() => fr.remove(), 60000); }, 350);
   }
 
-  function showToast(t, undo, mascot) {
+  const TOAST_IC = {
+    ok: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5.6 10.4l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    err: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.8 6.8l6.4 6.4M13.2 6.8l-6.4 6.4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+    warn: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M10 5.5v5.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1.3" fill="#fff"/></svg>'
+  };
+  // one message at a time, as a pill at the top of the screen (the old bottom toast and the "Sync Complete" pill are gone)
+  function showToast(t, undo, mascot, kind) {
+    t = String(t == null ? '' : t);
+    kind = kind || (/^✓/.test(t) ? 'ok' : /couldn't|can't|didn't|error|failed|wrong|ไม่ได้|ผิดพลาด/i.test(t) ? 'err' : 'warn');
+    if (/^✓\s*/.test(t)) t = t.replace(/^✓\s*/, '');
     toastEl.textContent = '';
-    if (mascot) { toastEl.append(lemon(mascot, 36)); toastEl.classList.add('has-lm'); } else toastEl.classList.remove('has-lm');
+    toastEl.className = 'w-toast k-' + kind;
+    if (mascot) { toastEl.append(lemon(mascot, 30)); toastEl.classList.add('has-lm'); }
+    else toastEl.append(h('i', { class: 'ti', html: TOAST_IC[kind] || TOAST_IC.warn }));
     toastEl.append(h('span', { text: t }));
     toastEl.classList.toggle('has-undo', !!undo);
     if (undo) toastEl.append(h('button', { class: 'w-toast-undo', text: undo, onclick: () => { toastEl.classList.remove('show'); clearTimeout(toastT); const c = $c(); if (c && c.undo) c.undo(); } }));
@@ -1522,7 +1532,7 @@
         return h('div', { class: 'w-avatar' }, h('span', { class: 'w-av-hold' }, pic, badge), nm, r.sub ? h('div', { class: 'sb', text: r.sub }) : null);
       }
       case 'photo': {
-        const box = h('div', { class: 'w-photo' + (r.photo ? ' has' : '') + (r.logo ? ' logo' : '') }, r.photo ? h('img', { src: r.photo, alt: '' }) : h('div', { class: 'hint' }, svg('photo', false, 36), h('span', { text: r.title || '' })));
+        const box = h('div', { class: 'w-photo' + (r.photo ? ' has' : '') + (r.logo ? ' logo' : '') + (r.fit ? ' fit' : '') }, r.photo ? h('img', { src: r.photo, alt: '' }) : h('div', { class: 'hint' }, svg('photo', false, 36), h('span', { text: r.title || '' })));
         const el = h('div', { class: 'w-photorow' + (r.tap ? ' tap' : '') }, box);
         if (r.tap) { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => send('screen', 'row', id)); }
         return el;
