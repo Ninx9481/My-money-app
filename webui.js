@@ -1565,7 +1565,15 @@
         inp.addEventListener('change', () => send('screen', 'field', { id, v: inp.value }));
         return h('label', { class: 'w-row' }, h('div', { class: 'wmid' }, h('div', { class: 'ti', text: r.title || '' })), inp);
       }
-      case 'skins': return h('div', { class: 'w-skins' }, ...(r.items || []).map(k => h('button', { class: 'w-skin' + (k === r.sel ? ' on' : ''), 'aria-label': k, title: k, style: 'background:' + ((r.hex || {})[k] || '#f5c518'), onclick: () => send('screen', 'chip', { id, v: k }) })));
+      case 'skins': {
+        const sw = (r.items || []).map(k => h('button', { class: 'w-skin' + (k === r.sel ? ' on' : ''), 'aria-label': k, title: k, style: 'background:' + ((r.hex || {})[k] || '#f5c518'), onclick: () => send('screen', 'chip', { id, v: k }) }));
+        if (r.custom) {   // last circle: pick any colour
+          const inp = h('input', { type: 'color', class: 'w-skin-in', value: /^#[0-9a-f]{6}$/i.test(r.sel || '') ? r.sel : '#f5c518', 'aria-label': L('Choose a colour') });
+          inp.addEventListener('change', () => send('screen', 'chip', { id, v: inp.value, pick: true }));
+          sw.push(h('label', { class: 'w-skin add', title: L('Choose a colour') }, h('span', { html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }), inp));
+        }
+        return h('div', { class: 'w-skins' + (r.custom ? ' wrap' : '') }, ...sw);
+      }
       case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
       default: return renderMoneyRow(r, ctx);
     }
