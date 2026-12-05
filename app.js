@@ -854,7 +854,6 @@ function goalPageModel(colors) {
   if (!g) return { page: 'goal', colors, sections: [{ rows: [{ type: 'empty', text: 'Nothing here' }] }] };
   const th = curLang() === 'th', i = goalInfo(g);
   const secs = [];
-  if (g.photo) secs.push({ rows: [{ type: 'photo', photo: g.photo }] });
   if (i.done) secs.push({ rows: [{ type: 'empty', text: 'You made it!', mascot: 'tears' }] });
   secs.push({ header: { title: 'Progress' }, rows: [{ type: 'bar', title: i.done ? 'Goal reached' : Math.round(i.pct * 100) + '%', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: '', mas: 'goal' }] });
   const rows = [
@@ -866,6 +865,7 @@ function goalPageModel(colors) {
   ];
   if (g.date && !i.done) rows.push({ type: 'row', title: 'Needed per month', value: i.past ? 'Past target date' : baht(i.per), vk: i.past ? 'neg' : 'muted', light: true });
   secs.push({ header: { title: 'Details' }, rows });
+  if (g.photo) secs.push({ rows: [{ type: 'photo', photo: g.photo }] });
   return { page: 'goal', colors, sections: secs };
 }
 /* ---- tax (Thai personal income tax, calendar year). Everything the rules depend on is editable in the page. ---- */
@@ -2913,24 +2913,7 @@ function summaryModel(colors) {
   secs.push({ rows: [{ type: 'seg', id: 'range', plain: true, sel: ui.range, items: segItems([['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]) }] });
   secs.push({ rows: [{ type: 'nav', title: periodLabel(ui.range, p), next: !cur, today: !cur }] });
   secs.push({ rows: [{ type: 'totals', items: [
-    { l: 'Income', v: baht(incSum), k: 'inc' }, { l: 'Expenses', v: baht(expSum), k: 'exp' }, { l: 'Balance', v: baht(net), k: net < 0 ? 'neg' : '' }] }] });
-
-  /* the lemon says how this period compares with the last one */
-  if (NATIVE && ui.range !== 'day') {
-    const pvp = prevPeriod(ui.range, p);
-    if (pvp) {
-      const th = curLang() === 'th';
-      const pvExp = sum(tx.filter(t => t.type === 'expense' && t.date >= pvp.s && t.date <= pvp.e));
-      const unit = th ? ({ week: 'สัปดาห์', month: 'เดือน', year: 'ปี' })[ui.range] : ui.range;
-      let text = '', mascot = 'smile';
-      if (!expSum && !pvExp) { text = ''; }
-      else if (!pvExp) { text = th ? 'ยังไม่มีข้อมูลของ' + unit + 'ก่อนให้เทียบ' : 'Nothing from last ' + unit + ' to compare yet'; }
-      else if (expSum <= pvExp) { text = th ? 'ใช้น้อยกว่า' + unit + 'ก่อน เก่งมาก' : 'Spending is lower than last ' + unit + '. Nice!'; mascot = 'cool'; }
-      else if (expSum <= pvExp * 1.15) { text = th ? 'ใช้ใกล้เคียง' + unit + 'ก่อน' : 'About the same as last ' + unit; }
-      else { text = th ? 'ใช้มากกว่า' + unit + 'ก่อนนิดหน่อย' : 'A bit more than last ' + unit; mascot = 'wonder'; }
-      if (text) secs.push({ rows: [{ type: 'empty', text, mascot }] });
-    }
-  }
+    { l: 'Balance', v: baht(net), k: net < 0 ? 'neg' : '' }, { l: 'Income', v: baht(incSum), k: 'inc' }, { l: 'Expenses', v: baht(expSum), k: 'exp' }] }] });
 
   /* income vs expenses */
   if (ui.range === 'day') {
