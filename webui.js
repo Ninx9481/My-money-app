@@ -1108,7 +1108,7 @@
           h('span', { class: 'm' }, h('b', { text: t.title + (t.note ? ' · ' + t.note : '') }), h('small', { text: way })),
           h('span', { class: 'a ' + t.type, text: sign + B(t.amount) })));
       });
-    } else listEl = h('div', { class: 'w-hempty' }, lemon('sleepy', 56), h('span', { text: L('Nothing yet today. Tap Add to start.') }));
+    } else listEl = h('div', { class: 'w-hempty' }, h('span', { text: L('Nothing yet today. Tap Add to start.') }));
 
     main.appendChild(h('div', { class: 'w-home' }, g, strip,
       h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
