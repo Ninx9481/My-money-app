@@ -4957,7 +4957,7 @@ window.__chrome = {
   photo(dataUrl) {
     if (lf && (lf.sub === 'accounts' || CAT_SUBS.includes(lf.sub)) && /^data:image\//.test(String(dataUrl))) { lf.logo = String(dataUrl); formSession++; pushChrome(); return; }
     if (gf && /^data:image\//.test(String(dataUrl))) { gf.photo = String(dataUrl); pushChrome(); return; }
-    if (/^data:image\//.test(String(dataUrl))) { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },
+    if (/^data:image\//.test(String(dataUrl)) && ui.page === 'profile') { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },   // only from Profile
   receipt(dataUrl) {      // a receipt photo from the native picker: for the entry being edited, or the one being added
     if (!/^data:image\//.test(String(dataUrl))) return;
     if (ed && !$('#editSheet').hidden) { ed.rcNew = String(dataUrl); ed.rcDel = false; pushChrome(); return; }

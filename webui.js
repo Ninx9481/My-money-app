@@ -973,7 +973,7 @@
             side = Math.round(side * 0.82); q = Math.max(0.5, q - 0.05);
           }
           URL.revokeObjectURL(url);
-          const c = $c(); if (c && c.photo) c.photo(out);
+          const c = $c(); if (c && c.receipt) c.receipt(out);   // the entry's receipt, never the profile photo
           return;
         }
         if (logo) {      // kept whole (not cropped), shrunk to 160 px, PNG so a transparent background stays
