@@ -963,7 +963,7 @@ const firstGlyph = str => { str = String(str || '').trim(); if (!str) return '';
 function openListEdit(sub, i) {
   const raw = (draft[sub] || [])[i]; if (raw === undefined) return;
   const it = parseItem(raw);
-  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
+  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
   formSession++; pushChrome();
 }
 function iconMatches() {
@@ -985,7 +985,8 @@ function iconSections() {
 function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
-    ...(lf.sub === 'accounts' ? [] : IOSN ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+    ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
+      rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) }] : IOSN ? iconSections() : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -1014,7 +1015,8 @@ function lfAction(kind, v) {
       lf.icon = cur === o.v ? '' : 'sf:' + o.v + '@' + (lf.col != null ? lf.col : String(x ? x.c : 10));
     }
   }
-  else if (kind === 'button') { if (v === 'ldel') deleteListItem(); }
+  else if (kind === 'row' && v === 'lgpick') { const hh = chromeH(); if (hh) hh.postMessage({ photo: 128 }); }
+  else if (kind === 'button') { if (v === 'ldel') deleteListItem(); else if (v === 'lgrm') { lf.logo = ''; formSession++; } }
 }
 async function deleteListItem() {
   const f = lf; if (!f) return;
@@ -1030,6 +1032,10 @@ function saveListEdit() {
   if (lf.subs) {
     const sc = Object.assign({}, settings.subcats || {}); delete sc[lf.orig]; if (lf.subs.length) sc[name] = lf.subs.slice();
     if (JSON.stringify(sc) !== JSON.stringify(settings.subcats || {})) { settings = Object.assign({}, settings, { subcats: sc }); pushSettings(); }
+  }
+  if (lf.sub === 'accounts' && ((lf.logo || '') !== logoOf(lf.orig) || name !== lf.orig)) {
+    const lg = Object.assign({}, settings.logos || {}); delete lg[lf.orig]; if (lf.logo) lg[name] = lf.logo;
+    settings = Object.assign({}, settings, { logos: lg }); pushSettings();
   }
   if (name !== lf.orig) renameQ.push({ sub: lf.sub, from: lf.orig, to: name });
   lf = null; persistLists(); render(); toast('Saved');
@@ -2631,6 +2637,7 @@ function sheetInfo() {
 let avatarSent = null;
 // the profile photo goes to the native bar only when it changed (it is a long text)
 function avatarOut() { const a = (settings.profile && settings.profile.photo) || ''; if (a === avatarSent) return undefined; avatarSent = a; return a; }
+const logoOf = name => { const m = settings.logos; return (m && typeof m === 'object' && typeof m[name] === 'string') ? m[name] : ''; };   // bank logo the user added to an account (a small image)
 function setProfile(p) {
   settings = Object.assign({}, settings, { profile: Object.assign({}, settings.profile || {}, p) });
   saveSettingsLocal();
@@ -2673,7 +2680,7 @@ function profileModel(colors) {
   if (window.__build) secs.push({ rows: [{ type: 'row', title: 'App build', value: String(window.__build), vk: 'muted', light: true }] });
   { const st = chromeSync.state, bad = st === 'err';
     secs.push({ header: { title: 'Sync' }, footer: st === 'warn' ? 'The small icon next to the title shows when entries are waiting to upload. They upload by themselves once you are back online.' : bad ? 'The small red icon next to the title means something needs attention.' : '',
-      rows: [{ type: 'row', id: 'psync', tap: true, title: 'Sync now', value: chromeSync.text || '', vk: bad ? 'neg' : 'muted', chevron: 'right', light: true }] }); }
+      rows: [{ type: 'row', id: 'psync', tap: true, title: 'Sync now', value: chromeSync.text || '', vk: bad ? 'neg' : 'muted', light: true }] }); }
   secs.push({ rows: (window.WEBUI ? [{ type: 'row', id: 'help', tap: true, title: 'How to use', value: '', vk: 'muted', chevron: 'right', light: true }] : []).concat([{ type: 'row', id: 'tax', tap: true, title: 'Tax', value: '', vk: 'muted', chevron: 'right', light: true }, { type: 'row', id: 'settings', tap: true, title: 'Settings', value: '', vk: 'muted', chevron: 'right', light: true }]) });
   let web;
   if (window.WEBUI) {
@@ -2683,7 +2690,6 @@ function profileModel(colors) {
     const first = dates.length ? dates[0] : '', days = first ? Math.max(1, Math.round((todayDate() - parseYmd(first)) / 86400000) + 1) : 0;
     web = { name: profileName(), email: fbUser ? fbUser.email || '' : '', photo: pr.photo || '', sync: chromeSync.text || '', syncBad: chromeSync.state === 'err', signedIn: !!fbUser,
       stats: [[tx.length, 'entries'], [streak, streak === 1 ? 'day streak' : 'day streak'], [days, days === 1 ? 'day tracking' : 'days tracking']].map(([v, l]) => ({ v: Number(v).toLocaleString('en-US'), l })),
-      goals: goalsList().map(g => { const i = goalInfo(g); return { id: 'g:' + g.id, name: g.name || 'Goal', bal: baht(i.bal), target: baht(i.target), pct: i.pct, done: i.done }; }),
       pp: !!pr.pp, fare: fareSummary() };
   }
   return { page: 'profile', colors, sections: secs, web };
@@ -2765,7 +2771,7 @@ function entryState() {
   return {
     mode: ui.mode, method: effMethod(), cardOn: ui.mode !== 'income' && ui.mode !== 'transfer', cards: cnames, card: ui.card,
     accounts: (!isTr && ui.method === 'account' && names.length > 1) ? favChips(names, 'accounts', ui.account, ui.accOpen) : [],
-    account: ui.account, allAccounts: names,   // every account, for the web app's "Paid from" picker
+    account: ui.account, accLogos: settings.logos || {}, allAccounts: names,   // every account, for the web app's "Paid from" picker
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
@@ -3102,6 +3108,12 @@ function settingsModel(colors) {
   const base = { colors, nonce: screenNonce };
   if (!sub) {
     secs.push({ header: { title: 'Account' }, rows: [{ type: 'row', id: 'sub:account', tap: true, title: fbUser ? fbUser.email : 'Sign in or create account', value: '', vk: 'muted', chevron: 'right', light: true }] });
+    const nav = (key, value) => ({ type: 'row', id: 'sub:' + key, tap: true, title: SET_SUBS[key][0], value, vk: 'muted', chevron: 'right', light: true });
+    const nOpen = Object.keys(openingMap()).filter(k => Number(openingMap()[k])).length;
+    const cnt = key => String((draft[key] || []).length);
+    secs.push({ header: { title: 'Accounts & money' }, rows: [nav('accounts', cnt('accounts')), nav('cards', String(cardsList().length || '')), nav('open', nOpen ? String(nOpen) : ''), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : '')] });
+    secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people'))] });
+    secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
       { type: 'seg', id: 'theme', title: 'Theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) },
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
@@ -3117,11 +3129,7 @@ function settingsModel(colors) {
       secs.push({ footer: 'Reminds you to open your summary: on the last day of your week at 19:00, and on the 1st of each month at 9:00. The notification has no numbers; the summary is worked out when you open the app.',
         rows: [{ type: 'switch', id: 'sumw', title: 'Weekly summary', on: !!cfg.sumWeek }, { type: 'switch', id: 'summ', title: 'Monthly summary', on: !!cfg.sumMonth }] });
     }
-    const nav = (key, value) => ({ type: 'row', id: 'sub:' + key, tap: true, title: SET_SUBS[key][0], value, vk: 'muted', chevron: 'right', light: true });
-    const nOpen = Object.keys(openingMap()).filter(k => Number(openingMap()[k])).length;
-    secs.push({ header: { title: 'Your data' }, rows: [nav('open', nOpen ? String(nOpen) : '')].concat(SETTINGS_LISTS.reduce((a, [key]) => { a.push(nav(key, String((draft[key] || []).length))); if (key === 'accounts') a.push(nav('cards', String(cardsList().length || ''))); return a; }, [])) });
-    secs.push({ rows: [nav('fare', fareSummary()), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : ''), nav('tax', ''), nav('backup', '')] });
-    if (!fbUser) secs.push({ rows: [nav('connect', cfg.url ? 'Connected' : 'Not set')] });
+    secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
   if (sub === 'open') {
@@ -3186,8 +3194,9 @@ function settingsModel(colors) {
   const editing = NATIVE && ui.listEdit === sub;      // the − and ≡ controls only show while "Edit" is on
   const rows = (draft[sub] || []).map((raw, i) => {
     const pi = parseItem(raw), ico = sub === 'accounts' ? '' : iconOut(pi.icon);
-    const r = NATIVE ? Object.assign({ type: 'row', id: 'ed:' + sub + ':' + i, tap: !editing, icon: ico, title: pi.name }, editing ? { del: 'li:' + sub + ':' + i, move: sub } : { chevron: 'right' })
-                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: ico, title: pi.name, move: sub };
+    const lg = sub === 'accounts' ? logoOf(pi.name) : '';
+    const r = NATIVE ? Object.assign({ type: 'row', id: 'ed:' + sub + ':' + i, tap: !editing, icon: ico, logo: lg, title: pi.name }, editing ? { del: 'li:' + sub + ':' + i, move: sub } : { chevron: 'right' })
+                  : { type: 'row', id: 'ed:' + sub + ':' + i, tap: true, icon: ico, logo: lg, title: pi.name, move: sub };
     if (starable) r.button = { id: 'fav:' + sub + ':' + i, symbol: favOf(sub).includes(pi.name) ? 'star.fill' : 'star', on: favOf(sub).includes(pi.name) };
     return r;
   });
@@ -3883,7 +3892,7 @@ function balanceSections() {
     { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: list.length > 1 ? 'Across ' + list.length + ' places' : '' }] },
     ...(spark ? [{ rows: [spark] }] : []),
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
-      rows: list.map(r => ({ type: 'row', id: r.key, tap: true, title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
+      rows: list.map(r => ({ type: 'row', id: r.key, tap: true, logo: logoOf(r.name), title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
         value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) },
     netWorthSection()
   ];
@@ -4842,6 +4851,7 @@ window.__chrome = {
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
   photo(dataUrl) {
+    if (lf && lf.sub === 'accounts' && /^data:image\//.test(String(dataUrl))) { lf.logo = String(dataUrl); formSession++; pushChrome(); return; }
     if (gf && /^data:image\//.test(String(dataUrl))) { gf.photo = String(dataUrl); pushChrome(); return; }
     if (/^data:image\//.test(String(dataUrl))) { setProfile({ photo: String(dataUrl) }); toast('✓ Photo updated'); pushChrome(); } },
   receipt(dataUrl) {      // a receipt photo from the native picker: for the entry being edited, or the one being added

@@ -69,6 +69,26 @@
     return el;
   }
   const ICON = {
+    ik_user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+    ik_bank: '<path d="M3 9.5L12 4l9 5.5"/><path d="M5 10v8M9.7 10v8M14.3 10v8M19 10v8"/><path d="M3 20.5h18"/>',
+    ik_card: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
+    ik_wallet: '<path d="M4 7.5A2.5 2.5 0 016.5 5H18v3"/><path d="M4 7.5V17a2 2 0 002 2h13a1 1 0 001-1V9a1 1 0 00-1-1H6.5A2.5 2.5 0 014 7.5z"/><circle cx="16.5" cy="13.5" r="1.1"/>',
+    ik_start: '<path d="M12 3v18M16 7.5c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 2.6 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3"/>',
+    ik_pay: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/><path d="M9.5 8.5l2.5 2.5 3-3.5"/>',
+    ik_down: '<path d="M5 5l6 6 3-3 5 5"/><path d="M19 8v5h-5"/>',
+    ik_up: '<path d="M5 19l6-6 3 3 5-5"/><path d="M19 16v-5h-5"/>',
+    ik_route: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 000-6H9a3 3 0 010-6h6.8"/>',
+    ik_shop: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.7 2.7 0 0020 9"/><path d="M5.5 12v8h13v-8"/>',
+    ik_tax: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9.5 9.5l5 5M10 14.5v.01M14 9.5v.01"/>',
+    ik_train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/>',
+    ik_save: '<path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 10.5a3.8 3.8 0 01-.5 7.5z"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>',
+    ik_link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>',
+    ik_palette: '<path d="M12 3a9 9 0 100 18c1.4 0 2-1 1.6-2.1-.5-1.3.2-2.4 1.6-2.4H17a4 4 0 004-4A9 9 0 0012 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7.5" r="1"/>',
+    ik_help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 015 .8c0 1.7-2.5 2-2.5 3.7M12 17.2v.01"/>',
+    ik_sync: '<path d="M20 11a8 8 0 00-14.3-4.5L4 8.5M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0014.3 4.5L20 15.5M20 20v-4.5h-4.5"/>',
+    ik_qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/>',
+    ik_people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5M16 5.2a3.2 3.2 0 010 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
+    ik_gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', repeat: '<path d="M4 11V9a3 3 0 013-3h11l-3-3M20 13v2a3 3 0 01-3 3H6l3 3"/>',
@@ -932,8 +952,8 @@
   }
   /* ---------- pick a photo: square 256 for the profile, 4:3 720×540 for a goal ---------- */
   function doPhoto(n) {
-    const receipt = Number(n) === 3;
-    const wide = Number(n) > 1;
+    const receipt = Number(n) === 3, logo = Number(n) === 128;
+    const wide = Number(n) > 1 && !logo;
     const W = wide ? 720 : 256, H = wide ? 540 : 256;
     const inp = h('input', { type: 'file', accept: 'image/*', style: 'position:fixed;left:-999px' });
     inp.addEventListener('change', () => {
@@ -954,6 +974,14 @@
           }
           URL.revokeObjectURL(url);
           const c = $c(); if (c && c.photo) c.photo(out);
+          return;
+        }
+        if (logo) {      // kept whole (not cropped), shrunk to 160 px, PNG so a transparent background stays
+          const k = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight)), c3 = document.createElement('canvas');
+          c3.width = Math.max(1, Math.round(img.naturalWidth * k)); c3.height = Math.max(1, Math.round(img.naturalHeight * k));
+          const g3 = c3.getContext('2d'); g3.imageSmoothingQuality = 'high'; g3.drawImage(img, 0, 0, c3.width, c3.height);
+          URL.revokeObjectURL(url);
+          const c = $c(); if (c && c.photo) c.photo(c3.toDataURL('image/png'));
           return;
         }
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -1091,14 +1119,14 @@
   function openPayPicker(e) {
     const opts = [{ n: L('Cash'), on: e.method === 'cash', go: () => send('entry', 'method', 'cash') }];
     const accs = e.allAccounts || [], cur = e.account || accs[0];
-    accs.forEach(a => opts.push({ n: a, on: e.method === 'account' && cur === a, go: () => { send('entry', 'method', 'account'); send('entry', 'account', a); } }));
+    accs.forEach(a => opts.push({ n: a, logo: (e.accLogos || {})[a], on: e.method === 'account' && cur === a, go: () => { send('entry', 'method', 'account'); send('entry', 'account', a); } }));
     if (e.cardOn) (e.cards || []).forEach(c => opts.push({ n: c, sub: L('Credit card'), on: e.method === 'card' && e.card === c, go: () => { send('entry', 'method', 'card'); send('entry', 'card', c); } }));
     const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
     alertEl.textContent = '';
     const box = h('div', { class: 'w-alert w-picker', role: 'dialog', 'aria-label': L(e.mode === 'income' ? 'Received in' : 'Paid from') },
       h('h3', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }),
       h('div', { class: 'opts' }, ...opts.map(o => h('button', { class: 'opt' + (o.on ? ' on' : ''), onclick: () => { close(); o.go(); } },
-        h('span', { class: 'pi', style: 'background:' + pastel(o.n), text: initialOf(o.n) }), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null), o.on ? svg('check', false, 18) : null))),
+        bankAv('pi', o.n, o.logo, pastel(o.n)), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null), o.on ? svg('check', false, 18) : null))),
       h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
     alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
     alertEl.appendChild(box); alertEl.hidden = false;
@@ -1211,7 +1239,7 @@
       // "Paid from" and "Date" as two cards; cash, accounts and cards open in one picker
       const nm = e.method === 'cash' ? L('Cash') : e.method === 'card' ? (e.card || L('Credit card')) : (e.account || (e.allAccounts || [])[0] || L('Account'));
       const payBtn = h('button', { class: 'w-pick', onclick: () => openPayPicker(e) },
-        h('span', { class: 'pi', style: 'background:' + pastel(nm), text: initialOf(nm) }),
+        bankAv('pi', nm, e.method === 'account' || !e.method ? (e.accLogos || {})[nm] : '', pastel(nm)),
         h('span', { class: 'pm' }, h('small', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }), h('b', { text: nm })), svg('down', false, 16));
       card.appendChild(h('div', { class: 'w-picks' }, payBtn, dateBtn(e)));
       // categories: the first few, the rest behind "more" (starred favourites, set in Settings, still work as before)
@@ -1339,10 +1367,16 @@
     return null;
   }
 
+  /* a bank logo (user supplied) when there is one, else the first letter of the name */
+  const bankAv = (cls, name, logo, bg) => logo
+    ? h('span', { class: cls + ' lg', style: 'background:#fff' }, h('img', { src: logo, alt: '' }))
+    : h('span', { class: cls, style: 'background:' + bg, text: initialOf(name) });
+  const SET_IC = { 'sub:account': 'ik_user', 'sub:accounts': 'ik_bank', 'sub:cards': 'ik_card', 'sub:open': 'ik_start', 'sub:pay': 'ik_pay', 'sub:expense': 'ik_down', 'sub:income': 'ik_up',
+    'sub:travel': 'ik_route', 'sub:merchants': 'ik_shop', 'sub:people': 'ik_people', 'sub:fare': 'ik_train', 'sub:tax': 'ik_tax', 'sub:backup': 'ik_save', 'sub:connect': 'ik_link', 'sub:appearance': 'ik_palette' };
   const DCOL = ['#93C9A9', '#E2A587', '#BEB4DF', '#9BB0E0', '#E6CF7A', '#DDB0C4'];
   const dcol = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % DCOL.length; return DCOL[k]; };
 
-  /* Profile (web): photo and name, three numbers, savings goals, tools */
+  /* Profile (web): photo and name, three numbers, tools */
   function renderProfile(sc, reset) {
     const st = main.scrollTop, W = sc.web, th = isTh();
     main.textContent = '';
@@ -1355,28 +1389,19 @@
       wrap.appendChild(a);
     }
     wrap.appendChild(h('div', { class: 'w-pstats' }, (W.stats || []).map((x, i) => h('div', { class: 'c' + i }, h('b', { text: x.v }), h('span', { text: L(x.l) })))));
-    // savings goals
-    const gh = h('div', { class: 'w-sec-h' }, h('span', { text: L('Savings goals') }), h('button', { class: 'act', text: L('+ New goal'), onclick: () => send('screen', 'row', 'gadd') }));
-    const GC = ['#5E8BFF', '#F6A6C8', '#7ED9A6', '#C3B4FA'];
-    const goals = (W.goals || []).length
-      ? h('div', { class: 'w-pgoals' }, W.goals.map((g, i) => h('button', { class: 'g', style: '--gc:' + GC[i % GC.length], onclick: () => send('screen', 'row', g.id) },
-          h('b', { text: g.name }), h('span', { class: 'tr' }, h('i', { style: 'width:' + Math.round(Math.min(1, g.pct) * 100) + '%' })),
-          h('small', { text: g.done ? L('Goal reached') : g.bal + (th ? ' จาก ' : ' of ') + g.target }))))
-      : h('button', { class: 'w-pgoal-empty', onclick: () => send('screen', 'row', 'gadd') }, lemon('wonder', 48), h('span', { text: L('What are you saving for? Add a goal') }));
-    wrap.append(gh, goals);
     // tools and settings
-    const tool = (label, color, fn, value) => h('button', { class: 'w-trow', onclick: fn },
-      h('span', { class: 'ic tile dl', style: '--tile:' + color, text: initialOf(L(label)) }), h('span', { class: 'n', text: L(label) }),
-      value ? h('span', { class: 'v', text: value }) : null, h('span', { class: 'wchev' }, svg('right', false, 16)));
+    const tool = (label, color, fn, value, icon, nav) => h('button', { class: 'w-trow', onclick: fn },
+      h('span', { class: 'ic tile dl', style: '--tile:' + color }, svg(icon, false, 17)), h('span', { class: 'n', text: L(label) }),
+      value ? h('span', { class: 'v', text: value }) : null, nav === false ? null : h('span', { class: 'wchev' }, svg('right', false, 16)));
     wrap.append(h('div', { class: 'w-sec-h' }, h('span', { text: L('Tools') })), h('div', { class: 'w-tcard' },
-      tool('Receive money (QR)', '#7ED9A6', () => openQR()),
-      tool('Tax estimate', '#FF8A4C', () => send('screen', 'row', 'tax')),
-      tool('Train fare type', '#5E8BFF', () => send('screen', 'row', 'fare'), L(W.fare || '')),
-      tool('PromptPay number', '#F7D24A', () => send('screen', 'row', 'pay'), W.pp ? '' : L('Not set')),
-      tool('How to use', '#C3B4FA', () => send('screen', 'row', 'help'))));
+      tool('Receive money (QR)', '#7ED9A6', () => openQR(), '', 'ik_qr'),
+      tool('Tax estimate', '#FF8A4C', () => send('screen', 'row', 'tax'), '', 'ik_tax'),
+      tool('Train fare type', '#5E8BFF', () => send('screen', 'row', 'fare'), L(W.fare || ''), 'ik_train'),
+      tool('PromptPay number', '#F7D24A', () => send('screen', 'row', 'pay'), W.pp ? '' : L('Not set'), 'ik_pay'),
+      tool('How to use', '#C3B4FA', () => send('screen', 'row', 'help'), '', 'ik_help')));
     wrap.append(h('div', { class: 'w-sec-h' }, h('span', { text: L('Account') })), h('div', { class: 'w-tcard' },
-      tool('Settings', '#F6A6C8', () => send('screen', 'row', 'settings')),
-      tool('Sync now', W.syncBad ? '#FF8F8F' : '#7ED9A6', () => send('screen', 'row', 'psync'), W.sync)));
+      tool('Settings', '#F6A6C8', () => send('screen', 'row', 'settings'), '', 'ik_gear'),
+      tool('Sync now', W.syncBad ? '#FF8F8F' : '#7ED9A6', () => send('screen', 'row', 'psync'), W.sync, 'ik_sync', false)));
     wrap.appendChild(h('button', { class: 'w-pout', text: L(W.signedIn ? 'Account & sign out' : 'Sign in or create account'), onclick: () => send('screen', 'row', 'account') }));
     main.appendChild(wrap);
     main.scrollTop = reset ? 0 : st;
@@ -1415,7 +1440,7 @@
       let card;
       if (isAcc) {
         card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
-          h('span', { class: 'tav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
+          bankAv('tav', r.title, r.logo, pastel(r.title)),
           h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv ' + fmtVk(r.vk), text: r.value }))));
       } else if (isPeople) {
         card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
@@ -1497,7 +1522,7 @@
         return h('div', { class: 'w-avatar' }, h('span', { class: 'w-av-hold' }, pic, badge), nm, r.sub ? h('div', { class: 'sb', text: r.sub }) : null);
       }
       case 'photo': {
-        const box = h('div', { class: 'w-photo' + (r.photo ? ' has' : '') }, r.photo ? h('img', { src: r.photo, alt: '' }) : h('div', { class: 'hint' }, svg('photo', false, 36), h('span', { text: r.title || '' })));
+        const box = h('div', { class: 'w-photo' + (r.photo ? ' has' : '') + (r.logo ? ' logo' : '') }, r.photo ? h('img', { src: r.photo, alt: '' }) : h('div', { class: 'hint' }, svg('photo', false, 36), h('span', { text: r.title || '' })));
         const el = h('div', { class: 'w-photorow' + (r.tap ? ' tap' : '') }, box);
         if (r.tap) { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => send('screen', 'row', id)); }
         return el;
@@ -1551,9 +1576,11 @@
     const row = h('div', { class: 'w-row' + (r.tap ? ' tap' : '') });
     const inner = [];
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
-    if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: r.icon }));
+    if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
+    else if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: r.icon }));
     else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(h('span', { class: 'ic tile owe', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
-    else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
+    else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(SET_IC[id] ? h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title) }, svg(SET_IC[id], false, 17)) : h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
+    else if (ctx.model && r.type === 'row' && ctx.model.page === 'settings:accounts') inner.push(h('span', { class: 'ic tile dl', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
     else if (!ctx.edit && r.value != null && !r.chevron && r.title && !r.light) {
       let hs = 0; for (const ch of String(r.title)) hs = (hs * 31 + ch.charCodeAt(0)) % 6;
       inner.push(h('span', { class: 'ic auto', style: '--av:var(--s' + (hs + 1) + ')', text: initialOf(r.title) }));

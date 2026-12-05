@@ -1428,3 +1428,14 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-setup-body .w-chip { background: var(--chip); }
 #webui .w-setup-body .w-chip.on { background: var(--text); color: var(--bg); }
 #webui .w-setup-body .w-chip.on::before { content: '✓'; margin-right: 6px; }
+
+/* bank logos (user supplied) and settings icons */
+#webui .tav.lg, #webui .pi.lg, #webui .ic.tile.lg { background: #fff !important; padding: 3px; overflow: hidden; box-sizing: border-box; }
+#webui .tav.lg img, #webui .pi.lg img, #webui .ic.tile.lg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#webui .w-row .ic.tile.lg { width: 42px; height: 42px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; }
+#webui .ic.tile.dl .wi { display: flex; }
+#webui .ic.tile.dl svg { stroke-width: 1.9; }
+#webui .w-photo.logo img { object-fit: contain; background: #fff; }
+/* profile: same side margins as the other pages */
+#webui .w-prof { padding-left: 0; padding-right: 0; max-width: none; }
+#webui .w-photo.logo { aspect-ratio: 2 / 1; }
