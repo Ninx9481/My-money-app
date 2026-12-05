@@ -1791,6 +1791,98 @@ function meowReview(items, name) {
     items: items.map(it => ({ id: it.id, date: it.date, kind: it.kind, amount: it.amount, note: it.note, cat: it.cat, isNew: !have.has(it.id) })) };
 }
 let meowPending = null;
+/* the iPhone app's review page: the same choices as the web's, drawn from screen rows */
+let meowUI = null;
+function meowOpen(items, name) {
+  meowPending = items;
+  const d = meowReview(items, name);
+  const findC = (mode, n) => (d.choices[mode] || []).find(c => c.name === n);
+  const opts = { acc: {}, cat: {}, noCat: {}, ptransfer: 'expense', open: {} };
+  d.accounts.forEach(a => { opts.acc[a.name] = a.exists ? a.name : ''; });
+  d.cats.forEach(c => { opts.cat[c.mode + ':' + c.name] = c.match || ''; });
+  ['expense', 'income'].forEach(m => { opts.noCat[m] = findC(m, 'Other') ? 'Other' : ''; });
+  meowUI = { d, opts, all: false, from: ui.page === 'import' ? 'home' : ui.page };
+  showPage('import');
+}
+function meowModel(colors) {
+  if (!meowUI) return { page: 'import', colors, sections: [] };
+  const th = curLang() === 'th', L2 = (a, b) => th ? a : b, { d, opts } = meowUI;
+  const B = v => baht(Math.round(v * 100) / 100);
+  const dS = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' }), dOf = k => new Date(k + 'T00:00:00');
+  const counted = d.items.filter(it => !(it.kind === 'ptransfer' && opts.ptransfer === 'skip'));
+  const nNew = counted.filter(it => it.isNew).length;
+  const findC = (mode, n) => (d.choices[mode] || []).find(c => c.name === n);
+  const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon ? c.icon + ' ' : ''; };
+  const finalCat = it => it.kind === 'ptransfer' ? 'Transfers' : it.kind === 'transfer' ? L2('โอนระหว่างบัญชี', 'Transfer') : !it.cat ? (opts.noCat[it.kind] || '') : (opts.cat[it.kind + ':' + it.cat] || it.cat);
+  const menu = (cur, list, idOf) => ({ title: (list.find(([v]) => v === cur) || list[0] || ['', ''])[1], menu: list.map(([v, t], j) => ({ id: idOf(j), title: t, on: v === cur })) });
+  const secs = [];
+  const when = d.from ? dS.format(dOf(d.from)) + (d.to !== d.from ? ' – ' + dS.format(dOf(d.to)) : '') : '';
+  secs.push({ rows: [{ type: 'hero', mas: 'coins', small: '🐱 ' + L2('ไฟล์จากเหมียวจด', 'From Meowjot'), big: counted.length + L2(' รายการ', counted.length === 1 ? ' entry' : ' entries'),
+    sub: (when ? when + ' · ' : '') + (nNew === counted.length ? L2('ใหม่ทั้งหมด', 'all new') : nNew ? L2('ใหม่ ' + nNew + ' รายการ', nNew + ' new') : L2('นำเข้าครบแล้ว', 'already imported')) }] });
+  secs.push({ rows: [
+    { type: 'row', title: L2('รายรับ', 'Income'), value: B(d.inc), vk: 'income' },
+    { type: 'row', title: L2('รายจ่าย', 'Spent'), value: B(d.exp), vk: 'expense' },
+    { type: 'row', title: L2('โอนออก', 'Transfers'), value: B(d.tr), vk: 'transfer' }] });
+  const accRows = [];
+  d.accounts.forEach((a, i) => {
+    const target = opts.acc[a.name], isNew = !target;
+    const list = [['', L2('สร้างใหม่', 'Add as new')]].concat(d.existingAccounts.map(n => [n, (n === a.name ? '' : L2('รวมกับ ', 'Merge into ')) + n]));
+    accRows.push({ type: 'row', title: a.name, sub: a.count + L2(' รายการ', ' entries') + (isNew ? L2(' · ใหม่', ' · New') : ''), button: menu(target, list, j => 'mj:acc:' + i + ':' + j) });
+    if (isNew) accRows.push({ type: 'field', id: 'mj:open:' + i, title: d.from ? L2('ยอดเงินก่อน ', 'Balance before ') + dS.format(dOf(d.from)) : L2('ยอดเงินตั้งต้น', 'Starting balance'), value: opts.open[a.name] || '', placeholder: '0', kbd: 'decimal' });
+  });
+  secs.push({ header: { title: L2('บัญชี', 'Accounts') }, footer: L2('ยอดคงเหลือ = ยอดตั้งต้น + รายการในไฟล์ เพราะไฟล์เหมียวจดไม่มียอดเงินในบัญชี', 'Balance = starting balance + the entries in the file, because a Meowjot file has no account balances.'), rows: accRows });
+  const cats = d.cats.map((c, i) => ({ c, i })).sort((x, y) => y.c.count - x.c.count);
+  const catRows = cats.map(({ c, i }) => {
+    const k = c.mode + ':' + c.name;
+    let list = [['', L2('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+    if (c.match) list = list.slice(1);
+    return { type: 'row', title: (c.icon ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, sub: (c.mode === 'income' ? L2('รายรับ · ', 'Income · ') : '') + c.count + L2(' รายการ', ' entries'),
+      button: menu(opts.cat[k], list, j => 'mj:cat:' + i + ':' + (c.match ? j + 1 : j)) };
+  });
+  ['expense', 'income'].forEach(m => { if (!d.noCat[m]) return;
+    const list = [['', L2('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+    catRows.push({ type: 'row', title: L2('ไม่มีหมวด', 'No category') + (m === 'income' ? L2(' (รายรับ)', ' (income)') : ''), sub: d.noCat[m] + L2(' รายการ', ' entries'), button: menu(opts.noCat[m], list, j => 'mj:nocat:' + m + ':' + j) }); });
+  if (catRows.length) secs.push({ header: { title: L2('หมวดหมู่ (เหมียวจด → Lemoney)', 'Categories (Meowjot → Lemoney)') }, rows: catRows });
+  if (d.ptr.count) {
+    const ex = d.ptr.example;
+    secs.push({ header: { title: L2('การโอนให้คนอื่น', 'Transfers to people') + ' · ' + d.ptr.count + ' · ' + B(d.ptr.sum) },
+      footer: (ex ? L2('เช่น โอนให้ ' + (ex.receiver || ex.note) + ' ' + B(ex.amount) + ' ', 'e.g. ' + B(ex.amount) + ' to ' + (ex.receiver || ex.note) + '. ') : '') +
+        L2('ถ้าเป็นการโอนเข้าบัญชีตัวเอง เลือก "ไม่ต้องนำเข้า" แล้วค่อยบันทึกเป็นการโอนทีหลัง', 'If it went to your own account, choose "Don\'t import" and add it as a transfer later.'),
+      rows: [{ type: 'seg', id: 'mj:ptr', sel: opts.ptransfer, items: segItems([['expense', L2('นับเป็นรายจ่าย', 'Count as spending')], ['skip', L2('ไม่ต้องนำเข้า', "Don't import")]]) }] });
+  }
+  const MJI = { 'Transport & car': '🚗', 'Necessities': '🧴', 'Home & utilities': '🏠', 'Transfers': '🔁' };
+  const shown = meowUI.all ? counted : counted.slice(0, 5);
+  const entryRows = shown.map(it => { const cat = finalCat(it), mode = it.kind === 'income' ? 'income' : 'expense';
+    return { type: 'row', icon: (findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '·')),
+      title: it.note || cat || L2('ไม่มีชื่อ', 'No name'), sub: dS.format(dOf(it.date)) + ' · ' + (cat || L2('ไม่มีหมวด', 'No category')) + (it.isNew ? '' : L2(' · มีแล้ว', ' · already here')),
+      value: (it.kind === 'income' ? '+' : it.kind === 'transfer' ? '' : '−') + B(it.amount), vk: it.isNew ? (it.kind === 'income' ? 'income' : '') : 'muted' }; });
+  if (counted.length > 5) entryRows.push({ type: 'button', id: 'mj:all', title: meowUI.all ? L2('ย่อ', 'Show less') : L2('ดูทั้งหมด ' + counted.length + ' รายการ', 'See all ' + counted.length) });
+  secs.push({ header: { title: L2('รายการ', 'Entries') }, footer: L2('ชื่อร้าน/ผู้รับ อยู่ในโน้ต', 'The shop or receiver goes in the note.'), rows: entryRows });
+  secs.push({ rows: [{ type: 'button', id: 'mj:go', title: nNew ? L2('นำเข้า ' + nNew + ' รายการ', 'Import ' + nNew + (nNew === 1 ? ' entry' : ' entries')) : L2('ไม่มีรายการใหม่', 'Nothing new to import') },
+    { type: 'button', id: 'mj:cancel', title: L2('ยกเลิก', 'Cancel') }] });
+  return { page: 'import', colors, sections: secs };
+}
+function meowAction(kind, v) {
+  if (!meowUI) return;
+  const { d, opts } = meowUI, o = (v && typeof v === 'object') ? v : {};
+  const leave = () => { const to = meowUI.from || 'home'; meowUI = null; meowPending = null; showPage(to === 'import' || !TITLES[to] ? (IOS ? 'home' : 'entry') : to); };
+  if (kind === 'button') {
+    const m = String(v).split(':');
+    if (m[1] === 'acc') { const a = d.accounts[Number(m[2])], list = [''].concat(d.existingAccounts); if (a) opts.acc[a.name] = list[Number(m[3])] || ''; }
+    else if (m[1] === 'cat') { const c = d.cats[Number(m[2])], list = [''].concat(d.choices[c ? c.mode : 'expense'].map(x => x.name)); if (c) opts.cat[c.mode + ':' + c.name] = list[Number(m[3])] || ''; }
+    else if (m[1] === 'nocat') { const list = [''].concat((d.choices[m[2]] || []).map(x => x.name)); opts.noCat[m[2]] = list[Number(m[3])] || ''; }
+    else if (v === 'mj:all') meowUI.all = !meowUI.all;
+    else if (v === 'mj:cancel') { leave(); return; }
+    else if (v === 'mj:go') {
+      const counted = d.items.filter(it => !(it.kind === 'ptransfer' && opts.ptransfer === 'skip'));
+      if (!counted.some(it => it.isNew)) return;
+      const oo = JSON.parse(JSON.stringify(opts)); Object.keys(oo.open).forEach(k => { oo.open[k] = Number(oo.open[k]) || 0; });
+      commitMeowjot(meowPending, oo); leave(); return;
+    }
+  } else if (kind === 'seg' && o.id === 'mj:ptr') opts.ptransfer = o.v === 'skip' ? 'skip' : 'expense';
+  else if (kind === 'field' && String(o.id).indexOf('mj:open:') === 0) { const a = d.accounts[Number(String(o.id).slice(8))]; if (a) opts.open[a.name] = String(o.v || '').replace(/[^\d.\-]/g, ''); }
+  pushChrome();
+}
 window.LMMEOW = { commit: opts => { if (!meowPending) return 0; const n = commitMeowjot(meowPending, opts); meowPending = null; return n; }, cancel: () => { meowPending = null; } };
 async function importData(name, text) {
   let list = [], newSettings = null, kind = '', meow = null;
@@ -1804,6 +1896,7 @@ async function importData(name, text) {
       const items = parseMeowjot(parseCsv(raw));
       if (!items.length) throw new Error('bad');
       if (window.WEBUI && window.WEBUI.meowReview) { meowPending = items; window.WEBUI.meowReview(meowReview(items, name)); return; }
+      if (IOS) { meowOpen(items, name); return; }      // the iPhone app: the same review, as a native page
       const mj = buildMeowjot(items, {}); list = mj.list; kind = 'meowjot'; meow = { items, newAccounts: mj.newAccounts, newCats: mj.newCatItems.map(x => parseItem(x[1]).name), personTransfers: items.filter(i => i.kind === 'ptransfer').length };
     } else {
       const rows = parseCsv(raw); const head = (rows[0] || []).map(x => x.trim());
@@ -2957,7 +3050,7 @@ const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categorie
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
   income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
-const settingsTitle = () => (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
+const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
   const t = ['mrt', 'bts', 'arl'].map(userFareType);
@@ -3943,6 +4036,7 @@ function setupModel(colors) {
 function screenModel() {
   const colors = entryColors();
   if (ui.page === 'home') return homeModel(colors);
+  if (ui.page === 'import') return meowModel(colors);
   if (ui.page === 'balance') return { page: 'balance', colors, sections: balanceSections() };
   if (ui.page === 'debts') return debtsModel(colors);
   if (ui.page === 'person') return personModel(colors);
@@ -4188,6 +4282,7 @@ function screenAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
+  if (ui.page === 'import') { meowAction(kind, v); return; }
   if (kind === 'row') {
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
     else if (ui.page === 'recent') openTxPage(v);
@@ -4804,10 +4899,11 @@ window.__chrome = {
 };
 
 /* ================= navigation / render ================= */
-const TITLES = { home: 'Lemoney', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
+const TITLES = { home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
+const SUBPAGE = { import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
+  if (prevPage === 'import' && name !== 'import') { meowUI = null; meowPending = null; }      // leaving the import review = cancel
   if (name !== 'settings' && name !== 'profile') ui.viaProfile = false;
   if (SUBPAGE[name] && !SUBPAGE[ui.page]) ui.backTo = ui.page || 'entry';
   ui.page = name;
@@ -4836,7 +4932,7 @@ function showPage(name) {
 }
 function render() {
   if (ui.page === 'entry') renderEntry();
-  else if (ui.page === 'home') { /* iPhone Home: drawn natively from homeModel() */ }
+  else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();
   else if (ui.page === 'subs') renderSubs();
   else if (ui.page === 'balance') renderBalance();
@@ -4941,6 +5037,7 @@ const goBack = () => {
   }
   if (ui.page === 'settings' && ui.viaProfile) { ui.viaProfile = false; showPage('profile'); return; }
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
+  if (ui.page === 'import') { meowAction('button', 'mj:cancel'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOS ? 'home' : 'entry'));
 };
