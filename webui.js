@@ -437,6 +437,8 @@
     const mo = new MutationObserver(() => shellSend());
     mo.observe(root, { childList: true });
     [alertEl, menuEl, sheetEl, authEl].forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['hidden'] }));
+    let sy = 0;      // the page scrolled: the app's top bar blurs what passes under it
+    main.addEventListener('scroll', () => { if (sy) return; sy = requestAnimationFrame(() => { sy = 0; const n = nativeH(); if (n) n.postMessage({ scrollY: Math.round(main.scrollTop) }); }); }, { passive: true });
   }
   const tabsShown = m => !!m.tabs;
 
