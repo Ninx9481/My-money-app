@@ -116,11 +116,12 @@
   const tabBar = h('nav', { class: 'w-tabs' });
   const toastEl = h('div', { class: 'w-toast' });
   const authEl = h('div', { class: 'w-auth', hidden: true });
+  const setupEl = h('div', { class: 'w-auth w-setup', hidden: true });   // first-run setup for a new account (accounts, starting balance, PromptPay)
   const sheetEl = h('div', { class: 'w-sheet-wrap', hidden: true });
   const alertEl = h('div', { class: 'w-alert-wrap', hidden: true });
   const pageHead = h('div', { class: 'w-ph' });
   const rail = h('aside', { class: 'w-rail' });
-  root.append(topBar, pageHead, main, rail, tabBar, sheetEl, authEl, alertEl, toastEl);
+  root.append(topBar, pageHead, main, rail, tabBar, sheetEl, authEl, setupEl, alertEl, toastEl);
   if (SHELL) { root.classList.add('shell'); document.body.classList.add('shell'); }
   document.body.appendChild(root);
 
@@ -334,8 +335,11 @@
     try { maybeTour(m); } catch (err) { /* ignore */ }
     const authOn = !!m.auth;
     authEl.hidden = !authOn;
-    root.classList.toggle('gated', authOn);
+    const setupOn = !SHELL && !authOn && !!m.setup;   // the iPhone app draws its own setup pages
+    setupEl.hidden = !setupOn;
+    root.classList.toggle('gated', authOn || setupOn);
     if (authOn) renderAuth(m.auth); else authReset();
+    if (setupOn) renderSetup(m.setup); else if (lastSetup) { lastSetup = ''; setupEl.textContent = ''; }
 
     // Home is a web-only page shown while app.js sits on the Add page; leaving to a sub-page and coming back returns to it
     lastModel = m;
@@ -1744,6 +1748,36 @@
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheetEl.hidden && alertEl.hidden) act('sheet'); });
 
+  /* ---------- first-run setup (new account) ---------- */
+  let lastSetup = '', setupStep = -1;
+  function renderSetup(st) {
+    const k = JSON.stringify(st);
+    if (k === lastSetup) return;
+    lastSetup = k;
+    const fresh = st.i !== setupStep;
+    setupStep = st.i;
+    keepFocus(setupEl, () => {
+      setupEl.textContent = '';
+      const box = h('div', { class: 'w-auth-box w-setup-box' });
+      const dots = h('div', { class: 'w-setup-dots' });
+      for (let j = 0; j < (st.n || 1); j++) dots.appendChild(h('i', { class: j < st.i ? 'done' : j === st.i ? 'on' : '' }));
+      box.appendChild(h('div', { class: 'w-setup-top' }, dots,
+        st.skip ? h('button', { class: 'w-link w-setup-skip', text: st.skip, onclick: () => send('screen', 'button', 'setup:skip') }) : null));
+      box.appendChild(h('div', { class: 'w-setup-head' }, lemon(st.mood || 'smile', 96), h('h1', { text: st.title || '' }), st.sub ? h('p', { text: st.sub }) : null));
+      const body = h('div', { class: 'w-setup-body' });
+      box.appendChild(body);
+      renderListInto(body, st.screen || { sections: [] }, { page: 'setup', reset: fresh });
+      box.appendChild(h('div', { class: 'w-setup-foot' },
+        h('button', { class: 'w-big primary', text: st.next || L('Continue'), onclick: () => {
+          const a = document.activeElement;
+          if (a && setupEl.contains(a) && a.blur) a.blur();   // commit a typed amount before moving on
+          setTimeout(() => send('screen', 'button', st.nextId || 'setup:next'), 0);
+        } })));
+      setupEl.appendChild(box);
+    });
+    if (fresh) setupEl.scrollTop = 0;
+  }
+
   /* ---------- sign in / create account ---------- */
   let authStep = '', authForm = null, showPass = false;
   function authReset() { authStep = ''; authForm = null; authEl.textContent = ''; }
@@ -2005,7 +2039,7 @@
     const th = isTh(), i = th ? 1 : 0;
     let n = 0;
     tourEl = h('div', { class: 'w-tour', role: 'dialog', 'aria-modal': 'true' });
-    const finish = () => { store.set('lm.tour', '1'); if (tourEl) tourEl.remove(); tourEl = null; };
+    const finish = () => { tourMark(); if (tourEl) tourEl.remove(); tourEl = null; };
     const draw = () => {
       const s = TOUR[n], last = n === TOUR.length - 1;
       tourEl.textContent = '';
@@ -2021,18 +2055,24 @@
     };
     root.appendChild(tourEl); draw();
   }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tourEl && alertEl.hidden) { store.set('lm.tour', '1'); tourEl.remove(); tourEl = null; } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tourEl && alertEl.hidden) { tourMark(); tourEl.remove(); tourEl = null; } });
+  const tourMark = () => { store.set('lm.tour', '1'); try { if (window.LMTOUR) window.LMTOUR.done(); } catch (e) { /* ignore */ } };
   function maybeTour(m) {
-    if (tourChecked || store.get('lm.tour', '') || tourEl) return;
-    if (m.auth || m.page !== 'entry') return;
+    if (tourChecked || tourEl) return;
+    if (m.auth || m.setup || m.lock || m.page !== 'entry') return;
+    const d0 = D();
+    if (d0 && d0.tourDone) { tourChecked = true; store.set('lm.tour', '1'); return; }
+    if (store.get('lm.tour', '')) { tourChecked = true; tourMark(); return; }   // seen on this device before the account kept it: save it there too
+    // wait for the account's data to arrive, so someone signing in on a new device is not shown the tour again
+    if (m.sync !== 'ok' && !(m.sync && m.sync.state === 'ok')) { if (!maybeTour.t0) maybeTour.t0 = Date.now(); if (Date.now() - maybeTour.t0 < 8000) return; }
     tourChecked = true;
     setTimeout(() => {
-      if (store.get('lm.tour', '') || tourEl) return;
-      const d = D();
-      if (d && d.tx && d.tx.length) { store.set('lm.tour', '1'); return; }   // already using the app: no tour (it is still in Profile → How to use)
-      if (!authEl.hidden) { tourChecked = false; return; }
+      if (tourEl || store.get('lm.tour', '')) return;
+      const d = D(), lm = lastModel || {};
+      if (d && (d.tourDone || (d.tx && d.tx.length))) { tourMark(); return; }   // already using the app: no tour (it is still in Profile → How to use)
+      if (!authEl.hidden || !setupEl.hidden || lm.auth || lm.setup) { tourChecked = false; return; }
       tour();
-    }, 1800);
+    }, 1200);
   }
   // the iPhone app's native tab bar and top bar call these
   window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL,

@@ -114,6 +114,18 @@ function trDeep(o, k) {
   return o;
 }
 window.T = T; window.curLang = curLang;
+// the "how to use" tour is remembered in the account (settings.tourDone), so a new phone or browser does not show it again
+window.LMTOUR = {
+  done() {
+    if (settings.tourDone) return;
+    settings = Object.assign({}, settings, { tourDone: true });
+    saveSettingsLocal();
+    queue = queue.filter(o => o.op !== 'saveSettings');
+    queue.push({ op: 'saveSettings', settings });
+    saveQueue();
+    if (fbUser) sync();
+  }
+};
 // read-only snapshot for the web dashboard widgets (webui.js)
 window.LMDATA = () => {
   const mp = maps();
@@ -123,6 +135,7 @@ window.LMDATA = () => {
       travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title) })),
     subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
+    tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
     budget: budgets().total, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
     baht, money
   };
@@ -3879,12 +3892,12 @@ function balanceSections() {
 /* ================= first-run setup (iPhone app, new accounts only) =================
    Shown once, right after "Create account". Every page can be skipped, and "Skip all" leaves at once. People who sign in to an existing
    account never see it. It is drawn with the same screen-model rows as the other native pages. */
-const SETUP_STEPS = ['acc', 'open', 'pp', 'notif', 'face', 'done'];
+const SETUP_STEPS = () => IOS ? ['acc', 'open', 'pp', 'notif', 'face', 'done'] : ['acc', 'open', 'pp', 'done'];   // the web has no reminders or Face ID
 const SETUP_BANKS = [['กสิกร', 'KBank'], ['ไทยพาณิชย์', 'SCB'], ['กรุงเทพ', 'Bangkok Bank'], ['กรุงไทย', 'Krungthai'], ['ออมสิน', 'GSB'], ['กรุงศรี', 'Krungsri'], ['ทหารไทยธนชาต', 'TTB'], ['TrueMoney', 'TrueMoney']];
-const setupActive = () => !!(IOS && setup && fbUser && !authGate());
+const setupActive = () => !!(setup && fbUser && !authGate());
 const setupSave = () => LS.set('setupState', setup);
 function setupStart() {
-  if (!IOS || settings.setupDone) return;
+  if (settings.setupDone) return;
   setup = { i: 0, acc: [], open: {}, custom: '', pp: '' };
   setupSave();
   if (typeof pushChrome === 'function') pushChrome();
@@ -3922,17 +3935,17 @@ function setupApplyOpening() {
   saveQueue();
 }
 function setupNext() {
-  const st = SETUP_STEPS[setup.i];
+  const st = SETUP_STEPS()[setup.i];
   if (st === 'acc') setupApplyAccounts();
   else if (st === 'open') setupApplyOpening();
   else if (st === 'pp' && setup.pp) setProfile({ pp: setup.pp });
-  setup.i = Math.min(setup.i + 1, SETUP_STEPS.length - 1);
+  setup.i = Math.min(setup.i + 1, SETUP_STEPS().length - 1);
   setupSave();
   screenNonce++;
   window.scrollTo(0, 0);
 }
 function setupAction(kind, v, o) {
-  const st = SETUP_STEPS[setup.i], id = String(o.id || v);
+  const st = SETUP_STEPS()[setup.i], id = String(o.id || v);
   if (kind === 'seg' && o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; }
   else if (kind === 'chip' && o.id === 'sacc') {
     const n = String(o.v), k = setup.acc.indexOf(n);
@@ -3969,7 +3982,7 @@ function setupAction(kind, v, o) {
 }
 function setupModel(colors) {
   const th = curLang() === 'th', S = (en, t) => th ? t : en;
-  const st = SETUP_STEPS[setup.i], last = st === 'done';
+  const st = SETUP_STEPS()[setup.i], last = st === 'done';
   const secs = [];
   let title = '', sub = '', mood = 'smile', nextTitle = S('Continue', 'ต่อไป');
   if (st === 'acc') {
@@ -4009,11 +4022,12 @@ function setupModel(colors) {
     secs.push({ rows: [
       { type: 'row', title: S('Accounts', 'บัญชี'), value: String(accountNames().length + 1), vk: 'muted' },
       { type: 'row', title: S('Starting balance', 'ยอดเริ่มต้น'), value: opTot ? baht(opTot) : '—', vk: 'muted' },
-      { type: 'row', title: 'PromptPay', value: pp ? '•••' + String(pp).slice(-4) : '—', vk: 'muted' },
+      { type: 'row', title: 'PromptPay', value: pp ? '•••' + String(pp).slice(-4) : '—', vk: 'muted' }
+    ].concat(IOS ? [
       { type: 'row', title: S('Reminders', 'แจ้งเตือน'), value: cfg.notify ? on : off, vk: 'muted' },
-      { type: 'row', title: 'Face ID', value: cfg.faceLock ? on : off, vk: 'muted' }] });
+      { type: 'row', title: 'Face ID', value: cfg.faceLock ? on : off, vk: 'muted' }] : []) });
   }
-  return { title, sub, mood, i: setup.i, n: SETUP_STEPS.length, next: nextTitle, nextId: last ? 'setup:finish' : 'setup:next',
+  return { title, sub, mood, i: setup.i, n: SETUP_STEPS().length, next: nextTitle, nextId: last ? 'setup:finish' : 'setup:next',
     skip: last ? '' : S('Skip', 'ข้าม'), skipAll: '',
     screen: { page: 'setup', colors, nonce: screenNonce, sections: secs } };
 }
