@@ -3716,6 +3716,75 @@ function sevenDaySpend() {
   const total = Math.round(sums.reduce((a, b) => a + b, 0) * 100) / 100;
   return { type: 'spark', title: th ? 'ใช้จ่าย 7 วัน' : 'Spent, 7 days', value: baht(total), bars: sums.map(v => Math.round(v * 100) / 100), hi: sums.indexOf(Math.max(...sums)), labels: days.map(k => String(parseYmd(k).getDate())) };
 }
+/* ================= Home (iPhone app): the same dashboard as the web's Home, drawn natively from these rows ================= */
+function homeModel(colors) {
+  const th = curLang() === 'th', today = todayStr(), B = v => baht(Math.round(v));
+  const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const short = v => v >= 10000 ? '฿' + Math.round(v / 1000) + 'k' : B(v);
+  const byDay = {};
+  tx.forEach(t => { if (t.type === 'expense') byDay[t.date] = (byDay[t.date] || 0) + (Number(t.amount) || 0); });
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const budget = budgets().total, weekStart = Number(cfg.weekStart) === 0 ? 0 : 1;
+  const monthSpent = Object.keys(byDay).filter(k => k.slice(0, 7) === today.slice(0, 7)).reduce((a, k) => a + byDay[k], 0);
+  let ref = budget > 0 ? budget / dim : 0;      // a normal day: the budget per day, or else the average spending day of the last 30 days
+  if (!ref) { let sum = 0, n = 0; for (let i = 1; i <= 30; i++) { const d = new Date(now); d.setDate(d.getDate() - i); const v = byDay[ymdOf(d)]; if (v) { sum += v; n++; } } ref = n ? sum / n : 0; }
+  const start = new Date(now); start.setDate(now.getDate() - ((now.getDay() - weekStart + 7) % 7));
+  const wdF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short' });
+  const days = []; let weekSpent = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const k = ymdOf(d), v = byDay[k] || 0, fut = k > today;
+    if (!fut) weekSpent += v;
+    days.push({ wd: wdF.format(d), v: fut ? '—' : short(v), n: v, fut, today: k === today,
+      mood: fut ? '' : (!ref || v <= ref) ? 'good' : v <= ref * 1.5 ? 'ok' : 'over' });
+  }
+  const weekBudget = budget > 0 ? budget * 7 / dim : 0;
+  const bars = list => { const mx = Math.max(1, ...list.map(x => x.n)); return list.map(x => ({ h: Math.round(x.n / mx * 100) / 100, f: !!x.fut })); };
+  const mdays = []; for (let i = 1; i <= dim; i++) { const k = today.slice(0, 8) + String(i).padStart(2, '0'); mdays.push({ n: byDay[k] || 0, fut: k > today }); }
+  const hr = new Date().getHours();
+  const hi = th ? (hr < 12 ? 'อรุณสวัสดิ์' : hr < 18 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
+  const first = String(profileName() || '').trim().split(/\s+/)[0];
+  const bal = balances(), total = bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
+  const nx = sortedSubs()[0], nd = nx ? daysUntil(nx.next) : 0;
+  const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
+  const mp = maps();
+  const todays = tx.filter(t => t.date === today).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return { page: 'home', colors, sections: [
+    { rows: [{ type: 'greet', title: hi + (first ? ' ' + first : '') + '!' }] },
+    { rows: [{ type: 'week', label: th ? 'สัปดาห์นี้' : 'This week', days: days.map(x => ({ wd: x.wd, v: x.v, mood: x.mood, today: x.today, fut: x.fut })) }] },
+    { rows: [{ type: 'hero', id: 'h:bal', tap: true, mas: total < 0 ? 'worried' : 'sparkle', small: 'Total balance', big: B(total), neg: total < 0,
+      sub: th ? bal.length + ' บัญชี' : bal.length + (bal.length === 1 ? ' place' : ' places') }] },
+    { rows: [{ type: 'spend', id: 'h:sum', pages: [
+      { k: weekBudget ? (th ? 'งบเหลือสัปดาห์นี้' : 'Budget left this week') : (th ? 'ใช้ไปสัปดาห์นี้' : 'Spent this week'), v: B(weekBudget ? weekBudget - weekSpent : weekSpent), neg: weekBudget > 0 && weekSpent > weekBudget, bars: bars(days) },
+      { k: budget > 0 ? (th ? 'งบเหลือเดือนนี้' : 'Budget left this month') : (th ? 'ใช้ไปเดือนนี้' : 'Spent this month'), v: B(budget > 0 ? budget - monthSpent : monthSpent), neg: budget > 0 && monthSpent > budget, bars: bars(mdays) }] }] },
+    { rows: [nx ? { type: 'row', id: 'h:subs', tap: true, icon: 'sf:calendar@3', title: nx.name, sub: dueTxt(nd), value: B(curAmt(nx)), caption: '', ck: nd < 0 ? 'over' : (nd <= 3 ? 'soon' : '') }
+      : { type: 'row', id: 'h:subs', tap: true, icon: 'sf:calendar@3', title: th ? 'ยังไม่มีบิลใกล้ครบกำหนด' : 'Nothing due soon', sub: 'Bills', value: '—' }] },
+    { rows: [{ type: 'quick', items: [
+      { id: 'h:add', icon: 'plus', title: 'Add', y: true },
+      { id: 'h:transfer', icon: 'arrow.left.arrow.right', title: 'Transfer' },
+      { id: 'h:qr', icon: 'qrcode', title: th ? 'รับเงิน' : 'Receive' },
+      { id: 'h:split', icon: 'person.2', title: 'Split bill' }] }] },
+    { header: { title: 'Today', action: { id: 'h:recent', title: th ? 'ดูทั้งหมด' : 'See all' } },
+      rows: todays.length ? todays.slice(0, 6).map(t => txRow(t, mp))
+        : [{ type: 'empty', text: th ? 'วันนี้ยังไม่มีรายการ แตะ Add เพื่อเริ่ม' : 'Nothing yet today. Tap Add to start.', mascot: 'sleepy' }] }
+  ] };
+}
+function homeAction(kind, v) {
+  v = String(v);
+  if (kind === 'row') {
+    if (v === 'h:bal') { ui.sumView = 'balance'; showPage('summary'); }
+    else if (v === 'h:sum') { ui.sumView = 'summary'; showPage('summary'); }
+    else if (v === 'h:subs') showPage('subs');
+    else if (txById(v)) openTxPage(v);
+  } else if (kind === 'button') {
+    if (v === 'h:add') showPage('entry');
+    else if (v === 'h:transfer') { showPage('entry'); entryAction('mode', 'transfer'); }
+    else if (v === 'h:split') showPage('debts');
+  } else if (kind === 'action') { if (v === 'h:recent') showPage('recent'); }
+  else if (kind === 'delete' && txById(v)) removeTx(v);
+  pushChrome();
+}
 function balanceSections() {
   const list = balances();
   const total = Math.round(list.reduce((s, r) => s + r.bal, 0) * 100) / 100;
@@ -3752,7 +3821,7 @@ function setupFinish() {
   saveQueue();
   sync();
   ui.account = accountNames()[0] || ui.account;
-  showPage('entry');
+  showPage(IOS ? 'home' : 'entry');
   render();
 }
 function setupApplyAccounts() {
@@ -3873,6 +3942,7 @@ function setupModel(colors) {
 }
 function screenModel() {
   const colors = entryColors();
+  if (ui.page === 'home') return homeModel(colors);
   if (ui.page === 'balance') return { page: 'balance', colors, sections: balanceSections() };
   if (ui.page === 'debts') return debtsModel(colors);
   if (ui.page === 'person') return personModel(colors);
@@ -4117,6 +4187,7 @@ function screenAction(kind, v) {
   if (lf || cf || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
+  if (ui.page === 'home') { homeAction(kind, v); return; }
   if (kind === 'row') {
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
     else if (ui.page === 'recent') openTxPage(v);
@@ -4733,7 +4804,7 @@ window.__chrome = {
 };
 
 /* ================= navigation / render ================= */
-const TITLES = { entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
+const TITLES = { home: 'Lemoney', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
 const SUBPAGE = { recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
@@ -4765,6 +4836,7 @@ function showPage(name) {
 }
 function render() {
   if (ui.page === 'entry') renderEntry();
+  else if (ui.page === 'home') { /* iPhone Home: drawn natively from homeModel() */ }
   else if (ui.page === 'recent') renderRecent();
   else if (ui.page === 'subs') renderSubs();
   else if (ui.page === 'balance') renderBalance();
@@ -4870,7 +4942,7 @@ const goBack = () => {
   if (ui.page === 'settings' && ui.viaProfile) { ui.viaProfile = false; showPage('profile'); return; }
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
-  showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : 'entry');
+  showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOS ? 'home' : 'entry'));
 };
 $('#recentBtn').addEventListener('click', () => ui.page === 'recent' ? goBack() : showPage('recent'));
 $('#backBtn').addEventListener('click', goBack);
@@ -4987,7 +5059,7 @@ new MutationObserver(() => { cancelAnimationFrame(segRaf); segRaf = requestAnima
 
 /* ================= boot ================= */
 applyTheme();
-render();
+if (IOS && ui.page === 'entry') showPage('home'); else render();
 initNative();
 setTimeout(maybeRecap, 2500);
 syncSegs();
