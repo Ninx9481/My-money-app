@@ -616,7 +616,7 @@
     const heart = (cx, cy, r, fill, cls, extra) => path('M' + cx + ' ' + f(cy + r) + ' C' + f(cx - r * .3) + ' ' + f(cy + r * .55) + ' ' + f(cx - r) + ' ' + f(cy + r * .3) + ' ' + f(cx - r) + ' ' + f(cy - r * .2) + ' C' + f(cx - r) + ' ' + f(cy - r * .85) + ' ' + f(cx - r * .2) + ' ' + f(cy - r * .85) + ' ' + cx + ' ' + f(cy - r * .35) + ' C' + f(cx + r * .2) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .85) + ' ' + f(cx + r) + ' ' + f(cy - r * .2) + ' C' + f(cx + r) + ' ' + f(cy + r * .3) + ' ' + f(cx + r * .3) + ' ' + f(cy + r * .55) + ' ' + cx + ' ' + f(cy + r) + 'Z', fill, null, 0, cls, extra);
     // both eyes blink together, on a rhythm of their own for each lemon on screen
     const blink = 'animation-duration:' + (3.6 + Math.random() * 2.6).toFixed(2) + 's;animation-delay:-' + (Math.random() * 4).toFixed(2) + 's';
-    const eye = (cx, cy, r, shine) => '<g class="lm-eye"><g class="lm-bl" style="' + blink + '">' + oval(cx, cy, r, r, ink) + (shine === false ? '' : oval(f(cx - r * .32), f(cy - r * .36), f(r * .34), f(r * .34), '#fff')) + '</g></g>';
+    const eye = (cx, cy, r, shine) => '<g class="lm-eye"><g class="lm-look"><g class="lm-bl" style="' + blink + '">' + oval(cx, cy, r, r, ink) + (shine === false ? '' : oval(f(cx - r * .32), f(cy - r * .36), f(r * .34), f(r * .34), '#fff')) + '</g></g></g>';
     const smile = () => path('M-9 11 Q0 22 9 11', null, mouthC, 3.2);
     const tw = i => 'lm-tw" style="animation-delay:' + (i * 0.3) + 's';      // twinkle
     let face = '', extras = '', beside = '';
@@ -689,10 +689,11 @@
     else if (acc === 'beanie') wear = path('M-33 -24 C-35 -52 -16 -60 0 -60 C16 -60 35 -52 33 -24Z', brand, brandD, 2) + rrect(-36, -33, 72, 13, 6.5, brandD, shadeC(brand, .62), 1.5) + oval(0, -62, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
     else if (acc === 'scarf') wear = line([[26, 30], [36, 56]], brandD, 11) + line([[26, 30], [36, 56]], brand, 8) + path('M-42 17 Q0 52 42 17', null, brandD, 12) + path('M-42 17 Q0 52 42 17', null, brand, 9) + path('M-30 27 Q0 45 30 27', null, 'rgba(255,255,255,.55)', 1.8);
     else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
-    const legs = path('M-15 36 L-17 49 M15 36 L17 49', null, limb, 5);
+    const legs = path('M-15 36 L-17 49', null, limb, 5, 'lm-legl') + path('M15 36 L17 49', null, limb, 5, 'lm-legr');   // two legs, so they can swing
     const inner = legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
       oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + coinHeld + arm + extras + wear;
-    return '<svg class="lm" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true"><g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
+    const zz = mood === 'sleepy' ? '' : '<g class="lm-zz"><text x="52" y="-44" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="20" fill="' + edge + '">z</text><text x="62" y="-54" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="14" fill="' + edge + '">z</text></g>';
+    return '<svg class="lm' + (o.celebrate ? ' cele' : '') + '" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true">' + zz + '<g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
   }
   const lemonOpts = extra => Object.assign({ outfit: lastOutfit, brand: lastBrand }, extra || {});
   let lastOutfit = 'auto', lastBrand = '';
@@ -700,14 +701,14 @@
   const nightMood = m => { const hr = new Date().getHours(); return (hr >= 22 || hr < 5) && (m === 'smile' || m === 'sparkle' || m === 'wave') ? 'sleepy' : m; };
   function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(nightMood(mood), lemonOpts(extra)) }); }
   /* tap a lemon: it jumps, spins or wiggles (a different move each time) */
-  const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'];
+  const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'], ONCE = HOPS.concat(['lm-flinch', 'lm-stretch', 'lm-wake']);
   let hopN = 0;
   function hop(svgEl, kind) {
     if (!svgEl || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
     const g = svgEl.querySelector('.lm-hopg'); if (!g) return;
-    HOPS.forEach(c => g.classList.remove(c)); void g.getBoundingClientRect();
+    ONCE.forEach(c => g.classList.remove(c)); void g.getBoundingClientRect();
     g.classList.add(kind || HOPS[hopN++ % HOPS.length]);
-    g.addEventListener('animationend', () => HOPS.forEach(c => g.classList.remove(c)), { once: true });
+    g.addEventListener('animationend', ev => { if (ev.target === g) ONCE.forEach(c => g.classList.remove(c)); });
   }
   document.addEventListener('click', e => {
     const w = e.target.closest && e.target.closest('.lm-wrap, .w-add-lm');
@@ -715,6 +716,37 @@
     e.preventDefault(); e.stopPropagation();   // tapping the lemon only plays with it (not the card it sits on)
     hop(w.querySelector('svg'));
   }, true);
+  const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const shown = () => Array.from(document.querySelectorAll('#webui .lm')).filter(x => { const r = x.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
+  const hopAll = kind => shown().forEach(x => hop(x, kind));
+  /* eyes follow the mouse (computers; a phone has no pointer to follow) */
+  let lookRaf = 0, lookX = 0, lookY = 0;
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || calm()) return;
+    lookX = e.clientX; lookY = e.clientY;
+    if (lookRaf) return;
+    lookRaf = requestAnimationFrame(() => {
+      lookRaf = 0;
+      shown().forEach(x => {
+        const r = x.getBoundingClientRect(), dx = lookX - (r.left + r.width / 2), dy = lookY - (r.top + r.height * 0.45), d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 220) * 2.6;
+        x.style.setProperty('--lx', (dx / d * k).toFixed(2) + 'px'); x.style.setProperty('--ly', (dy / d * k * 0.8).toFixed(2) + 'px');
+      });
+    });
+  }, { passive: true });
+  /* nothing touched for a while: the lemons doze off; any touch wakes them with a start */
+  let idleT = 0, dozing = false;
+  const wake = () => {
+    clearTimeout(idleT); idleT = setTimeout(() => { if (!calm() && document.visibilityState === 'visible') { dozing = true; root.classList.add('lm-doze'); } }, 45000);
+    if (dozing) { dozing = false; root.classList.remove('lm-doze'); hopAll('lm-wake'); }
+  };
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, wake, { passive: true, capture: true }));
+  document.addEventListener('pointermove', () => { if (dozing) wake(); else if (!idleT) wake(); }, { passive: true });
+  wake();
+  /* the first visit of a morning (05:00–11:00): a big stretch */
+  setTimeout(() => {
+    const d = new Date(), hr = d.getHours(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    if (hr >= 5 && hr < 11 && store.get('lm.stretch', '') !== day) { store.set('lm.stretch', day); hopAll('lm-stretch'); }
+  }, 1600);
 
 
   /* ---------- full-screen picture (a receipt) ---------- */
@@ -820,6 +852,7 @@
     t = String(t == null ? '' : t);
     kind = kind || (/^✓/.test(t) ? 'ok' : /couldn't|can't|didn't|error|failed|wrong|ไม่ได้|ผิดพลาด/i.test(t) ? 'err' : 'warn');
     if (/^✓\s*/.test(t)) t = t.replace(/^✓\s*/, '');
+    if (undo) setTimeout(() => hopAll('lm-flinch'), 30);   // something was deleted: the lemons flinch
     if (kind === 'ok' && /^(✓\s*)?(Saved|บันทึก)/.test(String(t))) setTimeout(() => document.querySelectorAll('.w-add-lm svg').forEach(x => hop(x, 'lm-hop')), 60);   // the Add lemon jumps for joy
     toastEl.textContent = '';
     toastEl.className = 'w-toast k-' + kind;
