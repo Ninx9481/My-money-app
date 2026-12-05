@@ -1401,6 +1401,18 @@ async function receiptFlush() {
    device), so a settings upload never replaces the account's copy whole: keys this device did not change since it last
    pulled (settingsBase) keep the account's value. */
 let settingsPulled = false, tourPending = false;
+// the first day of the week is kept in the account, so signing in again (or on another browser) keeps it
+function setWeekStart(v) {
+  cfg.weekStart = Number(v) === 0 ? 0 : 1; saveCfg(); markSettingsSegs();
+  if (fbUser && settings.weekStart !== cfg.weekStart) { settings = Object.assign({}, settings, { weekStart: cfg.weekStart }); pushSettings(); sync(); }
+}
+function accountPrefs() {
+  if (settings.weekStart === 0 || settings.weekStart === 1) {
+    if (cfg.weekStart !== settings.weekStart) { cfg.weekStart = settings.weekStart; saveCfg(); markSettingsSegs(); if (typeof pushChrome === 'function') pushChrome(); }
+  } else if (Number(cfg.weekStart) === 0) {   // chosen on this browser before it was kept in the account: save it there
+    settings = Object.assign({}, settings, { weekStart: 0 }); pushSettings(); setTimeout(sync, 0);
+  }
+}
 const baseKey = () => 'settingsBase:' + (fbUser ? fbUser.uid : '');
 const sameJ = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -1492,6 +1504,7 @@ async function sync(manual) {
     }
     if (fbUser && !queue.some(o => o.op === 'saveSettings')) LS.set(baseKey(), settings);   // what the account holds now
     settingsPulled = true;
+    if (fbUser) accountPrefs();
     if (tourPending) { tourPending = false; window.LMTOUR.done(); }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
     if (manual) toast('All synced');
@@ -4451,7 +4464,7 @@ function screenAction(kind, v) {
       ft[sys] = ['student', 'senior'].includes(o.v) ? o.v : 'general';
       setProfile({ fareTypes: ft }); render();
     }
-    else if (o.id === 'week') { cfg.weekStart = Number(o.v); saveCfg(); markSettingsSegs(); scheduleReminders(); }
+    else if (o.id === 'week') { setWeekStart(o.v); scheduleReminders(); }
     else if (o.id === 'taxst') { setTax({ status: o.v === 'married' ? 'married' : 'single' }); render(); }
     else if (String(o.id).startsWith('taxm:')) { const c = taxCfg(); setTax({ map: Object.assign({}, c.map, { [String(o.id).slice(5)]: o.v }) }); render(); }
   }
@@ -5194,7 +5207,7 @@ $('#themeSeg').addEventListener('click', e => {
 });
 $('#weekSeg').addEventListener('click', e => {
   const b = e.target.closest('button[data-ws]'); if (!b) return;
-  cfg.weekStart = Number(b.dataset.ws); saveCfg(); markSettingsSegs();
+  setWeekStart(b.dataset.ws);
 });
 $('#syncBtn').addEventListener('click', () => hasBackend() ? sync(true) : (NATIVE ? (ui.settingsSub = 'account', showPage('settings')) : openSettings(true)));
 
