@@ -1487,3 +1487,32 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 @media (prefers-reduced-motion: reduce) { .lm .lm-bl, .lm .lm-br, .lm .lm-hopg { animation: none !important; } }
 .w-add-lm.off { pointer-events: none; }
 #webui .w-hc.bal .mas, #webui .w-hc.bal .mas .lm-wrap { pointer-events: auto; }
+
+/* ---- more lemon moves ---- */
+/* eyes look toward the mouse */
+.lm .lm-look { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .18s ease-out; }
+/* legs swing while a lemon sits on a card */
+.lm .lm-legl, .lm .lm-legr { transform-box: view-box; }
+.lm .lm-legl { transform-origin: -15px 36px; } .lm .lm-legr { transform-origin: 15px 36px; }
+#webui :is(.w-hc, .w-lcard, .w-hero, .w-bar, .w-gbig) .lm .lm-legl { animation: lmlegl 1.6s ease-in-out infinite; }
+#webui :is(.w-hc, .w-lcard, .w-hero, .w-bar, .w-gbig) .lm .lm-legr { animation: lmlegl 1.6s ease-in-out infinite reverse; animation-delay: -.8s; }
+@keyframes lmlegl { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(16deg); } }
+/* a goal reached: it dances */
+.lm.cele .lm-bob { animation: lmdance 1.1s ease-in-out infinite; transform-box: view-box; transform-origin: 0px 45px; }
+@keyframes lmdance { 0%, 100% { transform: rotate(-8deg) translateY(0); } 25% { transform: rotate(0) translateY(-7px); } 50% { transform: rotate(8deg) translateY(0); } 75% { transform: rotate(0) translateY(-7px); } }
+.lm.cele .lm-legl { animation: lmlegl .55s ease-in-out infinite; } .lm.cele .lm-legr { animation: lmlegl .55s ease-in-out infinite reverse; }
+/* something deleted: a flinch */
+.lm .lm-hopg.lm-flinch { animation: lmflinch .55s ease-out; }
+@keyframes lmflinch { 0% { transform: none; } 15% { transform: translate(-7px, 3px) scale(.9, 1.06) rotate(-6deg); } 35% { transform: translate(-9px, 0) rotate(-8deg); } 60% { transform: translate(2px, 0) rotate(3deg); } 100% { transform: none; } }
+/* morning: a big stretch */
+.lm .lm-hopg.lm-stretch { animation: lmstretch 1.4s ease-in-out; }
+@keyframes lmstretch { 0% { transform: none; } 30% { transform: scale(.94, 1.16) translateY(-4px); } 45% { transform: scale(.94, 1.16) translateY(-4px) rotate(-6deg); } 60% { transform: scale(.94, 1.16) translateY(-4px) rotate(6deg); } 80% { transform: scale(1.06, .94); } 100% { transform: none; } }
+/* left alone: dozing (eyes shut, slow breathing, Zz); woken with a start */
+.lm .lm-zz { display: none; }
+#webui.lm-doze .lm .lm-zz { display: inline; animation: lmtw 1s ease-in-out infinite alternate; }
+#webui.lm-doze .lm .lm-bl { animation: none; transform: scaleY(.1); }
+#webui.lm-doze .lm .lm-br { animation-duration: 4.5s; }
+#webui.lm-doze .lm .lm-legl, #webui.lm-doze .lm .lm-legr { animation: none; }
+.lm .lm-hopg.lm-wake { animation: lmwake .5s cubic-bezier(.3,.7,.4,1); }
+@keyframes lmwake { 0% { transform: none; } 25% { transform: translateY(-12px) scale(1.06); } 50% { transform: translateY(0) rotate(4deg); } 75% { transform: rotate(-3deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lm .lm-look, .lm .lm-legl, .lm .lm-legr, .lm.cele .lm-bob, #webui.lm-doze .lm .lm-zz { animation: none !important; transition: none !important; } }
