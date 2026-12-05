@@ -1104,7 +1104,7 @@
         const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (t.account || L('Account'));
         const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−';
         listEl.appendChild(h('button', { class: 'w-hrow', onclick: () => act('txn:' + t.id) },
-          h('span', { class: 'ti', style: 'background:' + col, text: initialOf(t.title) }),
+          t.img ? h('span', { class: 'ti lg' }, h('img', { src: t.img, alt: '' })) : h('span', { class: 'ti', style: 'background:' + (t.tint || col), text: initialOf(t.title) }),
           h('span', { class: 'm' }, h('b', { text: t.title + (t.note ? ' · ' + t.note : '') }), h('small', { text: way })),
           h('span', { class: 'a ' + t.type, text: sign + B(t.amount) })));
       });
@@ -1299,7 +1299,7 @@
     }
     if (hero && pg === 'txn') {
       const W = model.web || {};
-      return h('section', { class: 'w-sec w-txhero t-' + (W.type || 'expense') }, h('span', { class: 'pic', text: hero.icon || initialOf(hero.small) }),
+      return h('section', { class: 'w-sec w-txhero t-' + (W.type || 'expense') }, hero.img ? h('span', { class: 'pic lg' }, h('img', { src: hero.img, alt: '' })) : h('span', { class: 'pic', style: hero.tint ? 'background:' + hero.tint : '', text: hero.icon || initialOf(hero.small) }),
         h('div', { class: 'pb', text: hero.big || '' }), h('div', { class: 'ps', text: (hero.small || '') + (W.note ? ' · ' + W.note : '') }), hero.sub ? h('div', { class: 'pu', text: hero.sub }) : null);
     }
     if (pg === 'txn' && sec.split && model.web && model.web.splits) {
@@ -1577,7 +1577,7 @@
     const inner = [];
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
     if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
-    else if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + pastel(r.title), text: r.icon }));
+    else if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
     else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(h('span', { class: 'ic tile owe', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
     else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(SET_IC[id] ? h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title) }, svg(SET_IC[id], false, 17)) : h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
     else if (ctx.model && r.type === 'row' && ctx.model.page === 'settings:accounts') inner.push(h('span', { class: 'ic tile dl', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));

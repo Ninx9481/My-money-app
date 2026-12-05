@@ -1439,3 +1439,5 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 /* profile: same side margins as the other pages */
 #webui .w-prof { padding-left: 0; padding-right: 0; max-width: none; }
 #webui .w-photo.logo { aspect-ratio: 2 / 1; }
+#webui .pic.lg, #webui .ti.lg { background: #fff !important; overflow: hidden; padding: 4px; box-sizing: border-box; }
+#webui .pic.lg img, #webui .ti.lg img { width: 100%; height: 100%; object-fit: contain; display: block; }
