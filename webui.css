@@ -1441,3 +1441,9 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-photo.logo { aspect-ratio: 2 / 1; }
 #webui .pic.lg, #webui .ti.lg { background: #fff !important; overflow: hidden; padding: 4px; box-sizing: border-box; }
 #webui .pic.lg img, #webui .ti.lg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* colour circles: always round; the category picker wraps and ends with "+" for any colour */
+.w-skin { flex: none; aspect-ratio: 1; padding: 0; }
+.w-skins.wrap { flex-wrap: wrap; gap: 12px; }
+.w-skin.add { position: relative; display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line2, var(--line)); cursor: pointer; overflow: hidden; }
+.w-skin-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }

@@ -988,7 +988,7 @@ function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
     ...(CAT_SUBS.includes(lf.sub) ? [{ header: { title: 'Colour' }, footer: 'Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.',
-      rows: [{ type: 'skins', id: 'lcolw', sel: lf.tint, items: CAT_HEX, hex: Object.fromEntries(CAT_HEX.map(c => [c, c])) }] },
+      rows: [(() => { const it = CAT_HEX.concat(lf.tint && !CAT_HEX.includes(lf.tint) ? [lf.tint] : []); return { type: 'skins', id: 'lcolw', sel: lf.tint, items: it, hex: Object.fromEntries(it.map(c => [c, c])), custom: true }; })()] },
       { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the emoji.',
         rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
@@ -1014,7 +1014,7 @@ function lfAction(kind, v) {
   }
   else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
     if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
-    else if (o.id === 'lcolw') { lf.tint = lf.tint === o.v ? '' : String(o.v); formSession++; }
+    else if (o.id === 'lcolw') { const v = String(o.v).toUpperCase(); lf.tint = o.pick ? (/^#[0-9A-F]{6}$/.test(v) ? v : lf.tint) : (lf.tint === o.v ? '' : String(o.v)); formSession++; }
     else if (o.id === 'lgrp') { lf.grp = String(o.v); lf.q = ''; formSession++; }
     else if (o.id === 'lcol') { lf.col = String(o.v); const s = symOf(lf.icon); if (s) lf.icon = 'sf:' + s + '@' + lf.col; }
     else if (o.id === 'lsym') {

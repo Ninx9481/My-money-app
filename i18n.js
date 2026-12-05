@@ -4,6 +4,7 @@ const TH = {
 "How to use": "วิธีใช้",
 "Tools": "เครื่องมือ",
 "Colour": "สี",
+"Choose a colour": "เลือกสีเอง",
 "Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.": "สีของไอคอนในรายการ แตะสีที่เลือกอีกครั้งเพื่อกลับเป็นอัตโนมัติ",
 "Your own picture": "รูปของคุณเอง",
 "Optional. A picture you upload is shown instead of the emoji.": "ไม่บังคับ รูปที่อัปโหลดจะแสดงแทนอิโมจิ",
