@@ -2281,9 +2281,18 @@ function saveSubs(arr) {
 
 function payTap(id) {
   const x = subsList().find(q => q.id === id); if (!x) return;
-  if (x.kind === 'bill') openPayBill(id); else payNow(id);
+  if (x.kind === 'bill') openPayBill(id); else if (isCard(x) && isCardAcct(x.acc)) openPayInst(id); else payNow(id);
 }
-function payNow(id, amtOv, dateOv) {
+/* An installment on a credit card (Spaylater …) is paid from a bank account or cash: money leaves that account, the card's used amount drops by one
+   installment, and the entry reads as a payment to the card (category = card name, note = the item). */
+function openPayInst(id) {
+  const x = subsList().find(q => q.id === id); if (!x) return;
+  const names = accountNames(), last = LS.get('lastInstAcc', '') || ui.account;
+  pf = { id, inst: true, name: x.name, card: acctLabel(x.acc), est: curAmt(x), amount: String(curAmt(x)), date: todayStr(),
+         acc: (last === CASH_KEY || names.includes(last)) ? last : (names[0] || CASH_KEY) };
+  formSession++; pushChrome();
+}
+function payNow(id, amtOv, dateOv, accOv) {
   const x = subsList().find(q => q.id === id); if (!x) return;
   const amt = amtOv > 0 ? amtOv : curAmt(x);
   const t = {
@@ -2291,6 +2300,11 @@ function payNow(id, amtOv, dateOv) {
     method: x.acc === CASH_KEY ? 'cash' : 'account', account: x.acc === CASH_KEY ? '' : x.acc,
     category: x.cat || NONE, sub: '', note: x.name, travel: 0, createdAt: new Date().toISOString()
   };
+  if (accOv && isCard(x) && isCardAcct(x.acc)) {   // paid from a bank account / cash, as a payment to the card
+    t.method = accOv === CASH_KEY ? 'cash' : 'account'; t.account = accOv === CASH_KEY ? '' : accOv;
+    t.category = acctLabel(x.acc); t.note = x.name;
+    LS.set('lastInstAcc', accOv);
+  }
   tx.push(t); queue.push({ op: 'add', tx: t }); saveTx();
   const nextD = addMonthsDom(parseYmd(x.next), x.cycle === 'year' ? 12 : 1, x.dom || parseYmd(x.next).getDate());
   if (isCard(x)) {
@@ -2400,6 +2414,15 @@ function openPayBill(id) {
   formSession++; pushChrome();
 }
 function payForm() {
+  if (pf.inst) {
+    const names = accountNames(), items = names.map(n => ({ v: n, n })).concat([{ v: CASH_KEY, n: 'Cash' }]);
+    return { page: 'form-pay-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [
+      { header: { title: 'Pay ' + pf.card + ': ' + pf.name }, footer: 'The money leaves the account you choose. ' + pf.card + ' used amount goes down by this payment.',
+        rows: [{ type: 'field', id: 'pamt', big: true, kbd: 'decimal', value: pf.amount, placeholder: '0.00' }] },
+      { header: { title: 'Pay from' }, rows: [{ type: 'chips', id: 'pacc', sel: pf.acc, items }] },
+      { rows: [{ type: 'date', id: 'pdate', title: 'Paid on', value: pf.date }] }
+    ] };
+  }
   return { page: 'form-pay-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [
     { header: { title: 'Actual amount' }, footer: 'Estimate was ' + baht(pf.est) + '. Next month’s estimate becomes this amount.', rows: [{ type: 'field', id: 'pamt', big: true, kbd: 'decimal', value: pf.amount, placeholder: '0.00' }] },
     { rows: [{ type: 'date', id: 'pdate', title: 'Paid on', value: pf.date }] }
@@ -2409,11 +2432,12 @@ const pfComplete = () => !!pf && parseAmount(pf.amount) > 0;
 function pfAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
   if (kind === 'field') { if (o.id === 'pamt') pf.amount = numOnly(String(o.v)); else if (o.id === 'pdate') pf.date = String(o.v); }
+  else if (kind === 'chip' && o.id === 'pacc') { pf.acc = String(o.v); formSession++; }
 }
 function paySheetAction() {
   if (!pfComplete()) { pf = null; pushChrome(); return; }
   const f = pf; pf = null;
-  payNow(f.id, parseAmount(f.amount), f.date);
+  payNow(f.id, parseAmount(f.amount), f.date, f.inst ? f.acc : '');
 }
 
 /* editor */
@@ -2922,7 +2946,7 @@ function entryAction(kind, v) {
     case 'save': addEntry(); break;
     case 'setup': openSettings(true); break;
     case 'due': showPage('subs'); break;
-    case 'todayApprove': { const x = subsList().find(q => q.id === v); if (x) { if (x.kind === 'bill') openPayBill(v); else payNow(v); } break; }
+    case 'todayApprove': { const x = subsList().find(q => q.id === v); if (x) payTap(v); break; }
     case 'todaySnooze': snoozeSub(String(v)); break;
   }
 }
@@ -5159,7 +5183,7 @@ $('#dueBanner').addEventListener('click', () => showPage('subs'));
 $('#subAdd').addEventListener('click', () => openSub(''));
 $('#subList').addEventListener('click', e => {
   const p = e.target.closest('[data-paid]');
-  if (p) { payNow(p.dataset.paid); return; }
+  if (p) { payTap(p.dataset.paid); return; }
   const r = e.target.closest('[data-sub]');
   if (r) openSub(r.dataset.sub);
 });

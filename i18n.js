@@ -3,6 +3,7 @@
 const TH = {
 "How to use": "วิธีใช้",
 "Tools": "เครื่องมือ",
+"Pay from": "จ่ายจาก",
 "Colour": "สี",
 "Choose a colour": "เลือกสีเอง",
 "Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.": "สีของไอคอนในรายการ แตะสีที่เลือกอีกครั้งเพื่อกลับเป็นอัตโนมัติ",
@@ -740,6 +741,8 @@ const PAT = [
   [/^Monthly budget for (.+)$/, "งบรายเดือนสำหรับ $1"],
   [/^Starting balance for (.+)$/, "ยอดเริ่มต้นของ $1"],
   [/^Installment (\d+)$/, "งวดที่ $1"],
+  [/^Pay (.+): (.+)$/, "จ่าย $1: $2"],
+  [/^The money leaves the account you choose\. (.+) used amount goes down by this payment\.$/, "เงินจะออกจากบัญชีที่คุณเลือก ยอดที่ใช้ของ $1 จะลดลงตามยอดที่จ่าย"],
   [/^Edit (expense|income|travel|transfer)$/, "แก้ไข$1"],
   [/^Edit (subscription|credit card plan)$/, "แก้ไข$1"],
   [/^New (subscription|credit card plan)$/, "เพิ่ม$1ใหม่"],
