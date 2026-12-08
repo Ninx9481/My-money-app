@@ -986,6 +986,16 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-cal .cs span { display: flex; flex-direction: column; }
 #webui .w-cal .cs b { font-size: 15px; } #webui .w-cal .cs small { font-size: 11px; color: var(--muted); }
 #webui .w-calpage.still { animation: none; }
+/* search filters on the entries page */
+#webui .w-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 10px; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+#webui .w-filters::-webkit-scrollbar { display: none; }
+#webui .w-fchip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 99px; border: 0; background: var(--chip); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#webui .w-fchip.on { background: var(--text); color: var(--bg); }
+#webui .w-fchip.clr { padding: 8px 10px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line2); }
+/* # suggestions under the note */
+#webui .w-tagsugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#webui .w-tagsugg[hidden] { display: none; }
+#webui .w-tagchip { padding: 6px 11px; border-radius: 99px; border: 0; background: #E6ECFA; color: #3A55B0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 #webui .w-calbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 #webui .w-calbody .w-sec-h .sum { font-size: 13px; color: var(--muted); font-weight: 600; }
 #webui .w-hc.bud .sw-pg .tl { font-size: 11.5px; font-weight: 600; opacity: .85; }
