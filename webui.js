@@ -21,7 +21,7 @@
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
-    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
@@ -1447,6 +1447,18 @@
     alertEl.appendChild(box); alertEl.hidden = false;
     const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
   }
+  function pickFilter(fl) {
+    const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
+    alertEl.textContent = '';
+    const box = h('div', { class: 'w-alert w-picker', role: 'dialog', 'aria-label': L(fl.title) },
+      h('h3', { text: L(fl.title) }),
+      h('div', { class: 'opts' }, ...fl.items.map(o => h('button', { class: 'opt' + (o.v === fl.sel ? ' on' : ''), onclick: () => { close(); send('screen', 'filter', { id: fl.id, v: o.v }); } },
+        h('span', { class: 'pm' }, h('b', { text: fl.id === 'tag' && o.v ? o.n : L(o.n) })), o.v === fl.sel ? svg('check', false, 18) : null))),
+      h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
+    alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
+    alertEl.appendChild(box); alertEl.hidden = false;
+    const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
+  }
   let entryClear = 0, entryFocus = 0;
   const segPos = {};
   function seg(items, sel, onpick, cls) {
@@ -1574,13 +1586,32 @@
     if (e.mode === 'transfer') card.appendChild(h('div', { class: 'w-picks one' }, dateBtn(e)));
     const note = h('input', { class: 'w-note', type: 'text', placeholder: L('Note (optional)'), enterkeyhint: 'done', 'data-rid': 'note', autocomplete: 'off' });
     note.value = prevNote;
-    note.addEventListener('input', () => send('entry', 'note', note.value));
+    note.addEventListener('input', () => { send('entry', 'note', note.value); drawTags(); });
     entryEl.note = note;
+    // typing # in the note offers the tags used before; a tap finishes the word
+    const tagBox = h('div', { class: 'w-tagsugg', hidden: true });
+    const drawTags = () => {
+      const m = note.value.slice(0, note.selectionStart == null ? note.value.length : note.selectionStart).match(/#([^\s#]*)$/);
+      tagBox.textContent = '';
+      if (!m) { tagBox.hidden = true; return; }
+      const part = m[1].toLowerCase(), used = (note.value.toLowerCase().match(/#[^\s#]+/g) || []);
+      const hits = (e.tags || []).filter(t => t.slice(1).startsWith(part) && !(used.includes(t) && t !== '#' + part)).slice(0, 8);
+      if (!hits.length) { tagBox.hidden = true; return; }
+      hits.forEach(t => tagBox.appendChild(h('button', { type: 'button', class: 'w-tagchip', onmousedown: ev => ev.preventDefault(), onclick: () => {
+        const at = note.selectionStart == null ? note.value.length : note.selectionStart, before = note.value.slice(0, at).replace(/#[^\s#]*$/, t + ' ');
+        note.value = before + note.value.slice(at).replace(/^\S*/, '').replace(/^\s+/, '');
+        note.setSelectionRange(before.length, before.length); note.focus();
+        send('entry', 'note', note.value); drawTags();
+      } }, t)));
+      tagBox.hidden = false;
+    };
+    note.addEventListener('focus', drawTags); note.addEventListener('click', drawTags);
     const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
     // shop / app, then the note with the receipt button: always shown
     if ((e.mode === 'expense' || e.mode === 'travel') && (e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
     const slipBtn = h('button', { class: 'w-clip', 'aria-label': L('Read slip'), title: L('Read slip'), onclick: () => readSlip() }, svg('slip', false, 22));
     card.appendChild(h('div', { class: 'w-note-row' }, note, clip, slipBtn));
+    card.appendChild(tagBox);
     wrap.appendChild(card);
     wrap.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     main.appendChild(wrap);
@@ -1736,10 +1767,21 @@
     const edit = !!model.edit;
     const list = h('div', { class: 'w-list' });
     if (model.search !== undefined) {
-      const s = h('input', { class: 'w-search', type: 'search', placeholder: L('Search note, category, amount'), 'data-rid': '__search', autocomplete: 'off' });
+      const s = h('input', { class: 'w-search', type: 'search', placeholder: L('Search note, category, amount, #tag'), 'data-rid': '__search', autocomplete: 'off' });
       s.value = model.search || '';
       s.addEventListener('input', () => send('screen', 'search', s.value));
       list.appendChild(s);
+      // filters: one chip each (date, type, category, account, amount, #tag); a chip opens a list to pick from
+      if (model.filters) {
+        const row = h('div', { class: 'w-filters', role: 'toolbar', 'aria-label': L('Filters') });
+        if (model.filterOn) row.appendChild(h('button', { class: 'w-fchip clr', 'aria-label': L('Clear filters'), onclick: () => send('screen', 'filter', { id: '__clear' }) }, svg('x', false, 14)));
+        model.filters.forEach(fl => {
+          const cur = fl.items.find(x => x.v === fl.sel), on = !!cur && cur.v !== fl.items[0].v;
+          row.appendChild(h('button', { class: 'w-fchip' + (on ? ' on' : ''), 'aria-haspopup': 'dialog', onclick: () => pickFilter(fl) },
+            h('span', { text: on ? (fl.id === 'tag' ? cur.n : L(cur.n)) : L(fl.title) }), svg('down', false, 14)));
+        });
+        list.appendChild(row);
+      }
     }
     const isBal = model.page === 'summary-balance', heroIdx = (model.sections || []).findIndex(sc => (sc.rows || []).some(r => r.type === 'hero')), sparkOn = isBal && (model.sections || []).some(sc => (sc.rows || []).some(r => r.type === 'spark')) ? 1 : 0;
     (model.sections || []).forEach((sec, si) => {

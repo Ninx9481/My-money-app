@@ -160,7 +160,7 @@ const ui = {
   anchor: new Date(),
   entriesOpen: LS.get('entriesOpen', false),
   from: '', to: '',
-  recentN: 50, q: '', billTab: 'all', cmpMode: 'same', topMode: 'total', budEdit: false, budDraft: {}, settingsSub: '',
+  recentN: 50, q: '', f: { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '' }, billTab: 'all', cmpMode: 'same', topMode: 'total', budEdit: false, budDraft: {}, settingsSub: '',
   balEdit: false,
   accOpen: false, catOpen: false,   // Add page: show every account / category, or only the starred ones
   debtView: 'person',   // Debts tab: By person | By item
@@ -518,6 +518,51 @@ async function removeTx(id) {
     render(); toast('Welcome back!'); sync();
   });
   sync();
+}
+
+/* ================= tags: words that start with # in an entry's note (#japan, #ทริปเชียงใหม่) ================= */
+const tagsOf = s => (String(s || '').match(/#[^\s#.,!?()\[\]{}"'“”]+/g) || []).map(x => x.toLowerCase());
+function tagList() {      // every tag used, the most used first (ties: the most recent first)
+  const n = {}, last = {};
+  tx.forEach(t => tagsOf(t.note).forEach(g => { n[g] = (n[g] || 0) + 1; if (!last[g] || t.date > last[g]) last[g] = t.date; }));
+  return Object.keys(n).sort((a, b) => n[b] - n[a] || String(last[b]).localeCompare(String(last[a])));
+}
+/* ---- search filters on the entries page (ui.f) ---- */
+const F_EMPTY = { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '' };
+const filterOn = () => Object.keys(F_EMPTY).some(k => ui.f[k] !== F_EMPTY[k]);
+function rangeBounds(r) {
+  const now = new Date(), t = todayStr();
+  if (r === 'week' || r === 'month') { const p = periodOf(r, now); return [p.s, p.e]; }
+  if (r === '3m') return [ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)), t];
+  if (r === 'year') return [now.getFullYear() + '-01-01', now.getFullYear() + '-12-31'];
+  return null;
+}
+const AMT_F = { lt500: [0, 500], mid: [500, 5000], gt5k: [5000, Infinity] };
+const wayOf = t => t.method === 'cash' ? CASH_KEY : acctLabel(t.account);
+function passFilters(t) {
+  const f = ui.f, rb = rangeBounds(f.range);
+  if (rb && (t.date < rb[0] || t.date > rb[1])) return false;
+  if (f.type && (f.type === 'travel' ? !(t.type === 'expense' && t.travel) : t.type !== f.type)) return false;
+  if (f.cat) { const cats = isSplit(t) ? t.splits.map(p => tn(p.c)) : [t.travel ? TRAVEL : tn(t.category)]; if (!cats.includes(f.cat)) return false; }
+  if (f.acc && wayOf(t) !== f.acc && !(t.type === 'transfer' && (t.sub === TO_CASH ? CASH_KEY : acctLabel(t.sub)) === f.acc)) return false;
+  if (f.amt && AMT_F[f.amt]) { const a = Number(t.amount) || 0; if (a < AMT_F[f.amt][0] || a >= AMT_F[f.amt][1]) return false; }
+  if (f.tag && !tagsOf(t.note).includes(f.tag)) return false;
+  return true;
+}
+function filterModel() {
+  const f = ui.f, it = (v, n) => ({ v, n });
+  const cats = [...new Set(settings.expense.map(x => parseItem(x).name).concat(settings.income.map(x => parseItem(x).name), [TRAVEL]))];
+  const accs = [CASH_KEY].concat(accountNames(), cardsList().map(c => c.name)).filter((x, i, a) => x && a.indexOf(x) === i);
+  const list = [
+    { id: 'range', title: 'Date', sel: f.range, items: [it('all', 'Any time'), it('week', 'This week'), it('month', 'This month'), it('3m', 'Last 3 months'), it('year', 'This year')] },
+    { id: 'type', title: 'Type', sel: f.type, items: [it('', 'All types'), it('expense', 'Expense'), it('income', 'Income'), it('travel', 'Travel'), it('transfer', 'Transfer')] },
+    { id: 'cat', title: 'Category', sel: f.cat, items: [it('', 'All categories')].concat(cats.map(c => it(c, c))) },
+    { id: 'acc', title: 'Account', sel: f.acc, items: [it('', 'All accounts')].concat(accs.map(a => it(a, a === CASH_KEY ? 'Cash' : a))) },
+    { id: 'amt', title: 'Amount', sel: f.amt, items: [it('', 'Any amount'), it('lt500', 'Under ฿500'), it('mid', '฿500 – ฿5,000'), it('gt5k', '฿5,000 or more')] }
+  ];
+  const tags = tagList();
+  if (tags.length || f.tag) list.push({ id: 'tag', title: '#Tag', sel: f.tag, items: [it('', 'All tags')].concat(tags.map(g => it(g, g))) });
+  return list;
 }
 
 /* ================= recent page ================= */
@@ -3000,6 +3045,7 @@ function entryState() {
     account: ui.account, accLogos: settings.logos || {}, allAccounts: names,   // every account, for the web app's "Paid from" picker
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
+    tags: tagList().slice(0, 30),
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
     subs: ui.mode === 'expense' ? subcatsOf(ui.category) : [], sub: ui.sub || '',
     cats: isTr ? [] : favChips(listFor(ui.mode).map(c => parseItem(c).name), ui.mode, ui.category, ui.catOpen), category: ui.category,
@@ -4352,18 +4398,28 @@ function screenModel() {
   }
   if (ui.page === 'recent') {
     const mp = maps();
-    const q = ui.q.trim().toLowerCase();
+    const q = ui.q.trim().toLowerCase(), fon = filterOn(), narrowed = !!q || fon;
     let sorted = sortTx(tx);
     if (q) sorted = sorted.filter(t => searchText(t, mp).includes(q));
+    if (fon) sorted = sorted.filter(passFilters);
     const shown = sorted.slice(0, ui.recentN);
     let secs = [];
-    if (!shown.length) secs.push({ rows: [{ type: 'empty', text: q ? 'Couldn’t find that' : 'Nothing here yet. Add your first one!', mascot: q ? 'wonder' : 'smile' }] });
+    if (narrowed && sorted.length) {      // what the search found: totals and where the spending went
+      const exp = sorted.filter(t => t.type === 'expense'), inc = sorted.filter(t => t.type === 'income');
+      const rows = [];
+      if (exp.length) rows.push({ type: 'row', title: 'Spent', sub: exp.length + (exp.length === 1 ? ' entry' : ' entries'), value: baht(sum(exp)), vk: 'neg' });
+      if (inc.length) rows.push({ type: 'row', title: 'Income', sub: inc.length + (inc.length === 1 ? ' entry' : ' entries'), value: baht(sum(inc)), vk: 'income' });
+      const byCat = groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE));
+      if (byCat.length > 1) { const tot = sum(xp(exp)); rows.push({ type: 'stack', parts: compParts(byCat, tot).map(p => ({ n: p.name, v: baht(p.v), pct: p.pct, c: p.other ? -1 : p.ci, f: p.v })) }); }
+      if (rows.length) secs.push({ header: { title: 'Found', trailing: sorted.length + (sorted.length === 1 ? ' entry' : ' entries') }, rows });
+    }
+    if (!shown.length) secs.push({ rows: [{ type: 'empty', text: narrowed ? 'Couldn’t find that' : 'Nothing here yet. Add your first one!', mascot: narrowed ? 'wonder' : 'smile' }] });
     else {
-      secs = daySections(shown, sorted);
-      if (q) secs.forEach(sc => { sc.header.trailing = ''; });
+      secs = secs.concat(daySections(shown, sorted));
+      if (narrowed) secs.forEach(sc => { if (sc.header && sc.header.title !== 'Found') sc.header.trailing = ''; });
       if (sorted.length > shown.length) secs.push({ rows: [{ type: 'button', id: 'more', title: 'Show more' }] });
     }
-    return { page: 'recent', colors, search: ui.q, sections: secs };
+    return { page: 'recent', colors, search: ui.q, filters: filterModel(), filterOn: fon, sections: secs };
   }
   if (ui.page === 'summary') {
     const m = ui.sumView === 'balance' ? { page: 'summary-balance', colors, nonce: screenNonce, sections: balanceSections() } : ui.sumView === 'goals' ? goalsModel(colors) : summaryModel(colors);
@@ -4615,6 +4671,11 @@ function screenAction(kind, v) {
     else if (ui.page === 'settings' && v === 'editlist') { ui.listEdit = ui.listEdit === ui.settingsSub ? '' : ui.settingsSub; pushChrome(); }
   }
   else if (kind === 'search') { ui.q = String(v); ui.recentN = 50; renderRecent(); }
+  else if (kind === 'filter') {
+    if (o.id === '__clear') ui.f = Object.assign({}, F_EMPTY);
+    else if (o.id in F_EMPTY) ui.f = Object.assign({}, ui.f, { [o.id]: String(o.v == null ? '' : o.v) });
+    ui.recentN = 50; renderRecent(); pushChrome();
+  }
   else if (kind === 'chip') {
     if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); }
     else if (o.id === 'outfit' && ['auto', 'none', 'santa', 'party', 'scarf', 'beanie', 'headphones'].includes(o.v)) { cfg.outfit = o.v; saveCfg(); refreshScreen(); }
