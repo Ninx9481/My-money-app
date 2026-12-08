@@ -617,7 +617,7 @@
       ny: [P('M-16 -33 L4 -82 L22 -33Z', '#3C7BE0', '#2556A8', 2) + Ln([[-10, -44], [17, -48]], '#FFD54A', 3) + Ln([[-4, -58], [12, -61]], '#FFD54A', 3) + Ln([[1, -71], [8, -72]], '#FFD54A', 3) + star4(4, -86, 7, '#FFD54A') + R(-20, -37, 46, 7, 3.5, '#FFD54A'), null, [
         tile(at(40, 40, burst(0, 0, 18, '#E2554F'), move('.85;1.08;.85', 2.6, 0, 'scale')) + at(140, 100, burst(0, 0, 14, '#3C7BE0'), move('1.08;.85;1.08', 2.6, 0, 'scale')) + at(100, 26, burst(0, 0, 8, '#F2A81D', 8), move('.85;1.1;.85', 2.2, -1.1, 'scale')) + at(30, 128, burst(0, 0, 9, '#8A5BD6', 8), move('1.1;.85;1.1', 2.2, -1.1, 'scale')) + C(160, 150, 2, '#F2A81D') + C(80, 90, 1.6, '#E2554F'), 180, 160, true, 'u', 16)]],
       kid: [P('M-30 -28 C-30 -60 30 -60 30 -28Z', '#3C7BE0', '#2556A8', 2) + P('M-10 -55 C-6 -40 -6 -34 -8 -28 L8 -28 C6 -34 6 -40 10 -55Z', '#FFD54A') + P('M-30 -28 C-30 -60 30 -60 30 -28Z', 'none', '#2556A8', 2) + R(-34, -32, 68, 7, 3.5, '#E2554F') + Ln([[0, -57], [0, -66]], '#3A3A3A', 2.4) + O(-10, -67, 10, 3.2, '#E2554F', '#A8322C', 1.2) + O(10, -67, 10, 3.2, '#2FA36B', '#1F7048', 1.2) + C(0, -67, 2.4, '#3A3A3A'),
-        G('translate(47 14) rotate(-35)', R(-4.5, -16, 9, 28, 2, '#E2554F', '#A8322C', 1.4) + R(-4.5, -6, 9, 12, 0, 'rgba(255,255,255,.75)') + Ln([[-4.5, -6], [4.5, -6]], '#A8322C', 1) + Ln([[-4.5, 6], [4.5, 6]], '#A8322C', 1) + P('M-4.5 -16 L0 -26 L4.5 -16Z', '#F4C9A8', '#A8322C', 1.2) + P('M-1.6 -22.6 L0 -26 L1.6 -22.6Z', '#A8322C')), [
+        G('translate(48 20) rotate(50) translate(0 -7)', R(-4.5, -16, 9, 28, 2, '#E2554F', '#A8322C', 1.4) + R(-4.5, -6, 9, 12, 0, 'rgba(255,255,255,.75)') + Ln([[-4.5, -6], [4.5, -6]], '#A8322C', 1) + Ln([[-4.5, 6], [4.5, 6]], '#A8322C', 1) + P('M-4.5 -16 L0 -26 L4.5 -16Z', '#F4C9A8', '#A8322C', 1.2) + P('M-1.6 -22.6 L0 -26 L1.6 -22.6Z', '#A8322C')), [
         tile([
           [28, 34, -14, P('M-18 6 l9 -12 l8 13 l9 -13 l8 13', null, '#E2554F', 3), 2.8, 0],
           [150, 22, 20, P('M-8 -8 l16 16 m0 -16 l-16 16', null, '#8A5BD6', 3), 2.2, -.8],
@@ -631,7 +631,7 @@
           [250, 30, -40, C(0, 0, 3.5, '#E2554F'), 2, -1]
         ].map(([x, y, r, body, d, b]) => at(x, y, `<g opacity=".5">${body}</g>`, move('-10;10;-10', d, b, 'rotate'), r)).join(''), 270, 240)]],
       cny: [P('M-32 -26 C-32 -60 32 -60 32 -26Z', '#2B2B2B', '#111', 2) + Ln([[0, -58], [0, -27]], 'rgba(255,255,255,.15)', 1.5) + R(-34, -33, 68, 8, 4, '#D8332E', '#A51F1C', 1.2) + C(0, -61, 5, '#D8332E', '#A51F1C', 1.4),
-        G('translate(47 20) rotate(-12)', R(-11, -15, 22, 30, 3, '#D8332E', '#A51F1C', 1.6) + P('M-11 -8 L0 -1 L11 -8', null, '#A51F1C', 1.4) + C(0, 5, 6, '#F2C64C') + Tx(0, 8.8, 9, '#D8332E', '福')), [
+        G('translate(59 27) rotate(-10)', R(-11, -15, 22, 30, 3, '#D8332E', '#A51F1C', 1.6) + P('M-11 -8 L0 -1 L11 -8', null, '#A51F1C', 1.4) + C(0, 5, 6, '#F2C64C') + Tx(0, 8.8, 9, '#D8332E', '福')), [
         tile(lantern(40, 50, 1.1, 0) + lantern(130, 110, .85, -1.6), 170, 170, true, 'r', 18)]],
       val: [O(0, -50, 16, 4, 'none', '#FFD54A', 2.6),
         P('M47 22 C 50 6, 52 -6, 55 -18', null, '#3E7A3B', 2.6) + P('M51 2 q9 -8 15 -3 q-7 8 -15 3z', '#5FA35A') + C(56, -27, 10, '#E0364F', '#A51F36', 1.4) + P('M56 -33 a5 5 0 1 1 -4 9 a3 3 0 1 1 5 -3', null, '#A51F36', 1.8), [
@@ -649,8 +649,10 @@
       loy: ['', krathong(56, 14, .9), [
         { dim: true },
         { big: P('M180 182 q14 -6 28 0 t28 0 t28 0 t28 0 t28 0 t28 0', null, '#fff', 2, 'opacity=".7"') + P('M200 194 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0', null, '#fff', 2, 'opacity=".5"') + C(260, 60, 2, '#fff') + C(340, 50, 2.4, '#fff') },
-        tile([[30, 30, 9, 3, '255,190,60', '#FFB32E', 0], [120, 80, 7, 2.4, '255,190,60', '#FFB32E', -1.1], [70, 130, 8, 2.6, '255,255,255', '#fff', -.5], [150, 140, 5, 2, '255,190,60', '#FFB32E', -1.6], [150, 24, 5, 1.8, '255,255,255', '#fff', -.8]]
-          .map(([x, y, r, c, glow, dot, b]) => `<g>${C(x, y, r, `rgba(${glow},.35)`) + C(x, y, c, dot)}${blink('1;.25;.8;.35;1', 2.2, b)}</g>`).join(''), 170, 160)]],
+        tile('<defs><radialGradient id="gw"><stop offset="0" stop-color="#FFE7A0" stop-opacity=".95"/><stop offset=".35" stop-color="#FFC24A" stop-opacity=".6"/><stop offset="1" stop-color="#FFB02E" stop-opacity="0"/></radialGradient>' +
+          '<radialGradient id="gs"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".35" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>' +
+          [[30, 30, 16, 3.6, 'gw', '#FFF4CC', 0], [120, 80, 13, 3, 'gw', '#FFF4CC', -1.1], [70, 130, 14, 3.2, 'gs', '#fff', -.5], [150, 140, 10, 2.4, 'gw', '#FFF4CC', -1.6], [150, 24, 10, 2.2, 'gs', '#fff', -.8], [96, 22, 7, 1.8, 'gw', '#FFF4CC', -1.9]]
+          .map(([x, y, r, c, g, dot, b]) => `<g>${C(x, y, r, `url(#${g})`) + C(x, y, c, dot)}${blink('1;.55;.95;.6;1', 2.2, b)}</g>`).join(''), 170, 160, false)]],
       dad: [P('M-12 20 L0 26 L12 20 L8 30 L-8 30Z', '#fff', '#D9D9D9', 1.2) + P('M-4 26 L4 26 L5 31 L-5 31Z', '#2556A8') + P('M-5 31 L5 31 L7 46 L0 52 L-7 46Z', '#3C7BE0', '#2556A8', 1.2) + Ln([[-4, 37], [5, 34]], 'rgba(255,255,255,.6)', 1.6), null, [
         tile('<defs><radialGradient id="aura"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".55" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>' +
           C(35, 40, 24, 'url(#aura)') + C(120, 110, 18, 'url(#aura)') + canna(35, 40, 1) + canna(120, 110, .75), 170, 160, true, 'r', 22)]]
@@ -773,7 +775,8 @@
       ? '<g class="lm-wave">' + path('M46 6 Q56 -2 58 -14', null, limb, 5) + '</g>'
       : path('M45 6 Q53 13 48 20', null, limb, 5);
     const fest = (o.outfit || 'auto') === 'auto' && !o.celebrate ? FEST.today() : '';
-    const coinHeld = mood === 'wave' ? '' : (fest && FEST.hold(fest)) ? FEST.hold(fest) : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
+    const heldFest = mood !== 'wave' && !!(fest && FEST.hold(fest));   // a festival item instead of the coin: held in the fist (48,20)
+    const coinHeld = mood === 'wave' ? '' : heldFest ? FEST.hold(fest) : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
     const body = 'M-54 0 C-54 -5 -50 -9 -45 -11 C-39 -31 -20 -40 0 -40 C20 -40 39 -31 45 -11 C50 -9 54 -5 54 0 C54 5 50 9 45 11 C39 31 20 40 0 40 C-20 40 -39 31 -45 11 C-50 9 -54 5 -54 0Z';
     const shade = path('M-45 11 C-39 31 -20 40 0 40 C20 40 39 31 45 11 C30 26 -30 26 -45 11Z', '#E9B92C', null, 0, null, 'opacity=".55"');
     const leaf = line([[0, -39], [3, -47]], leafS, 3) + path('M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44Z', leafF, leafS, 2.2) + line([[6, -44], [21, -51]], leafS, 1.6);
@@ -789,7 +792,8 @@
     else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
     const legs = path('M-15 36 L-17 49', null, limb, 5, 'lm-legl') + path('M15 36 L17 49', null, limb, 5, 'lm-legr');   // two legs, so they can swing
     const inner = (fest && fest !== 'xmas' ? FEST.back(fest) : '') + legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
-      oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + coinHeld + arm + extras + wear;
+      oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face +
+      (heldFest ? arm + coinHeld + oval(48, 20, 3.8, 3.8, limb) : coinHeld + arm) + extras + wear;
     const zz = mood === 'sleepy' ? '' : '<g class="lm-zz"><text x="52" y="-44" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="20" fill="' + edge + '">z</text><text x="62" y="-54" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="14" fill="' + edge + '">z</text></g>';
     return '<svg class="lm' + (o.celebrate ? ' cele' : '') + '" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true">' + zz + '<g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
   }
