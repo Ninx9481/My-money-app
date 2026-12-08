@@ -13,7 +13,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: firebase-deploy-${{ github.ref }}
+  # เว็บจริงกับเว็บทดสอบของแต่ละ PR ไม่แย่งคิวกัน
+  group: firebase-deploy-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'live' }}
   cancel-in-progress: true
 
 jobs:
