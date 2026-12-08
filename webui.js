@@ -1916,6 +1916,10 @@
           h('div', { class: 'sb' }, (r.bars || []).map((v, i) => h('span', { class: 'sc' + (i === r.hi && v > 0 ? ' hi' : '') }, h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 100)) + '%' }), h('em', { text: (r.labels || [])[i] || '' })))));
       }
       case 'stack': return renderStack(r);
+      case 'table': return h('div', { class: 'w-table', role: 'table' },
+        h('div', { class: 'tr th', role: 'row' }, (r.cols || []).map(c => h('span', { role: 'columnheader', text: c }))),
+        (r.rows || []).map(x => h(x.id ? 'button' : 'div', { class: 'tr' + (x.k ? ' ' + x.k : ''), role: 'row', onclick: x.id ? () => send('screen', 'row', x.id) : null },
+          (x.cells || []).map(c => h('span', { role: 'cell', text: c })))));
       case 'chart': return renderChart(r);
       case 'field': return String(r.id || '').indexOf('ds:') === 0 ? renderShare(r, ctx) : renderField(r);
       case 'switch': {

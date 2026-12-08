@@ -520,6 +520,10 @@ async function removeTx(id) {
   sync();
 }
 
+/* ================= category groups: everyday / fixed / special / savings (settings.catGroups = { category: group }) ================= */
+const GROUPS = [['flex', 'Everyday'], ['fixed', 'Fixed'], ['special', 'Special'], ['save', 'Savings']];
+const groupOf = name => { const g = (settings.catGroups || {})[name]; return GROUPS.some(x => x[0] === g) ? g : 'flex'; };
+
 /* ================= tags: words that start with # in an entry's note (#japan, #ทริปเชียงใหม่) ================= */
 const tagsOf = s => (String(s || '').match(/#[^\s#.,!?()\[\]{}"'“”]+/g) || []).map(x => x.toLowerCase());
 function tagList() {      // every tag used, the most used first (ties: the most recent first)
@@ -3193,6 +3197,7 @@ function topSections(exp) {
   return [{ header: { title: 'Top shops' }, rows: [{ type: 'seg', id: 'topm', plain: true, sel: mode, items: segItems([['total', 'Total'], ['count', 'Most visits'], ['big', 'Biggest']]) }] }, { rows }];
 }
 
+const kb = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? sg + (a / 1e6).toFixed(1) + 'M' : a >= 1000 ? sg + (a / 1000).toFixed(1) + 'k' : sg + Math.round(a); };   // short numbers for the year table
 function summaryModel(colors) {
   const p = periodOf(ui.range, ui.anchor);
   const inRange = tx.filter(t => t.date >= p.s && t.date <= p.e);
@@ -3234,6 +3239,49 @@ function summaryModel(colors) {
         rows: [{ type: 'chart', buckets: ms.map(m => ({ l: F_M.format(m.d), e: m.e, i: m.i, cur: m.cur, tip: `${full(m)} · Spent ${baht(m.e)} · Income ${baht(m.i)}` })) }]
           .concat(ms.slice().reverse().filter(m => m.i || m.e).map(m => ({ type: 'row', title: F_M.format(m.d), sub: (th ? 'รายรับ ' : 'Income ') + baht(m.i) + ' · ' + (th ? 'รายจ่าย ' : 'Expenses ') + baht(m.e), value: (m.net > 0 ? '+' : '') + baht(m.net), vk: m.net < 0 ? 'neg' : '' }))) });
     }
+  }
+
+  /* the year as a table: a row per month (income, spent, left, % kept) */
+  if (ui.range === 'year') {
+    const rows = [], tot = { i: 0, e: 0 };
+    for (let m = 0; m < 12; m++) {
+      const pre = p.y + '-' + pad(m + 1), d = new Date(p.y, m, 1);
+      if (pre > todayStr().slice(0, 7)) break;
+      const i = sum(inc.filter(t => t.date.startsWith(pre))), e = sum(exp.filter(t => t.date.startsWith(pre)));
+      tot.i += i; tot.e += e;
+      rows.push({ cells: [F_M.format(d), kb(i), kb(e), kb(i - e), i > 0 ? Math.round((i - e) / i * 100) + '%' : '–'], k: pre === todayStr().slice(0, 7) ? 'cur' : (i - e < 0 ? 'neg' : ''), id: 'ym:' + pre });
+    }
+    if (rows.length && (tot.i || tot.e)) {
+      rows.push({ cells: ['Total', kb(tot.i), kb(tot.e), kb(tot.i - tot.e), tot.i > 0 ? Math.round((tot.i - tot.e) / tot.i * 100) + '%' : '–'], k: 'tot' });
+      secs.push({ header: { title: 'Month by month' }, footer: 'Kept = what is left of the income that month. Tap a month to open it.',
+        rows: [{ type: 'table', cols: ['Month', 'Income', 'Spent', 'Left', 'Kept'], rows }] });
+    }
+  }
+
+  /* spending by group, against your usual month, and against your income */
+  if (ui.range === 'month' && exp.length) {
+    const g = {}; xp(exp).forEach(t => { const k = t.travel ? groupOf(TRAVEL) : groupOf(tn(t.category)); g[k] = (g[k] || 0) + t.amount; });
+    const parts = GROUPS.filter(x => g[x[0]]).map(x => [x[1], g[x[0]]]);
+    if (parts.length) { const tot = sum(xp(exp)); secs.push({ header: { title: 'By group' }, footer: Object.keys(settings.catGroups || {}).length ? '' : 'Every category starts in Everyday. Set the groups in Settings → Category groups.',
+      rows: [{ type: 'stack', parts: compParts(parts, tot).map(q => ({ n: q.name, v: baht(q.v), pct: q.pct, c: q.other ? -1 : q.ci, f: q.v })) }] }); }
+    const rows = [];
+    const prev = [1, 2, 3].map(k => { const d = new Date(p.y, p.m - k, 1), pre = d.getFullYear() + '-' + pad(d.getMonth() + 1); return sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(pre))); }).filter(v => v > 0);
+    if (prev.length) {
+      const avg = prev.reduce((a, v) => a + v, 0) / prev.length;
+      rows.push({ type: 'row', title: cur ? 'So far, against a usual month' : 'Against a usual month', sub: 'Usual month ' + baht(Math.round(avg)) + ' (average of ' + prev.length + (prev.length === 1 ? ' month before)' : ' months before)'),
+        value: Math.round(expSum / avg * 100) + '%' });
+    }
+    if (incSum > 0) rows.push({ type: 'row', title: 'Of your income', sub: 'Spent ' + Math.round(expSum / incSum * 100) + '% · kept ' + Math.max(0, Math.round((incSum - expSum) / incSum * 100)) + '%', value: baht(Math.max(0, incSum - expSum)), vk: incSum - expSum < 0 ? 'neg' : 'income' });
+    if (rows.length) secs.push({ header: { title: 'How this month compares' }, rows });
+  }
+
+  /* tags used in this period */
+  {
+    const tg = {}, n = {};
+    inRange.filter(t => t.type === 'expense').forEach(t => tagsOf(t.note).forEach(x => { tg[x] = (tg[x] || 0) + t.amount; n[x] = (n[x] || 0) + 1; }));
+    const keys = Object.keys(tg).sort((a, b) => tg[b] - tg[a]);
+    if (keys.length) secs.push({ header: { title: 'Tags' }, footer: 'Spending with a #tag in the note. Tap a tag to see its entries.',
+      rows: keys.slice(0, 8).map(x => ({ type: 'row', id: 'tag:' + x, tap: true, title: x, sub: n[x] + (n[x] === 1 ? ' entry' : ' entries'), value: baht(tg[x]), chevron: 'right' })) });
   }
 
   /* monthly budget */
@@ -3329,7 +3377,7 @@ function summaryModel(colors) {
 const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['merchants', 'Shops & apps'], ['people', 'People']];
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
-  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
+  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
 const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
@@ -3389,7 +3437,7 @@ function settingsModel(colors) {
     const nOpen = Object.keys(openingMap()).filter(k => Number(openingMap()[k])).length;
     const cnt = key => String((draft[key] || []).length);
     secs.push({ header: { title: 'Accounts & money' }, rows: [nav('accounts', cnt('accounts')), nav('cards', String(cardsList().length || '')), nav('open', nOpen ? String(nOpen) : ''), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : '')] });
-    secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people'))] });
+    secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people')), nav('groups', '')] });
     secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
@@ -3407,6 +3455,11 @@ function settingsModel(colors) {
     }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
+  }
+  if (sub === 'groups') {
+    secs.push({ footer: 'Put each expense category in a group. Summary → Month shows how much went to each group. Savings means money you set aside (a savings account, a fund…).',
+      rows: settings.expense.map(x => parseItem(x).name).concat([TRAVEL]).map(n => ({ type: 'seg', id: 'grp:' + n, title: n, plain: true, sel: groupOf(n), items: segItems(GROUPS) })) });
+    return Object.assign({ page: 'settings:groups', sections: secs }, base);
   }
   if (sub === 'open') {
     const op = openingMap();
@@ -4379,7 +4432,7 @@ function screenModel() {
         value: (isInc(x) ? '+' : x.kind === 'bill' ? '~' : '') + baht(curAmt(x)), vk: isInc(x) ? 'income' : '', caption: dueText(d, x.next), ck: d < 0 ? 'over' : (d <= Math.max(x.remind, 0) && x.remind >= 0 ? 'soon' : ''),
         button: { id: x.id, title: isInc(x) ? 'Received' : 'Paid' } }; };
     const cardRow = k => ({ type: 'row', id: 'c:' + k.c.id, tap: true, title: k.c.name, mas: k.st.limit > 0 && k.st.used / k.st.limit >= 0.8 ? 'worried' : undefined,   // the lemon frets when 80% of the limit is used
-      sub: baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
+      sub: k.st.lastCut ? 'Bill ' + baht(k.st.billed) + ' · this cycle ' + baht(k.st.fresh) : baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
       caption: k.st.billed > 0 && k.st.due ? (k.st.dueIn < 0 ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Due ' + dueText(k.st.dueIn, ymd(k.st.due)).replace(/^Due /, '').toLowerCase()) : (k.st.used > 0 ? 'Used' : 'Nothing owed'), ck: k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn < 0 ? 'over' : (k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn <= 3 ? 'soon' : ''),
       button: k.st.owedNow > 0 ? { id: 'pc:' + k.c.id, title: 'Pay' } : undefined });
     const secs = [
@@ -4602,6 +4655,8 @@ function screenAction(kind, v) {
   if (ui.page === 'home') { homeAction(kind, v); return; }
   if (ui.page === 'import') { meowAction(kind, v); return; }
   if (kind === 'row') {
+    if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
+    if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
     else if (ui.page === 'recent') openTxPage(v);
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
@@ -4698,6 +4753,10 @@ function screenAction(kind, v) {
       setProfile({ fareTypes: ft }); render();
     }
     else if (o.id === 'week') { setWeekStart(o.v); scheduleReminders(); }
+    else if (String(o.id).startsWith('grp:') && GROUPS.some(g => g[0] === o.v)) {
+      settings = Object.assign({}, settings, { catGroups: Object.assign({}, settings.catGroups || {}, { [String(o.id).slice(4)]: o.v }) });
+      pushSettings(); pushChrome();
+    }
     else if (o.id === 'taxst') { setTax({ status: o.v === 'married' ? 'married' : 'single' }); render(); }
     else if (String(o.id).startsWith('taxm:')) { const c = taxCfg(); setTax({ map: Object.assign({}, c.map, { [String(o.id).slice(5)]: o.v }) }); render(); }
   }
