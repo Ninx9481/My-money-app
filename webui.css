@@ -1518,3 +1518,15 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 @media (prefers-reduced-motion: reduce) { .lm .lm-look, .lm .lm-legl, .lm .lm-legr, .lm.cele .lm-bob, #webui.lm-doze .lm .lm-zz { animation: none !important; transition: none !important; } }
 #webui .w-chip.wlg { display: inline-flex; align-items: center; gap: 8px; padding-left: 6px; }
 #webui .w-chip.wlg img { width: 24px; height: 24px; border-radius: 50%; object-fit: contain; background: #fff; flex: none; }
+
+/* ---- yellow cards: soft blobs + dot grid every day, and a seasonal layer (snow in December). Built by deco() in webui.js. ---- */
+#webui .w-lcard, #webui .w-hc.bal { isolation: isolate; }
+#webui .w-deco { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+#webui .w-deco::before { content: ""; position: absolute; width: 230px; height: 200px; right: -64px; top: -84px; background: rgba(255, 255, 255, .34); border-radius: 58% 42% 63% 37% / 45% 55% 45% 55%; }
+#webui .w-deco::after { content: ""; position: absolute; width: 180px; height: 160px; left: -74px; bottom: -94px; background: rgba(58, 42, 0, .07); border-radius: 40% 60% 35% 65% / 60% 40% 60% 40%; }
+#webui .w-deco > i { position: absolute; inset: 0; background-image: radial-gradient(rgba(58, 42, 0, .15) 1.4px, transparent 1.6px); background-size: 14px 14px;
+  -webkit-mask-image: linear-gradient(110deg, transparent 35%, #000 85%); mask-image: linear-gradient(110deg, transparent 35%, #000 85%); }
+#webui .w-deco > .s-snow { position: absolute; inset: 0; opacity: .85; background-size: 170px 150px; animation: wdecoSnow 40s linear infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='150'%3E%3Cg stroke='white' stroke-width='2' stroke-linecap='round' fill='white'%3E%3Cpath d='M30 22V38M23.04 26L36.96 34M23.04 34L36.96 26'/%3E%3Cpath d='M120 84V96M114.78 87L125.22 93M114.78 93L125.22 87'/%3E%3Cpath d='M70 125V135M65.65 127.5L74.35 132.5M65.65 132.5L74.35 127.5'/%3E%3Ccircle cx='100' cy='25' r='2.2' stroke='none'/%3E%3Ccircle cx='20' cy='95' r='2' stroke='none'/%3E%3Ccircle cx='150' cy='140' r='2.4' stroke='none'/%3E%3C/g%3E%3C/svg%3E"); }
+@keyframes wdecoSnow { from { background-position: 0 0; } to { background-position: 30px 150px; } }
+@media (prefers-reduced-motion: reduce) { #webui .w-deco > .s-snow { animation: none; } }
