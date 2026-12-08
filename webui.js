@@ -23,7 +23,9 @@
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
-    'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว',
+    'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว', 'Read slip': 'อ่านสลิป', 'Reading the slip…': 'กำลังอ่านสลิป…',
+    'Getting the slip reader ready (first time only)…': 'กำลังเตรียมตัวอ่านสลิป (ครั้งแรกเท่านั้น)…', 'Read on this phone. The picture is not uploaded.': 'อ่านในเครื่องนี้ ไม่มีการอัปโหลดรูป',
+    'Couldn’t load the slip reader. Check the internet and try again.': 'โหลดตัวอ่านสลิปไม่ได้ ลองเช็กเน็ตแล้วลองใหม่',
     'Email address': 'อีเมล', "Don't have an account?": 'ยังไม่มีบัญชี?', 'Register now': 'สมัครเลย', 'Already have an account?': 'มีบัญชีแล้ว?',
     'Welcome\nto Lemoney': 'ยินดีต้อนรับ\nสู่ Lemoney', 'At least 6 characters': 'อย่างน้อย 6 ตัวอักษร', "Passwords don't match": 'รหัสผ่านไม่ตรงกัน',
     'Note (optional)': 'โน้ต (ไม่บังคับ)', 'Not connected to Google Sheet yet — tap to set up': 'ยังไม่ได้เชื่อมต่อ — แตะเพื่อตั้งค่า',
@@ -1154,6 +1156,42 @@
     document.body.appendChild(inp); inp.click();
   }
   /* ---------- pick a photo: square 256 for the profile, 4:3 720×540 for a goal ---------- */
+  /* ---------- read a bank slip (on this device: slip.js + ocr/) ---------- */
+  let slipJs = null;
+  const loadSlipJs = () => slipJs || (slipJs = new Promise((res, rej) => {
+    if (window.LMSLIP) return res();
+    const s = document.createElement('script'); s.src = 'slip.js'; s.onload = () => res(); s.onerror = () => { slipJs = null; rej(new Error('load')); };
+    document.head.appendChild(s);
+  }));
+  function readSlip() {
+    loadSlipJs().then(() => window.LMSLIP.warm()).catch(() => {});      // start loading while the photo is being picked
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'position:fixed;left:-999px' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0]; inp.remove();
+      if (!f) return;
+      let gone = false;
+      const msg = h('div', { class: 't', text: L('Reading the slip…') }), bar = h('i');
+      const ov = h('div', { class: 'w-slipbusy', role: 'status' }, h('div', { class: 'c' }, lemon('wonder', 110), msg, h('div', { class: 'bar' }, bar),
+        h('div', { class: 's', text: L('Read on this phone. The picture is not uploaded.') }),
+        h('button', { class: 'w-btn', text: L('Cancel'), onclick: () => { gone = true; ov.remove(); } })));
+      root.appendChild(ov);
+      try {
+        await loadSlipJs();
+        const lines = await window.LMSLIP.read(f, (p, phase) => {
+          msg.textContent = L(phase === 'load' ? 'Getting the slip reader ready (first time only)…' : 'Reading the slip…');
+          bar.style.width = Math.round(p * 100) + '%';
+        });
+        if (gone) return;
+        ov.remove();
+        const c = $c(); if (c && c.slip) c.slip(lines, true);
+      } catch (err) {
+        if (gone) return;
+        ov.remove();
+        showToast(L(err && err.message === 'image' ? "Couldn't read this image" : 'Couldn’t load the slip reader. Check the internet and try again.'), null, null, 'err');
+      }
+    });
+    root.appendChild(inp); inp.click();
+  }
   function doPhoto(n) {
     const receipt = Number(n) === 3, logo = Number(n) === 128;
     const wide = Number(n) > 1 && !logo;
@@ -1427,6 +1465,7 @@
     const modes = [['expense', 'Expense'], ['income', 'Income'], ['travel', 'Travel'], ['transfer', 'Transfer']];
     // the mode switch sits on the page; amount and details are on the card; Save goes under it
     wrap.appendChild(h('div', { class: 'w-emode', 'data-mode': e.mode || 'expense' }, seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent')));
+    wrap.appendChild(h('button', { class: 'w-slipbtn', onclick: () => readSlip() }, svg('photo', false, 18), h('span', { text: L('Read slip') })));
     // amount
     const amt = h('input', { class: 'w-amount', type: 'text', inputmode: 'decimal', placeholder: '0.00', autocomplete: 'off', 'data-rid': 'amount', 'aria-label': L('Amount') });
     amt.value = prevAmount;

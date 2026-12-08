@@ -33,7 +33,8 @@ jobs:
           mkdir -p dist
           cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js sw.js \
              manifest.webmanifest *.png dist/
-          for f in app.js webui.js i18n.js admin.js; do
+          cp -r ocr dist/                       # the slip reader (tesseract.js + Thai/English data), already minified
+          for f in app.js webui.js i18n.js admin.js slip.js; do
             npx --yes terser@5 "$f" --compress --mangle --comments false -o "dist/$f"
             node --check "dist/$f"
           done

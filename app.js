@@ -3311,8 +3311,8 @@ const HELP = [
     b: ['Sign in with your account and your data syncs by itself. Entries made offline are saved on this device and upload when you are back online. The small dot beside the title shows the status.',
         'ล็อกอินด้วยบัญชีของคุณ ข้อมูลจะซิงก์เอง รายการที่บันทึกตอนออฟไลน์จะเก็บไว้ในเครื่องก่อน แล้วอัปโหลดเมื่อกลับมาออนไลน์ จุดเล็กข้างชื่อหน้าแสดงสถานะ'] },
   { id: 'iphone', t: ['iPhone app only', 'เฉพาะแอป iPhone'],
-    b: ['These need the iPhone app: scanning a bank slip, home-screen widgets, reminder and weekly/monthly summary notifications, and the Face ID lock.',
-        'ฟีเจอร์เหล่านี้ใช้ได้เฉพาะแอป iPhone: สแกนสลิปธนาคาร วิดเจ็ตหน้าจอหลัก แจ้งเตือนบิลและสรุปรายสัปดาห์/เดือน และล็อกด้วย Face ID'] }
+    b: ['These need the iPhone app: home-screen widgets, reminder and weekly/monthly summary notifications, and the Face ID lock.',
+        'ฟีเจอร์เหล่านี้ใช้ได้เฉพาะแอป iPhone: วิดเจ็ตหน้าจอหลัก แจ้งเตือนบิลและสรุปรายสัปดาห์/เดือน และล็อกด้วย Face ID'] }
 ];
 window.__help = HELP;
 function helpModel(base) {
@@ -4732,12 +4732,14 @@ const SlipParser = (() => {
         if (!(v > 0)) continue;
         const after = line.slice(m.index + m[0].length, m.index + m[0].length + 10);
         const hasUnit = /^\s*(บาท|baht|thb)/i.test(after);
+        const fuzzyUnit = !hasUnit && /^\s*(un|unn|uาท|บาn|sant|bant|8aht|ba?ht?)\b/i.test(after);   // "บาท" / "Baht" as the reader sometimes sees it
         const prev = i > 0 ? digitsOf(lines[i - 1]) : '';
         const labelHere = AMT_LABEL.test(line), labelPrev = AMT_LABEL.test(prev) && !FEE_LABEL.test(prev);
         if (/:/.test(line) && !hasUnit && !labelHere) continue;                 // times
         if (isDateLine(line) && !hasUnit) continue;
         let score = 0;
         if (hasUnit) score += 5;
+        if (fuzzyUnit) score += 3;
         if (labelHere) score += 3;
         if (labelPrev) score += 3;
         if (m[2]) score += 2;
@@ -4755,13 +4757,14 @@ const SlipParser = (() => {
     if (y >= 1000) return y;
     return y >= 58 ? 2500 + y - 543 : 2000 + y;            // 69 → 2569 → 2026 · 26 → 2026 · 25 → 2025
   }
+  const MON_OCR = { wg: 11, wย: 11, พg: 11, au: 8 };      // months as the reader sometimes sees them ("w.g." = พ.ย.)
   function parseDate(lines) {
-    const txt = digitsOf(lines.join('\n'));
+    const txt = digitsOf(lines.join('\n').replace(/๓(\s*\.?\s*ค)/g, 'ต$1').replace(/(\d)[ก-๙](\d)(?=\s*[ก-๙A-Za-z])/g, '$1$2'));
     const re = /(\d{1,2})\s*([A-Za-zก-๙][A-Za-zก-๙.\s]{0,10}?)\s*(\d{4}|\d{2})(?!\d)/g;
     let m;
     while ((m = re.exec(txt))) {
       const key = m[2].toLowerCase().replace(/[.\s]/g, '');
-      const mon = MONTHS[key];
+      const mon = MONTHS[key] || MONTHS[key.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')] || MON_OCR[key];
       const d = parseInt(m[1], 10);
       if (!mon || d < 1 || d > 31) continue;
       const y = yearOf(m[3]);
@@ -4770,27 +4773,32 @@ const SlipParser = (() => {
     }
     return '';
   }
+  const REF_OCR = /(transaction\s*id|รหัส.{0,2}างอิง|เลขที่สลิป|เลขที่รายการ|reference|ref\s*no|ref\.)/i;
+  const refTok = t => /^[A-Za-z0-9]{8,}$/.test(t) && (t.match(/\d/g) || []).length >= 4 && !/^0\d{9}$/.test(t);   // not a phone number
   function parseRef(lines) {
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      const m = l.match(/(?:transaction\s*id|รหัสอ้างอิง|เลขที่สลิป|เลขที่รายการ|ref(?:erence)?(?:\s*no)?\.?)\s*[:：]?\s*([A-Za-z0-9]{6,})/i);
-      if (m) return m[1].toUpperCase();
-      if (REF_LABEL.test(l) && lines[i + 1]) { const n = lines[i + 1].replace(/\s/g, ''); if (/^[A-Za-z0-9]{6,}$/.test(n)) return n.toUpperCase(); }
+      if (!REF_OCR.test(l)) continue;
+      const here = l.slice(l.search(REF_OCR)).replace(REF_OCR, '').replace(/^\s*[:：]?\s*/, '').split(/[\s|]+/);
+      const near = here.concat(...[1, 2, 3].map(k => String(lines[i + k] || '').split(/[\s|]+/)));
+      const t = near.find(refTok); if (t) return t.toUpperCase();
     }
+    // no label read: a long code that mixes letters and digits (account and phone numbers are digits only)
+    for (const l of lines) for (const t of l.split(/[\s|:]+/)) if (refTok(t) && /[A-Za-z]/.test(t) && /\d{3}/.test(t) && !/x{2}/i.test(t)) return t.toUpperCase();
     return '';
   }
   const cleanName = s => String(s || '').replace(/^(นางสาว|นาง|นาย|น\.ส\.|mr\.?|mrs\.?|ms\.?|miss)\s*/i, '').replace(/[*•]+/g, '').replace(/\s+/g, ' ').trim();
   const nameKey = s => norm(cleanName(s));
 
   function accountLine(l) {
-    let t = digitsOf(l).replace(LEAD_LABEL, '');
+    let t = digitsOf(l).replace(LEAD_LABEL, '').replace(/\(\)/g, '0').replace(/%/g, 'x');   // the reader's "()" is a 0 and "%" a masked x
     if (REF_LABEL.test(t) || isDateLine(t) || /(บาท|baht|thb)/i.test(t)) return null;
     const lab = t.indexOf(':');
     let rest = lab >= 0 ? t.slice(lab + 1) : t;
     rest = rest.trim();
     if (!/^[\dxX*•\-\s]{3,}$/.test(rest)) {
       // the account number can share a row with artwork text on the right ("xxx-x-x2180-x Kuromi"): take the number-like token
-      const m = rest.match(/(?:^|\s)((?=[\dxX*•\-]*[-xX*•])[\dxX*•](?:[\dxX*•]|-(?=[\dxX*•])){4,})(?=\s|$)/);
+      const m = rest.match(/(?:^|\s)((?=[\dxX*•\-]*[-xX*•])[\dxX*•](?:[\dxX*•]|-(?=[\dxX*•])){4,})(?=\s|$)/) || rest.match(/(?:^|\s)(0\d{9})(?=\s|$)/);   // or a wallet's phone number
       if (!m || (m[1].match(/\d/g) || []).length < 2) return null;
       rest = m[1];
     }
@@ -4819,16 +4827,18 @@ const SlipParser = (() => {
       // a name can wrap onto a second line ("... เม้น" / "ท์ กรุ๊ป"): keep up to two lines above the bank line
       const name = nameLines.slice(0, 2).join(' ').trim();
       const last3 = r.acct.digits.slice(-3);
-      ends.push({ name, bank, digits: r.acct.digits, last3, key: (bank || '') + ':' + last3, blockText: bankTxt });
+      ends.push({ name, bank, digits: r.acct.digits, last3, key: (bank || '') + ':' + last3, blockText: bankTxt, at: i });
       prevAcct = i;
     });
     return ends.slice(0, 2);
   }
   function parse(linesIn) {
-    const lines = (linesIn || []).map(s => String(s).replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const lines = (linesIn || []).map(s => String(s).replace(/\u0E4D\u0E32/g, '\u0E33').replace(/\s+/g, ' ').trim()).filter(Boolean);
     const txt = digitsOf(lines.join('\n'));
     const ends = parseEnds(lines);
-    const from = ends[0] || null, to = ends[1] || null;
+    let from = ends[0] || null, to = ends[1] || null;
+    // only one side could be read: it is the receiver when "to / ไปยัง / ถึง" sits just above it, or on a top-up (the wallet's number)
+    if (from && !to && (/top\s*up|เติมเงิน/i.test(txt) || lines.slice(Math.max(0, from.at - 3), from.at + 1).some(l => /^(ไปยัง|ถึง|to)(?=[\s:]|$)/i.test(l)))) { to = from; from = null; }
     const sameName = !!(from && to && from.name && to.name && (() => {
       const a = nameKey(from.name), b = nameKey(to.name);
       return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a));
