@@ -145,15 +145,8 @@
   if (SHELL) { root.classList.add('shell'); document.body.classList.add('shell'); }
   document.body.appendChild(root);
 
-  /* ---------- launch cover: the app icon's lemon on mint, fading into the first screen ---------- */
-  const cover = h('div', { class: 'w-cover', html: '<svg viewBox="0 0 2732 2732" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="2732" height="2732" class="cbg"/><g transform="translate(1366 1296) scale(3.4)" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="-52" cy="6" rx="7" ry="5.5" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><ellipse cx="52" cy="6" rx="7" ry="5.5" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><path d="M-50 2 C-50 -26 -28 -40 0 -40 C28 -40 50 -26 50 2 C50 28 28 40 0 40 C-28 40 -50 28 -50 2 Z" fill="#F7D84A" stroke="#D9A81E" stroke-width="2.5"/><path d="M-34 -22 L-24 -29" stroke="rgba(255,255,255,0.55)" stroke-width="4" fill="none"/><path d="M0 -39 L3 -47" stroke="#4E9A45" stroke-width="3" fill="none"/><path d="M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44 Z" fill="#7CC46B" stroke="#4E9A45" stroke-width="2.2"/><path d="M6 -44 L21 -51" stroke="#4E9A45" stroke-width="1.6" fill="none"/><ellipse cx="-31" cy="11" rx="7.5" ry="4.8" fill="rgba(255,180,168,0.85)"/><ellipse cx="31" cy="11" rx="7.5" ry="4.8" fill="rgba(255,180,168,0.85)"/><circle cx="-17" cy="-3" r="4.8" fill="#3A2A12"/><circle cx="17" cy="-3" r="4.8" fill="#3A2A12"/><circle cx="-18.5" cy="-4.7" r="1.63" fill="#fff"/><circle cx="15.5" cy="-4.7" r="1.63" fill="#fff"/><path d="M-9 11 Q0 22 9 11" stroke="#8A4A2B" stroke-width="3.2" fill="none"/></g><text x="1366" y="1626" text-anchor="middle" font-family="Poppins,Inter,system-ui,sans-serif" font-weight="700" font-size="124" letter-spacing="2" class="ctx">Lemoney</text></svg>' });
-  root.appendChild(cover);
-  let coverGone = false;
-  function dropCover(delay) {
-    if (coverGone) return; coverGone = true;
-    setTimeout(() => { cover.classList.add('out'); setTimeout(() => cover.remove(), 520); }, delay || 0);
-  }
-  setTimeout(() => dropCover(0), 4200);      // never stays if the first screen never arrives
+  /* no launch cover: the first screen simply appears */
+  function dropCover() {}
   /* unsaved profile-name edit: ask before leaving the page */
   let nameEdit = null;
   const rawSend = (fn, kind, v) => { const c = $c(); if (c && c[fn]) c[fn](kind, v); };
