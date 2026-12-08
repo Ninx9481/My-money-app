@@ -21,7 +21,7 @@
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
-    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
@@ -1314,17 +1314,17 @@
     const wdF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short' });
     const firstDay = D.tx.reduce((a, t) => !a || t.date < a ? t.date : a, '');
     const moodOf = k => k > today ? '' : !byDay[k] ? (firstDay && k >= firstDay ? 'none' : '') : (!ref || byDay[k] <= ref) ? 'good' : byDay[k] <= ref * 1.5 ? 'ok' : 'over';
-    const openCal = () => { calOpen = true; calYM = today.slice(0, 7); calSel = today; renderHome(); };
-    const strip = calOpen ? monthCal() : h('div', { class: 'w-week tap', role: 'button', tabindex: '0', 'aria-label': L('This week') + ' · ' + L('Tap to see the whole month'), onclick: openCal,
+    const openCal = () => { calOpen = true; calYM = today.slice(0, 7); calSel = today; try { history.pushState({ lmCal: 1 }, ''); } catch (e) { /* ignore */ } renderHome(); };
+    const strip = h('div', { class: 'w-week tap', role: 'button', tabindex: '0', 'aria-label': L('This week') + ' · ' + L('Tap to see the whole month'), onclick: openCal,
       onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openCal(); } } });
-    if (!calOpen) days.forEach(x => {
+    days.forEach(x => {
       const mood = x.fut ? '' : (!ref || x.v <= ref) ? 'good' : x.v <= ref * 1.5 ? 'ok' : 'over';
       strip.appendChild(h('div', { class: 'wd' + (x.today ? ' today' : '') + (x.fut ? ' fut' : ''), role: 'listitem', 'aria-label': wdF.format(x.d) + ' ' + (x.fut ? '' : B(x.v)) },
         h('span', { class: 'wf', html: faceSVG(mood) }), h('b', { text: wdF.format(x.d) }), h('small', { text: x.fut ? '—' : short(x.v) })));
     });
-    if (!calOpen) strip.appendChild(h('span', { class: 'grab', 'aria-hidden': 'true' }, h('i'), h('span', { text: L('Tap to see the whole month') })));
+    strip.appendChild(h('span', { class: 'grab', 'aria-hidden': 'true' }, h('i'), h('span', { text: L('Tap to see the whole month') })));
 
-    // the month calendar the strip opens into: a face per day, a star for a day with no spending, the picked day's entries below
+    // the calendar page the strip opens: a face per day, a star for a day with no spending, the picked day's entries below
     function monthCal() {
       const y = Number(calYM.slice(0, 4)), m = Number(calYM.slice(5, 7)) - 1, n = new Date(y, m + 1, 0).getDate();
       const lead = (new Date(y, m, 1).getDay() - D.weekStart + 7) % 7;
@@ -1350,7 +1350,6 @@
         h('span', null, h('b', { text: B(spent) }), h('small', { text: L(calYM === today.slice(0, 7) ? 'Spent this month' : 'Spent that month') })),
         h('span', null, h('b', { text: '⭐ ' + zero }), h('small', { text: L('No-spend days') })),
         h('span', null, h('b', { text: String(over) }), h('small', { text: L('Days well over') }))));
-      el.appendChild(h('button', { class: 'grab', onclick: () => { calOpen = false; renderHome(); } }, h('i'), h('span', { text: L('Close') })));
       return el;
     }
 
@@ -1387,13 +1386,13 @@
       qa('qr', 'Receive', () => openQR()),
       qa('people', 'Split bill', () => goTab('debts')));
 
-    // today's entries
-    const listDay = calOpen && calSel ? calSel : today;
+    // a day's entries (today on Home, the picked day on the calendar page)
+    const dayList = (listDay, max) => {
     const todays = D.tx.filter(t => t.date === listDay).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     let listEl;
     if (todays.length) {
       listEl = h('div', { class: 'w-hlist' });
-      todays.slice(0, 6).forEach(t => {
+      todays.slice(0, max).forEach(t => {
         const col = t.type === 'income' ? 'var(--mint)' : t.type === 'transfer' ? 'var(--lav)' : t.travel ? 'var(--sky)' : pastel(t.title);
         const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (t.account || L('Account'));
         const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−';
@@ -1403,13 +1402,33 @@
           h('span', { class: 'a ' + t.type, text: sign + B(t.amount) })));
       });
     } else listEl = h('div', { class: 'w-hempty' }, h('span', { text: listDay === today ? L('Nothing yet today. Tap Add to start.') : !calSel ? L('Pick a day to see its entries.') : listDay > today ? L('This day hasn’t come yet.') : L('No spending this day. Nice!') }));
-    const dayF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-    const listHead = listDay === today ? L('Today') : !calSel ? L('Pick a day') : dayF.format(new Date(listDay + 'T00:00:00'));
+    return listEl;
+    };
+    const listEl = dayList(today, 6);
 
     main.appendChild(h('div', { class: 'w-home' }, g, strip,
       h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
-      h('div', { class: 'w-sec-h' }, h('span', { text: listHead }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
+      h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
+    if (calOpen) calPage();
+
+    // the calendar as its own page over Home (back closes it; the phone's back gesture too)
+    function calPage() {
+      const old = root.querySelector('.w-calpage'), keep = old ? old.querySelector('.w-calbody').scrollTop : 0;
+      const close = () => { if (history.state && history.state.lmCal) history.back(); else shut(); };
+      const dayF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+      const head = !calSel ? L('Pick a day') : calSel === today ? L('Today') : dayF.format(new Date(calSel + 'T00:00:00'));
+      const body = h('div', { class: 'w-calbody' }, monthCal(), h('div', { class: 'w-sec-h' }, h('span', { text: head }), calSel && byDay[calSel] ? h('span', { class: 'sum', text: L('Spent that day') + ' ' + B(byDay[calSel]) }) : null),
+        calSel ? dayList(calSel, 50) : h('div', { class: 'w-hempty' }, h('span', { text: L('Pick a day to see its entries.') })));
+      const wrap = h('div', { class: 'w-imp w-calpage' + (old ? ' still' : ''), role: 'dialog', 'aria-label': L('Calendar') },
+        h('div', { class: 'w-imp-top' }, h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: close }, svg('back', false, 20)), h('h2', { text: L('Calendar') }), h('span', { class: 'sp' })), body);
+      wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+      wrap.addEventListener('click', e => { if (e.target.closest('.w-hrow')) close(); }, true);      // opening an entry leaves the calendar
+      if (old) old.replaceWith(wrap); else { root.appendChild(wrap); setTimeout(() => { const b = wrap.querySelector('.w-ib'); if (b) b.focus(); }, 50); }
+      body.scrollTop = keep;
+    }
   }
+  function shut() { calOpen = false; const el = root.querySelector('.w-calpage'); if (el) el.remove(); }
+  addEventListener('popstate', () => { if (calOpen) shut(); });
 
   /* "Paid from" picker on the Add page: cash, every account and (for spending) every credit card in one list */
   function openPayPicker(e) {

@@ -985,6 +985,9 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-cal .cs { grid-column: 1 / -1; display: flex; justify-content: space-around; text-align: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
 #webui .w-cal .cs span { display: flex; flex-direction: column; }
 #webui .w-cal .cs b { font-size: 15px; } #webui .w-cal .cs small { font-size: 11px; color: var(--muted); }
+#webui .w-calpage.still { animation: none; }
+#webui .w-calbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+#webui .w-calbody .w-sec-h .sum { font-size: 13px; color: var(--muted); font-weight: 600; }
 #webui .w-hc.bud .sw-pg .tl { font-size: 11.5px; font-weight: 600; opacity: .85; }
 #webui .w-hc.bud .sw-pg .tl.neg { color: var(--exp, #C9744A); opacity: 1; }
 #webui .w-hgrid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px; }
