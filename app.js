@@ -4030,7 +4030,7 @@ function balanceSections() {
    Shown once, right after "Create account". Every page can be skipped, and "Skip all" leaves at once. People who sign in to an existing
    account never see it. It is drawn with the same screen-model rows as the other native pages. */
 const SETUP_STEPS = () => IOS ? ['acc', 'open', 'pp', 'notif', 'face', 'done'] : ['acc', 'open', 'pp', 'done'];   // the web has no reminders or Face ID
-const SETUP_BANKS = [['กสิกร', 'KBank'], ['ไทยพาณิชย์', 'SCB'], ['กรุงเทพ', 'Bangkok Bank'], ['กรุงไทย', 'Krungthai'], ['ออมสิน', 'GSB'], ['กรุงศรี', 'Krungsri'], ['ทหารไทยธนชาต', 'TTB'], ['TrueMoney', 'TrueMoney']];
+const SETUP_BANKS = ['KBank', 'SCB', 'Krungthai', 'Bangkok Bank', 'Krungsri', 'ttb', 'UOB', 'CIMB Thai', 'KKP', 'LH Bank', 'ICBC Thai', 'GSB', 'BAAC', 'GHB', 'iBank', 'TrueMoney'];   // English names in both languages; new accounts only (the first-run setup)
 const setupActive = () => !!(setup && fbUser && !authGate());
 const setupSave = () => LS.set('setupState', setup);
 function setupStart() {
@@ -4125,7 +4125,7 @@ function setupModel(colors) {
   if (st === 'acc') {
     title = S('Where’s your money?', 'เงินของคุณอยู่ที่ไหน'); mood = 'smile';
     sub = S('Pick the banks and wallets you use. Cash is already included.', 'เลือกธนาคารหรือกระเป๋าเงินที่คุณใช้ เงินสดมีให้แล้ว');
-    const base = SETUP_BANKS.map(b => b[th ? 0 : 1]);
+    const base = SETUP_BANKS;
     const items = base.concat(setup.acc.filter(a => !base.includes(a))).map(v => ({ v, n: v }));
     secs.push({ rows: [{ type: 'chips', id: 'sacc', sels: setup.acc, items }] });
     secs.push({ footer: S('Type a name and press Done to add it. Skip to start with two sample accounts.', 'พิมพ์ชื่อแล้วกดเสร็จสิ้นเพื่อเพิ่ม ถ้าข้าม จะมีบัญชีตัวอย่างให้สองบัญชี'),
