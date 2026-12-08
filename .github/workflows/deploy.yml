@@ -3,6 +3,8 @@ name: Deploy to Firebase Hosting
 on:
   push:
     branches: [main]
+  # ทุก pull request ได้เว็บทดสอบของตัวเอง (preview channel) ลิงก์จะไปโผล่เป็นคอมเมนต์ใน PR และหน้า "ทดสอบ" ใน /admin
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: firebase-deploy
+  group: firebase-deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,18 +30,28 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          cp index.html pay.html style.css webui.css firebase.js qrcode.min.js sw.js \
+          cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js sw.js \
              manifest.webmanifest *.png dist/
-          for f in app.js webui.js i18n.js; do
+          for f in app.js webui.js i18n.js admin.js; do
             npx --yes terser@5 "$f" --compress --mangle --comments false -o "dist/$f"
             node --check "dist/$f"
           done
           ls -la dist
 
-      # ขึ้นเว็บที่ https://lemoney-72d41.web.app
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      # ขึ้นเว็บที่ https://lemoney-72d41.web.app (เฉพาะตอนรวมเข้า main)
+      - if: github.event_name != 'pull_request'
+        uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LEMONEY }}
           projectId: lemoney-72d41
           channelId: live
+
+      # pull request: ขึ้นเว็บทดสอบแยก (หมดอายุใน 7 วัน) ไม่แตะเว็บจริง
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LEMONEY }}
+          projectId: lemoney-72d41
+          expires: 7d

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Lemoney · หลังบ้าน</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+.viz-root {
+  color-scheme: light;
+  --bg: #F5F2EA; --surface-1: #ffffff; --line: #ECE7DC; --grid: #EFEFEF;
+  --text-primary: #1D1C19; --text-secondary: #6B6658; --lem: #F0E1A8; --lem-ink: #3A2A00;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17;
+  --seq-100: #cce3fd; --seq-250: #84b9f3; --seq-400: #338ced; --seq-550: #1b64be; --seq-700: #0e3d7e; --seq-0: #F3F6FA;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-text: #006c10; --bad-text: #B3261E;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --bg: #121317; --surface-1: #191919; --line: #2A2A2E; --grid: #2C2C2C;
+    --text-primary: #EFEFEF; --text-secondary: #9C9C9C; --lem: #6B5A1E; --lem-ink: #FFF3C8;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23;
+    --seq-0: #222428; --seq-100: #0e3d7e; --seq-250: #1757ac; --seq-400: #2370cd; --seq-550: #519ced; --seq-700: #9dc8f7;
+    --good-text: #5CD06E; --bad-text: #FF8A80;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--bg); color: var(--text-primary); font: 14px/1.45 Inter, -apple-system, "Noto Sans Thai", sans-serif; min-height: 100vh; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 60px; }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.top h1 { font-family: Fraunces, serif; font-size: 28px; margin: 0; letter-spacing: -.5px; }
+.top .tag { font-size: 12px; font-weight: 600; background: var(--lem); color: var(--lem-ink); padding: 3px 10px; border-radius: 99px; }
+.warnpill { font-size: 12px; font-weight: 600; color: var(--bad-text); border: 1px solid currentColor; padding: 2px 9px; border-radius: 99px; }
+.filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 18px; }
+.seg { display: inline-flex; background: var(--surface-1); border-radius: 99px; padding: 3px; box-shadow: 0 0 0 1px var(--line); }
+.seg button { border: 0; background: none; font: 600 13px Inter, "Noto Sans Thai", sans-serif; color: var(--text-secondary); padding: 6px 13px; border-radius: 99px; cursor: pointer; }
+.seg button.on { background: var(--lem); color: var(--lem-ink); }
+.upd { color: var(--text-secondary); font-size: 12px; margin-left: auto; }
+h2 { font-size: 13px; font-weight: 700; color: var(--text-secondary); letter-spacing: .06em; text-transform: uppercase; margin: 26px 2px 10px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.card { background: var(--surface-1); border-radius: 22px; padding: 18px; box-shadow: 0 0 0 1px var(--line); grid-column: span 12; min-width: 0; }
+@media (min-width: 900px) { .s6 { grid-column: span 6; } .s4 { grid-column: span 4; } .s8 { grid-column: span 8; } .s3 { grid-column: span 3; } }
+@media (max-width: 899px) { .tile.s3 { grid-column: span 6; } .tile.s4 { grid-column: span 4; padding: 14px; } .tile.s4 .val { font-size: 24px; } .tile .lbl { font-size: 12px; } }
+.card h3 { font-size: 15px; margin: 0 0 2px; } .card .sub { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 14px; }
+/* hero */
+.hero { background: var(--lem); color: var(--lem-ink); box-shadow: none; display: flex; flex-wrap: wrap; gap: 18px 40px; align-items: flex-end; }
+.hero .lbl { font-weight: 600; opacity: .8; }
+.hero .big { font-size: 56px; font-weight: 700; letter-spacing: -2px; line-height: 1; margin-top: 6px; }
+.hero .delta { font-weight: 600; font-size: 13px; margin-top: 6px; }
+.hero svg { flex: 1; min-width: 220px; height: 64px; }
+/* stat tiles */
+.tile .lbl { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+.tile .val { font-size: 30px; font-weight: 600; letter-spacing: -.8px; margin-top: 4px; }
+.tile .d { font-size: 12.5px; font-weight: 600; margin-top: 2px; color: var(--text-secondary); }
+.up { color: var(--good-text) !important; } .down { color: var(--bad-text) !important; }
+/* charts */
+svg text { font-family: Inter, "Noto Sans Thai", sans-serif; }
+.chart { width: 100%; display: block; overflow: visible; }
+.hbar { display: grid; grid-template-columns: minmax(110px, 34%) 1fr auto; gap: 8px 10px; align-items: center; }
+.hbar .n { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hbar .t { height: 20px; position: relative; } .hbar .t i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: var(--series-1); }
+.hbar .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; min-width: 64px; }
+.hbar .v small { color: var(--text-secondary); font-weight: 500; }
+.funnel .t i { background: var(--seq-400); }
+.segbar { display: flex; gap: 2px; height: 28px; margin: 4px 0 12px; }
+.segbar b { border-radius: 4px; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; padding-left: 8px; overflow: hidden; white-space: nowrap; min-width: 0; }
+.segbar b.dk { color: #1D1C19; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; } .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend em { font-style: normal; color: var(--text-secondary); }
+table.cohort { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 12px; }
+table.cohort th { color: var(--text-secondary); font-weight: 600; text-align: left; padding: 4px 6px; white-space: nowrap; }
+table.cohort td { text-align: center; padding: 7px 4px; border-radius: 4px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.heat { display: grid; grid-template-columns: 28px repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 10.5px; color: var(--text-secondary); }
+.heat i { aspect-ratio: 1; border-radius: 3px; min-width: 0; }
+.heat span { display: flex; align-items: center; min-width: 0; overflow: visible; }
+.meter { height: 8px; border-radius: 99px; background: var(--seq-100); overflow: hidden; margin: 8px 0 6px; } .meter i { display: block; height: 100%; border-radius: 99px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.status i { width: 8px; height: 8px; border-radius: 50%; }
+details { margin-top: 12px; font-size: 12.5px; } details summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; }
+details table { border-collapse: collapse; margin-top: 8px; width: 100%; } details td, details th { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; } details td:last-child, details th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--text-primary); color: var(--surface-1); font-size: 12.5px; font-weight: 600; padding: 7px 10px; border-radius: 10px; white-space: pre; opacity: 0; transition: opacity .1s; }
+[data-tip] { cursor: default; }
+.note { color: var(--text-secondary); font-size: 12.5px; margin-top: 30px; }
+
+.tabs { display: inline-flex; margin-left: 8px; }
+.gate { max-width: 380px; margin: 12vh auto 0; text-align: center; }
+.gate h1 { font-family: Fraunces, serif; font-size: 34px; margin: 0 0 4px; }
+.gate p { color: var(--text-secondary); margin: 0 0 22px; }
+.gate input { width: 100%; font: 15px Inter, "Noto Sans Thai", sans-serif; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-1); color: var(--text-primary); margin-bottom: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; padding: 12px 16px; font: 600 14px Inter, "Noto Sans Thai", sans-serif; cursor: pointer; background: var(--lem); color: var(--lem-ink); text-decoration: none; }
+.btn.ghost { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 0 0 1px var(--line); }
+.btn.sm { padding: 7px 12px; font-size: 13px; border-radius: 11px; }
+.gate .btn { width: 100%; margin-bottom: 8px; }
+.gate .or { color: var(--text-secondary); font-size: 12px; margin: 12px 0; }
+.err { color: var(--bad-text); font-size: 13px; min-height: 18px; margin-top: 6px; }
+.who { font-size: 12px; color: var(--text-secondary); }
+.empty { color: var(--text-secondary); font-size: 13px; padding: 8px 0; }
+.n-small { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+.pr { display: grid; grid-template-columns: 1fr auto; gap: 14px; }
+.pr h3 a { color: inherit; text-decoration: none; } .pr h3 a:hover { text-decoration: underline; }
+.pr .meta { color: var(--text-secondary); font-size: 12.5px; margin: 2px 0 12px; }
+.pr .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.pr .qr { width: 132px; height: 132px; border-radius: 12px; background: #fff; padding: 6px; }
+.pr .qr svg { width: 100%; height: 100%; display: block; }
+.check { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.check label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.check input { margin-top: 3px; accent-color: #b88a00; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips a { font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 99px; background: var(--bg); color: var(--text-primary); text-decoration: none; box-shadow: 0 0 0 1px var(--line); }
+.chips a:hover { background: var(--lem); color: var(--lem-ink); }
+ol.steps { margin: 0; padding-left: 20px; font-size: 13.5px; display: grid; gap: 6px; } ol.steps code { background: var(--bg); padding: 1px 6px; border-radius: 6px; }
+@media (max-width: 600px) { .pr { grid-template-columns: 1fr; } .pr .qr { width: 120px; height: 120px; } .hero .big { font-size: 46px; } }
+[hidden] { display: none !important; }
+@media (min-width: 900px) { .heat i { aspect-ratio: auto; height: 22px; } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <!-- sign in: the app's own account; only the admin's account gets past this -->
+  <div class="gate" id="gate" hidden>
+    <h1>Lemoney</h1>
+    <p>หลังบ้าน · เข้าด้วยบัญชีเดียวกับที่ใช้ในแอพ</p>
+    <button class="btn" id="g-google">เข้าด้วย Google</button>
+    <div class="or">หรือ</div>
+    <input id="g-email" type="email" placeholder="อีเมล" autocomplete="username">
+    <input id="g-pass" type="password" placeholder="รหัสผ่าน" autocomplete="current-password">
+    <button class="btn ghost" id="g-in">เข้าด้วยอีเมล</button>
+    <div class="err" id="g-err" role="alert"></div>
+  </div>
+  <div class="gate" id="deny" hidden>
+    <h1>เข้าไม่ได้</h1>
+    <p>บัญชี <b id="deny-who"></b> ไม่ใช่บัญชีผู้ดูแล</p>
+    <button class="btn ghost" id="deny-out">ออกจากระบบ</button>
+  </div>
+
+  <div id="app" hidden>
+    <div class="top"><h1>Lemoney</h1><span class="tag">หลังบ้าน</span>
+      <div class="seg tabs" id="tabs"><button data-t="ov" class="on">ภาพรวม</button><button data-t="test">ทดสอบ</button></div>
+      <span class="upd"><span class="who" id="who"></span> · <a href="#" id="out" style="color:inherit">ออก</a></span>
+    </div>
+
+    <section id="ov">
+      <div class="filters">
+        <div class="seg" id="range"><button data-r="7">7 วัน</button><button data-r="30" class="on">30 วัน</button><button data-r="90">90 วัน</button></div>
+        <div class="seg" id="plat-f"><button data-p="" class="on">ทุกแพลตฟอร์ม</button><button data-p="ios">iPhone</button><button data-p="web">เว็บ</button></div>
+        <span class="upd" id="upd">กำลังโหลด…</span>
+      </div>
+      <div class="err" id="ov-err" role="alert"></div>
+
+      <h2>1 · การเติบโต</h2>
+      <div class="grid">
+        <div class="card hero" id="hero"></div>
+        <div class="card tile s3" id="t1"></div><div class="card tile s3" id="t2"></div><div class="card tile s3" id="t3"></div><div class="card tile s3" id="t4"></div>
+        <div class="card s8"><h3>ผู้ใช้ที่ใช้งานต่อวัน</h3><p class="sub">คนที่เปิดแอพหรือบันทึกอย่างน้อย 1 ครั้งในวันนั้น · ชี้ที่กราฟเพื่อดูตัวเลข</p><div id="dau"></div><details><summary>ดูเป็นตาราง</summary><div id="dauT"></div></details></div>
+        <div class="card s4"><h3>แพลตฟอร์ม</h3><p class="sub" id="plat-sub">ผู้ใช้ที่ใช้งานในช่วงที่เลือก</p><div id="plat"></div></div>
+      </div>
+
+      <h2>2 · คนใช้ต่อไหม</h2>
+      <div class="grid">
+        <div class="card tile s4" id="r1"></div><div class="card tile s4" id="r7"></div><div class="card tile s4" id="r30"></div>
+        <div class="card s8"><h3>กลุ่มตามสัปดาห์ที่สมัคร</h3><p class="sub">% ของคนในกลุ่มที่กลับมาใช้ในสัปดาห์ที่ 1, 2, 3… หลังสมัคร</p><div id="cohort" style="overflow-x:auto"></div></div>
+        <div class="card s4"><h3>บันทึกติดกัน (streak)</h3><p class="sub">ผู้ใช้ตามจำนวนวันที่บันทึกติดกันถึงวันนี้</p><div id="streak"></div><p class="sub" style="margin:14px 0 0" id="gone"></p></div>
+      </div>
+
+      <h2>3 · ขั้นตอนเริ่มใช้</h2>
+      <div class="grid">
+        <div class="card s8"><h3>จากสมัคร ถึงบันทึกครบ 7 วัน</h3><p class="sub">คนที่ไปถึงแต่ละขั้น (สมัครในช่วงที่เลือก) · % เทียบกับขั้นแรก</p><div id="funnel"></div></div>
+        <div class="card s4"><h3>ธนาคารที่ผู้ใช้ตั้งไว้</h3><p class="sub">ใช้ตัดสินใจว่าควรเพิ่มโลโก้ธนาคารไหน</p><div id="banks"></div></div>
+      </div>
+
+      <h2>4 · ฟีเจอร์ไหนคนใช้</h2>
+      <div class="grid">
+        <div class="card s8"><h3>คนที่ใช้แต่ละฟีเจอร์</h3><p class="sub">% ของผู้ใช้ที่ใช้งานใน 30 วัน ที่ใช้ฟีเจอร์นั้นใน 30 วันล่าสุด</p><div id="feat"></div></div>
+        <div class="card s4"><h3>บันทึกผ่านทางไหน</h3><p class="sub">รายการทั้งหมดในช่วงที่เลือก · ทุกแพลตฟอร์ม</p><div id="src"></div></div>
+      </div>
+
+      <h2>5 · สุขภาพระบบ</h2>
+      <div class="grid">
+        <div class="card tile s3" id="h1"></div><div class="card tile s3" id="h2"></div><div class="card tile s3" id="h3"></div><div class="card tile s3" id="h4"></div>
+        <div class="card s6"><h3>เวอร์ชันที่ผู้ใช้อยู่</h3><p class="sub">ผู้ใช้ที่ใช้งานใน 7 วัน</p><div id="ver"></div></div>
+        <div class="card s6"><h3>ขนาดข้อมูลตั้งค่าที่ใหญ่ที่สุด</h3><p class="sub">Firestore รับได้ไม่เกิน 1 MB ต่อเอกสาร ถ้าเกิน การ sync จะพัง</p><div id="size"></div></div>
+      </div>
+
+      <h2>6 · ช่วงเวลาที่คนบันทึก (รวมทุกคน)</h2>
+      <div class="grid">
+        <div class="card"><h3>จำนวนรายการตามวันและชั่วโมง</h3><p class="sub">ช่วงที่เลือก · ทุกแพลตฟอร์ม · เข้ม = มาก</p><div id="heat"></div></div>
+      </div>
+
+      <p class="note">นับเฉพาะจำนวนและวันที่ ไม่มียอดเงิน โน้ต หรือชื่อรายการของใคร · บัญชีทดสอบ (อีเมลที่มี +test) และเว็บทดสอบไม่ถูกนับ · ตัวเลขเริ่มนับตั้งแต่เวอร์ชันที่มีหน้านี้ (ก่อนหน้านั้นไม่มีข้อมูล)</p>
+    </section>
+
+    <section id="test" hidden>
+      <div class="filters"><span class="upd" id="t-upd"></span></div>
+      <div class="err" id="t-err" role="alert"></div>
+      <h2>เว็บทดสอบที่เปิดอยู่ (pull request)</h2>
+      <div class="grid" id="prs"><div class="card empty">กำลังโหลด…</div></div>
+
+      <h2>ลองดูเทศกาลล่วงหน้า</h2>
+      <div class="grid"><div class="card"><p class="sub">เปิดบนเว็บทดสอบได้อย่างเดียว (เว็บจริงไม่สนใจวันที่ปลอม) · เลือกเว็บทดสอบด้านบนก่อน</p><div class="chips" id="fest"></div></div></div>
+
+      <h2>วิธีทดสอบ</h2>
+      <div class="grid"><div class="card">
+        <ol class="steps">
+          <li>ให้ Claude ทำงานใหม่แล้วเปิด pull request เว็บทดสอบจะขึ้นเองใน 2–3 นาที และโผล่ในหน้านี้</li>
+          <li>เปิดลิงก์ (หรือสแกน QR ด้วย iPhone) แล้วเข้าด้วย<b>บัญชีทดสอบ</b> เช่น <code>ชื่อคุณ+test@gmail.com</code> อีเมลจะเข้ากล่องเดิมของคุณ แต่เป็นบัญชีแยก ข้อมูลจริงไม่โดนแตะ</li>
+          <li>ไล่ติ๊กรายการตรวจของ PR นั้น (ติ๊กเก็บไว้ในเครื่องนี้)</li>
+          <li>ผ่านแล้วบอก Claude ว่า "Merge ให้เลย" เว็บจริงจะอัปเดตเอง เว็บทดสอบหมดอายุเองใน 7 วัน</li>
+        </ol>
+        <p class="sub" style="margin:12px 0 0">เว็บทดสอบใช้ฐานข้อมูลเดียวกับเว็บจริง จึงควรใช้บัญชีทดสอบเสมอ · แอพ iPhone ยังเป็นเวอร์ชันจริง ทดสอบผ่าน Safari แทน</p>
+      </div></div>
+    </section>
+  </div>
+</div>
+<div id="tip"></div>
+</div>
+<script src="firebase.js"></script>
+<script src="qrcode.min.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -460,6 +460,7 @@ function addEntry() {
   queue.push({ op: 'add', tx: t });
   saveTx(); saveQueue();
   if (ui.mode !== 'transfer') LS.set('lastAccount', ui.account);
+  statAdd(ui.slip ? 'slip' : 'add');
   slipRemember(t);
 
   $('#amount').value = '';
@@ -924,6 +925,7 @@ function taxIncomeModel(base) {
 const TAX_BR = [[150000, 0], [300000, 5], [500000, 10], [750000, 15], [1000000, 20], [2000000, 25], [5000000, 30], [Infinity, 35]];
 const taxTop = net => { for (const [cap, r] of TAX_BR) if (net <= cap) return r + '%'; return '35%'; };
 function taxModel(base) {
+  statUse('tax');
   const c = taxCfg(), th = taxThresholds(c), year = new Date().getFullYear(), r = taxCalc(year), thai = curLang() === 'th';
   const secs = [];
   const mapped = Object.keys(c.map).some(k => c.map[k] !== 'none');
@@ -1354,11 +1356,12 @@ let syncing = false;
 let entryReceipt = '';
 const rcCache = {};
 const fsBase = () => 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/';
+// path ':commit' is a batch of writes (POST to documents:commit)
 async function fsRest(method, path, body) {
   const u = fb && fb.auth && fb.auth.currentUser;
   if (!u) throw new Error('signed-out');
   const tok = await u.getIdToken();
-  const r = await fetch(fsBase() + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(path === ':commit' ? fsBase().replace(/\/$/, '') + ':commit' : fsBase() + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('firestore ' + r.status);
   return method === 'DELETE' ? true : r.json();
@@ -1481,12 +1484,13 @@ async function sync(manual) {
   try {
     await mergePendingSettings();
     const f = await flush();
+    if (f === 'auth' || f === 'err') statInc('sync_fail');
     if (f === 'auth') { setSync('err', fbUser ? 'Sign in again' : 'Wrong key'); if (manual) toast(fbUser ? 'Please sign in again' : "Secret key doesn't match Code.gs"); return; }
     if (f === 'err') { setSync('err', 'Server error'); return; }
     if (f === 'net') { setSync('warn', queue.length ? pendingText() : 'Offline'); return; }
 
     let res = await backendGet();
-    if (!res.ok) { setSync('err', res.error === 'unauthorized' ? (fbUser ? 'Sign in again' : 'Wrong key') : 'Error'); return; }
+    if (!res.ok) { statInc('sync_fail'); setSync('err', res.error === 'unauthorized' ? (fbUser ? 'Sign in again' : 'Wrong key') : 'Error'); return; }
     if (fbUser && !(res.tx || []).length && !Object.keys(res.settings || {}).length) {
       // a brand-new account: this iPhone's data (e.g. what it last synced from the Google Sheet) becomes its first copy
       await fbPost({ op: 'bulk', txs: tx, settings });
@@ -1529,6 +1533,7 @@ async function sync(manual) {
     if (tourPending) { tourPending = false; window.LMTOUR.done(); }
     if (fbUser && LS.get('settingsPulled:' + fbUser.uid, false) && autoBankLogos()) { await flush(); render(); }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
+    statInc('sync_ok'); statFlush(manual);
     if (manual) toast('All synced');
   } catch (e) {
     setSync('warn', queue.length ? pendingText() : 'Offline');
@@ -1713,6 +1718,7 @@ async function acctDelete() {
     }
     for (const sid of Object.values(payLinks())) { try { await fsRest('DELETE', 'shares/' + sid); } catch (e) {} }
     for (const t of tx.filter(x => x.rc)) { try { await fsRest('DELETE', 'users/' + uid + '/receipts/' + t.id); } catch (e) {} }
+    try { await fsRest('DELETE', 'act/' + uid); } catch (e) {}
     await fb.deleteDoc(fb.settingsDoc(uid));
     await u.delete();
   } catch (e) {
@@ -1750,6 +1756,90 @@ function accountModel(base) {
     secs.push({ footer: cfg.url ? 'Tip: tap the sync button once before signing in, so this iPhone has your latest Google Sheet data. It becomes the first copy in your new account.' : '', rows });
   }
   return Object.assign({ page: 'settings:account', sections: secs }, base);
+}
+
+/* ================= usage stats for the admin page (admin.html) =================
+   Counts only: never an amount, a note, a name or a category. Two documents:
+   - stats/{YYYYMMDD}: day totals for everyone (entries by where they were made, by hour, sync and slip-reading results, errors)
+   - act/{uid}: one per person: first day, platform, app version, active days (with how many entries), features used, banks
+   Counts wait on this device and go up with the next sync, at most every 10 minutes. Preview sites and local copies count nothing. */
+const STAT_OFF = /--/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === 'file:';
+const dayKey = (d = new Date()) => ymd(d).replace(/-/g, '');
+let statBuf = LS.get('statBuf', {});        // { YYYYMMDD: { e_add: 2, h19: 1, … } }
+let statDays = LS.get('statDays', {});      // { YYYYMMDD: entries added on this device that day, not sent yet }
+function statInc(k, n = 1) {
+  if (STAT_OFF) return;
+  const b = statBuf[dayKey()] || (statBuf[dayKey()] = {});
+  b[k] = (b[k] || 0) + n; LS.set('statBuf', statBuf);
+}
+function statAdd(src, n = 1, noHour) {   // entries saved: where from, and the hour (not for imports)
+  if (STAT_OFF || !(n > 0)) return;
+  statInc('e_' + src, n);
+  if (!noHour) statInc('h' + new Date().getHours(), n);
+  statDays[dayKey()] = (statDays[dayKey()] || 0) + n; LS.set('statDays', statDays);
+}
+function statUse(f) { if (STAT_OFF) return; const u = LS.get('statUse', {}); u[f] = dayKey(); LS.set('statUse', u); }
+window.LMSTAT = { use: statUse };
+window.addEventListener('error', () => statInc('err'));
+statInc('open');
+function statPlatform() {
+  if (IOS) return 'ios';
+  return /iphone|ipad|android|mobile/i.test(navigator.userAgent) ? 'web-m' : 'web-d';
+}
+async function statVersion() {
+  try { const k = (await caches.keys()).find(x => /^money-app-v\d+/.test(x)); return k ? k.replace('money-app-', '') : ''; } catch (e) { return ''; }
+}
+function statFeatures() {   // what this person has used: by the data it left (last 30 days where it has a date), plus the tools marked by statUse
+  const since = ymd(addDays(new Date(), -30)), on = dayKey(), f = Object.assign({}, LS.get('statUse', {}));
+  const recent = x => String(x.createdAt || x.date || '').slice(0, 10) >= since;
+  if (tx.some(t => t.type === 'transfer' && recent(t))) f.transfer = on;
+  if (tx.some(t => t.rc && recent(t))) f.receipt = on;
+  if (subsList().some(x => !isCard(x))) f.subs = on;
+  if (subsList().some(x => isCard(x))) f.install = on;
+  if (debtsList().some(x => recent(x))) f.debts = on;
+  if (debtsList().some(x => x.kind === 'split' && recent(x))) f.split = on;
+  const bu = budgets(); if (bu.total > 0 || Object.keys(bu.cats).length) f.budget = on;
+  if (Array.isArray(settings.goals) && settings.goals.length) f.goals = on;
+  if (Object.keys(payLinks()).length) f.paylink = on;
+  return f;
+}
+function statBanks() {
+  const out = new Set(), byFile = {};
+  Object.keys(BANK_LOGO).forEach(b => { byFile[BANK_LOGO[b]] = b; });
+  const lg = settings.logos || {};
+  accountNames().forEach(n => { const f = (typeof lg[n] === 'string' && byFile[lg[n]]) ? lg[n] : bankLogoFor(n); if (byFile[f]) out.add(byFile[f]); });
+  return [...out];
+}
+const fsv = v => typeof v === 'number' ? { integerValue: String(Math.round(v)) } : typeof v === 'boolean' ? { booleanValue: v }
+  : Array.isArray(v) ? { arrayValue: { values: v.map(fsv) } } : (v && typeof v === 'object') ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsv(x)])) } } : { stringValue: String(v == null ? '' : v) };
+let statLast = 0, statBusy = false;
+async function statFlush(force) {
+  if (STAT_OFF || !fbUser || statBusy || (!force && Date.now() - statLast < 10 * 60 * 1000)) return;
+  const me0 = fb.auth.currentUser;
+  if (me0 && /\+test@/i.test(me0.email || '')) { statBuf = {}; statDays = {}; LS.set('statBuf', {}); LS.set('statDays', {}); return; }   // the test account (name+test@…) is not counted
+  statBusy = true;
+  const buf = statBuf, days = statDays;
+  statBuf = {}; statDays = {}; LS.set('statBuf', statBuf); LS.set('statDays', statDays);
+  try {
+    const root = 'projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/';
+    const today = dayKey();
+    if (!(today in days)) days[today] = 0;      // opened today: an active day even without a new entry
+    const u = fb.auth.currentUser, created = u && u.metadata && u.metadata.creationTime ? dayKey(new Date(u.metadata.creationTime)) : today;
+    const me = { c: created, p: statPlatform(), v: await statVersion(), f: statFeatures(), b: statBanks(), z: JSON.stringify(settings).length,
+      q: queue.length, n: tx.length, su: !!settings.setupDone, ls: new Date().toISOString() };
+    const writes = [{
+      update: { name: root + 'act/' + fbUser.uid, fields: Object.fromEntries(Object.entries(me).map(([k, v]) => [k, fsv(v)])) },
+      updateMask: { fieldPaths: Object.keys(me) },
+      updateTransforms: Object.keys(days).map(d => ({ fieldPath: 'd.k' + d, increment: { integerValue: String(days[d]) } }))
+    }];
+    Object.keys(buf).forEach(d => writes.push({ transform: { document: root + 'stats/' + d, fieldTransforms: Object.keys(buf[d]).map(k => ({ fieldPath: k, increment: { integerValue: String(buf[d][k]) } })) } }));
+    await fsRest('POST', ':commit', { writes });
+    statLast = Date.now();
+  } catch (e) {     // put the counts back for the next try
+    Object.keys(buf).forEach(d => { const b = statBuf[d] || (statBuf[d] = {}); Object.keys(buf[d]).forEach(k => { b[k] = (b[k] || 0) + buf[d][k]; }); });
+    Object.keys(days).forEach(d => { statDays[d] = (statDays[d] || 0) + days[d]; });
+    LS.set('statBuf', statBuf); LS.set('statDays', statDays);
+  } finally { statBusy = false; }
 }
 
 /* ================= backup: export / restore ================= */
@@ -1888,7 +1978,7 @@ function commitMeowjot(items, opts) {
     if (openChanged) settings.opening = open;
     saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings });
   }
-  if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); }
+  if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); statAdd('import', add.length, true); statUse('import'); }
   saveQueue(); render(); toast((curLang() === 'th' ? 'นำเข้าแล้ว ' : 'Imported ') + add.length + (curLang() === 'th' ? ' รายการ' : ' entries')); sync();
   return add.length;
 }
@@ -2041,7 +2131,7 @@ async function importData(name, text) {
   const r = await askAlert('Restore from ' + name + '?', msg, [{ id: 'ok', title: 'Restore' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'ok') return;
   if (add.length) {
-    tx = tx.concat(add); saveTx();
+    tx = tx.concat(add); saveTx(); statAdd('restore', add.length, true);
     if (fbUser) queue.push({ op: 'bulk', txs: add });
     else add.forEach(t => queue.push({ op: 'add', tx: t }));
   }
@@ -2308,7 +2398,7 @@ function payNow(id, amtOv, dateOv, accOv) {
     t.category = acctLabel(x.acc); t.note = x.name;
     LS.set('lastInstAcc', accOv);
   }
-  tx.push(t); queue.push({ op: 'add', tx: t }); saveTx();
+  tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); statAdd('bill');
   const nextD = addMonthsDom(parseYmd(x.next), x.cycle === 'year' ? 12 : 1, x.dom || parseYmd(x.next).getDate());
   if (isCard(x)) {
     const rest = x.plan.slice(1);
@@ -3670,7 +3760,7 @@ function ieAction(kind, v) {
 function setTxAmount(link, amount, mk) {
   const t = tx.find(x => x.id === link), a = r2(amount);
   if (t) { if (a > 0) { const n = Object.assign({}, t, { amount: a }); tx = tx.map(x => x.id === link ? n : x); queueUpdate(n); } else dropTx(link); }
-  else if (a > 0 && mk) { const n = Object.assign({ id: link, amount: a }, mk); tx.push(n); queue.push({ op: 'add', tx: n }); }
+  else if (a > 0 && mk) { const n = Object.assign({ id: link, amount: a }, mk); tx.push(n); queue.push({ op: 'add', tx: n }); statAdd('split'); }
   saveTx(); saveQueue();
 }
 function saveItemEdit() {
@@ -3868,7 +3958,7 @@ function saveDebtForm() {
     else { entries.push(entry(who, -mine, 'split', t.id, withNames)); msg = 'Saved · you owe ' + who + ' ' + baht(mine); }
   } else if (df.mode === 'lend') { entries.push(entry(dfPerson(), amt, 'lend')); msg = 'Lent ' + baht(amt) + ' to ' + canonName(dfPerson()); }
   else { entries.push(entry(dfPerson(), -amt, 'borrow')); msg = 'Borrowed ' + baht(amt) + ' from ' + canonName(dfPerson()); }
-  if (t) { tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); }
+  if (t) { tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); statAdd('split'); }
   // anyone new joins the saved list (Settings › People)
   const used = entries.map(e => e.person).concat(df.mode === 'fsplit' ? [dfPerson()] : []);
   const saved = Array.isArray(settings.people) ? settings.people.slice() : [];
@@ -4815,8 +4905,9 @@ function applySlip(lines, thai) {
     const w = ['gwallet', 'truemoney', 'paotang', 'เป๋าตัง'].find(x => all.includes(x));
     if (w) { const b = ({ 'เป๋าตัง': 'paotang' })[w] || w; r.to = { name: '', bank: b, digits: '', last3: '', key: b + ':', blockText: '' }; }
   }
-  if (!lines || !lines.length) { toast("Couldn't read this image"); return; }
-  if (!(r.amount > 0)) { toast("Couldn't find an amount on this slip"); return; }
+  if (!lines || !lines.length) { statInc('ocr_fail'); toast("Couldn't read this image"); return; }
+  if (!(r.amount > 0)) { statInc('ocr_fail'); toast("Couldn't find an amount on this slip"); return; }
+  statInc('ocr_ok'); statUse('slip');
   if (ui.page !== 'entry') showPage('entry');
   const fa = slipResolve(r.from), ta = slipResolve(r.to);
   // a receiver that is the wallet product itself (e.g. "KTB G-WALLET", no person's title) = topping up an own wallet, even if no account with that name exists yet
@@ -5039,7 +5130,7 @@ window.__chrome = {
     const th = curLang() === 'th', nm = i => MRT_ALL[i][th ? 0 : 1];
     entryFill = String(r.fare); entryNote = (a >= ARL0 ? 'ARL ' : a >= 106 ? 'BTS ' : 'MRT ') + nm(a) + ' → ' + nm(b);
     $('#amount').value = entryFill; $('#note').value = entryNote; sizeAmount();
-    entryClear++; renderEntry();
+    entryClear++; renderEntry(); statUse('fare');
     return true;
   },
   openPay() { ui.viaProfile = false; openSettings('pay'); },
@@ -5048,7 +5139,7 @@ window.__chrome = {
     if (!(amt > 0)) return false;
     if (!acc) { toast('Add an account in Settings first'); return false; }
     const t = { id: uid(), date: todayStr(), type: 'income', amount: amt, method: 'account', account: acc, category: NONE, sub: '', note: String(note || '').trim().slice(0, 120) || 'PromptPay', travel: 0, createdAt: new Date().toISOString() };
-    tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); saveQueue();
+    tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); saveQueue(); statAdd('qr');
     toast('✓ Saved ' + baht(amt) + ' — nice!'); sync(); render();
     return true;
   },

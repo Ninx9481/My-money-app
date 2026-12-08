@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // the one account that can open /admin (the app owner's own sign-in)
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'rtHiMMKuQOfRXQBeQS7XjT2i3ht2';
+    }
+
+    // each signed-in user can read and write only their own data
+    // (entries, settings and receipt photos)
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // split-bill links: anyone with the link can open one, nobody can list them all
+    match /shares/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+
+    // usage, one document per person: counts and dates only (no amounts, notes or names)
+    // the person writes their own; only the admin reads them
+    match /act/{uid} {
+      allow read: if isAdmin();
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['c', 'p', 'v', 'd', 'f', 'b', 'z', 'q', 'n', 'su', 'ls'])
+        && request.resource.data.size() <= 11;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // day totals for everyone (stats/20271231): only counters may be added
+    match /stats/{day} {
+      allow read: if isAdmin();
+      allow create, update: if request.auth != null && day.matches('^20[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['e_add', 'e_slip', 'e_bill', 'e_split', 'e_qr', 'e_import', 'e_restore',
+             'h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11',
+             'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22', 'h23',
+             'sync_ok', 'sync_fail', 'ocr_ok', 'ocr_fail', 'err', 'open']);
+    }
+  }
+}
