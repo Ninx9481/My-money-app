@@ -1033,10 +1033,19 @@
           const c = $c(); if (c && c.receipt) c.receipt(out);   // the entry's receipt, never the profile photo
           return;
         }
-        if (logo) {      // kept whole (not cropped), shrunk to 160 px, PNG so a transparent background stays
-          const k = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight)), c3 = document.createElement('canvas');
-          c3.width = Math.max(1, Math.round(img.naturalWidth * k)); c3.height = Math.max(1, Math.round(img.naturalHeight * k));
-          const g3 = c3.getContext('2d'); g3.imageSmoothingQuality = 'high'; g3.drawImage(img, 0, 0, c3.width, c3.height);
+        if (logo) {      // a square PNG: the logo kept whole, centred, on its own corner colour, so it fills the round tile with no white frame
+          const S = 192, k = Math.min(S / img.naturalWidth, S / img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth * k)), hh = Math.max(1, Math.round(img.naturalHeight * k));
+          const c3 = document.createElement('canvas'); c3.width = S; c3.height = S;
+          const g3 = c3.getContext('2d'); g3.imageSmoothingQuality = 'high';
+          let bg = '#ffffff';
+          try {      // the colour in the picture's corner (opaque only); transparent corners stay white
+            const pr = document.createElement('canvas'); pr.width = 1; pr.height = 1;
+            const pg = pr.getContext('2d'); pg.drawImage(img, 0, 0, 1, 1);
+            const d = pg.getImageData(0, 0, 1, 1).data;
+            if (d[3] > 240) bg = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')';
+          } catch (e) { /* keep white */ }
+          g3.fillStyle = bg; g3.fillRect(0, 0, S, S);
+          g3.drawImage(img, Math.round((S - w) / 2), Math.round((S - hh) / 2), w, hh);
           URL.revokeObjectURL(url);
           const c = $c(); if (c && c.photo) c.photo(c3.toDataURL('image/png'));
           return;
