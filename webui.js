@@ -112,6 +112,7 @@
     copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     home: '<path d="M4 11l8-6.5 8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
     calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    slip: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
     photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/><path d="M19 2v6M16 5h6"/>'
   };
   const svg = (name, fill, size) => h('span', { class: 'wi', html: '<svg viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="' + (fill ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[name] + '</svg>' });
@@ -1465,7 +1466,6 @@
     const modes = [['expense', 'Expense'], ['income', 'Income'], ['travel', 'Travel'], ['transfer', 'Transfer']];
     // the mode switch sits on the page; amount and details are on the card; Save goes under it
     wrap.appendChild(h('div', { class: 'w-emode', 'data-mode': e.mode || 'expense' }, seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent')));
-    wrap.appendChild(h('button', { class: 'w-slipbtn', onclick: () => readSlip() }, svg('photo', false, 18), h('span', { text: L('Read slip') })));
     // amount
     const amt = h('input', { class: 'w-amount', type: 'text', inputmode: 'decimal', placeholder: '0.00', autocomplete: 'off', 'data-rid': 'amount', 'aria-label': L('Amount') });
     amt.value = prevAmount;
@@ -1515,7 +1515,8 @@
     const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
     // shop / app, then the note with the receipt button: always shown
     if ((e.mode === 'expense' || e.mode === 'travel') && (e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
-    card.appendChild(h('div', { class: 'w-note-row' }, note, clip));
+    const slipBtn = h('button', { class: 'w-clip', 'aria-label': L('Read slip'), title: L('Read slip'), onclick: () => readSlip() }, svg('slip', false, 22));
+    card.appendChild(h('div', { class: 'w-note-row' }, note, clip, slipBtn));
     wrap.appendChild(card);
     wrap.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     main.appendChild(wrap);

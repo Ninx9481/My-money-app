@@ -1549,8 +1549,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-qrlink-s { margin: 8px 0 14px; font-size: 13px; opacity: .65; }
 
 /* read a bank slip: the button on the Add page and the "reading…" sheet */
-.w-slipbtn { display: flex; align-items: center; justify-content: center; gap: 8px; align-self: center; margin: 2px auto 10px; padding: 9px 18px; border-radius: 99px; background: var(--chip); color: var(--text); font-weight: 600; font-size: 14.5px; }
-.w-slipbtn:active { opacity: .8; }
 .w-slipbusy { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,.32); padding: 24px; }
 .w-slipbusy .c { width: min(320px, 100%); background: var(--card, #fff); color: var(--text); border-radius: 26px; padding: 22px 20px 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; box-shadow: 0 18px 50px rgba(0,0,0,.25); }
 .w-slipbusy .lm-wrap { animation: wSlipBob 1.6s ease-in-out infinite; }
