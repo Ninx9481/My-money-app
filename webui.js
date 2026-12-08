@@ -23,7 +23,9 @@
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
-    'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว',
+    'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว', 'Read slip': 'อ่านสลิป', 'Reading the slip…': 'กำลังอ่านสลิป…',
+    'Getting the slip reader ready (first time only)…': 'กำลังเตรียมตัวอ่านสลิป (ครั้งแรกเท่านั้น)…', 'Read on this phone. The picture is not uploaded.': 'อ่านในเครื่องนี้ ไม่มีการอัปโหลดรูป',
+    'Couldn’t load the slip reader. Check the internet and try again.': 'โหลดตัวอ่านสลิปไม่ได้ ลองเช็กเน็ตแล้วลองใหม่',
     'Email address': 'อีเมล', "Don't have an account?": 'ยังไม่มีบัญชี?', 'Register now': 'สมัครเลย', 'Already have an account?': 'มีบัญชีแล้ว?',
     'Welcome\nto Lemoney': 'ยินดีต้อนรับ\nสู่ Lemoney', 'At least 6 characters': 'อย่างน้อย 6 ตัวอักษร', "Passwords don't match": 'รหัสผ่านไม่ตรงกัน',
     'Note (optional)': 'โน้ต (ไม่บังคับ)', 'Not connected to Google Sheet yet — tap to set up': 'ยังไม่ได้เชื่อมต่อ — แตะเพื่อตั้งค่า',
@@ -110,6 +112,7 @@
     copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     home: '<path d="M4 11l8-6.5 8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
     calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    slip: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
     photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/><path d="M19 2v6M16 5h6"/>'
   };
   const svg = (name, fill, size) => h('span', { class: 'wi', html: '<svg viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="' + (fill ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[name] + '</svg>' });
@@ -1154,6 +1157,42 @@
     document.body.appendChild(inp); inp.click();
   }
   /* ---------- pick a photo: square 256 for the profile, 4:3 720×540 for a goal ---------- */
+  /* ---------- read a bank slip (on this device: slip.js + ocr/) ---------- */
+  let slipJs = null;
+  const loadSlipJs = () => slipJs || (slipJs = new Promise((res, rej) => {
+    if (window.LMSLIP) return res();
+    const s = document.createElement('script'); s.src = 'slip.js'; s.onload = () => res(); s.onerror = () => { slipJs = null; rej(new Error('load')); };
+    document.head.appendChild(s);
+  }));
+  function readSlip() {
+    loadSlipJs().then(() => window.LMSLIP.warm()).catch(() => {});      // start loading while the photo is being picked
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'position:fixed;left:-999px' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0]; inp.remove();
+      if (!f) return;
+      let gone = false;
+      const msg = h('div', { class: 't', text: L('Reading the slip…') }), bar = h('i');
+      const ov = h('div', { class: 'w-slipbusy', role: 'status' }, h('div', { class: 'c' }, lemon('wonder', 110), msg, h('div', { class: 'bar' }, bar),
+        h('div', { class: 's', text: L('Read on this phone. The picture is not uploaded.') }),
+        h('button', { class: 'w-btn', text: L('Cancel'), onclick: () => { gone = true; ov.remove(); } })));
+      root.appendChild(ov);
+      try {
+        await loadSlipJs();
+        const lines = await window.LMSLIP.read(f, (p, phase) => {
+          msg.textContent = L(phase === 'load' ? 'Getting the slip reader ready (first time only)…' : 'Reading the slip…');
+          bar.style.width = Math.round(p * 100) + '%';
+        });
+        if (gone) return;
+        ov.remove();
+        const c = $c(); if (c && c.slip) c.slip(lines, true);
+      } catch (err) {
+        if (gone) return;
+        ov.remove();
+        showToast(L(err && err.message === 'image' ? "Couldn't read this image" : 'Couldn’t load the slip reader. Check the internet and try again.'), null, null, 'err');
+      }
+    });
+    root.appendChild(inp); inp.click();
+  }
   function doPhoto(n) {
     const receipt = Number(n) === 3, logo = Number(n) === 128;
     const wide = Number(n) > 1 && !logo;
@@ -1476,7 +1515,8 @@
     const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
     // shop / app, then the note with the receipt button: always shown
     if ((e.mode === 'expense' || e.mode === 'travel') && (e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
-    card.appendChild(h('div', { class: 'w-note-row' }, note, clip));
+    const slipBtn = h('button', { class: 'w-clip', 'aria-label': L('Read slip'), title: L('Read slip'), onclick: () => readSlip() }, svg('slip', false, 22));
+    card.appendChild(h('div', { class: 'w-note-row' }, note, clip, slipBtn));
     wrap.appendChild(card);
     wrap.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
     main.appendChild(wrap);
