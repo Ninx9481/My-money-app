@@ -326,6 +326,7 @@
     if (m.viewImage) return viewImage(m.viewImage);
     if (m.recap) return showRecap(m.recap);
     if (m.payImage) return payPicture(m.payImage);
+    if (m.shareLink) return shareLinkSheet(m.shareLink);
     if (m.pdf) return printReport(m.pdf);
     if (m.confetti) return confetti();
     if (m.photo) return doPhoto(m.photo);
@@ -917,22 +918,55 @@
   }
   /* ---------- a split bill as a picture ---------- */
   async function payPicture(d) {
-    const W = 1080, pad = 70, rows = (d.items || []).length, H = 720 + rows * 70 + (d.more ? 60 : 0), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    // lay it all out first, so the picture is exactly as tall as what is on it (the QR and the footer used to be cut off)
+    const W = 1080, pad = 70, items = d.items || [];
+    let q = null; if (d.qr && window.qrcode) { try { q = window.qrcode(0, 'M'); q.addData(d.qr, 'Byte'); q.make(); } catch (err) { q = null; } }
+    const n = q ? q.getModuleCount() : 0, cell = n ? Math.floor(440 / n) : 0, size = cell * n;
+    const yItems = 360, yAfter = yItems + items.length * 70 + (d.more ? 60 : 0);
+    const yQr = yAfter + 30, yPp = yQr + size + 24 + 70, yHint = yPp + 52;
+    const H = (q ? yHint : yAfter) + 120;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.fillStyle = '#FFFBEA'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#1D1C19'; g.font = '700 60px system-ui,sans-serif'; g.fillText(d.title || '', pad, 130);
-    g.fillStyle = '#B7791F'; g.font = '700 110px system-ui,sans-serif'; g.fillText(d.total || '', pad, 270);
-    const im = await svgToImage(lemonSVG('coins', lemonOpts()), 200, 177); if (im) g.drawImage(im, W - pad - 200, 60, 200, 177);
-    let y = 350; g.font = '500 40px system-ui,sans-serif';
-    (d.items || []).forEach(x => { g.fillStyle = '#75716A'; g.textAlign = 'left'; g.fillText((x.d ? x.d + '  ' : '') + x.t, pad, y); g.fillStyle = '#1D1C19'; g.textAlign = 'right'; g.fillText(x.a, W - pad, y); y += 70; });
-    g.textAlign = 'left'; if (d.more) { g.fillStyle = '#75716A'; g.fillText(d.more, pad, y); y += 60; }
-    if (d.qr && window.qrcode) {
-      try { const q = window.qrcode(0, 'M'); q.addData(d.qr, 'Byte'); q.make(); const n = q.getModuleCount(), cell = Math.floor(380 / n), size = cell * n, x0 = (W - size) / 2; y += 20;
-        g.fillStyle = '#fff'; g.fillRect(x0 - 24, y - 24, size + 48, size + 48); g.fillStyle = '#000';
-        for (let r2 = 0; r2 < n; r2++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r2, c2)) g.fillRect(x0 + c2 * cell, y + r2 * cell, cell, cell);
-        y += size + 70; g.fillStyle = '#1D1C19'; g.textAlign = 'center'; g.font = '600 38px system-ui,sans-serif'; g.fillText(d.pp || '', W / 2, y); y += 52; g.fillStyle = '#75716A'; g.font = '500 32px system-ui,sans-serif'; g.fillText(d.hint || '', W / 2, y); } catch (err) { /* no QR */ }
+    // the lemon, with room around it for a hat and the coins beside it
+    const LW = 250, LH = Math.round(LW * 160 / 168);
+    const im = await svgToImage(lemonSVG('coins', lemonOpts()).replace(/viewBox="[^"]*"/, 'viewBox="-84 -102 168 160"'), LW, LH);
+    if (im) g.drawImage(im, W - pad - LW + 20, 30, LW, LH);
+    const maxW = W - pad * 2 - LW;
+    g.fillStyle = '#1D1C19'; g.font = '700 60px system-ui,sans-serif'; g.fillText(fit(g, d.title || '', maxW), pad, 140);
+    g.fillStyle = '#B7791F'; g.font = '700 110px system-ui,sans-serif'; g.fillText(d.total || '', pad, 280);
+    let y = yItems; g.font = '500 40px system-ui,sans-serif';
+    items.forEach(x => { g.fillStyle = '#1D1C19'; g.textAlign = 'right'; g.fillText(x.a, W - pad, y); const aw = g.measureText(x.a).width;
+      g.fillStyle = '#75716A'; g.textAlign = 'left'; g.fillText(fit(g, (x.d ? x.d + '  ' : '') + x.t, W - pad * 2 - aw - 30), pad, y); y += 70; });
+    g.textAlign = 'left'; if (d.more) { g.fillStyle = '#75716A'; g.fillText(d.more, pad, y); }
+    if (q) {
+      const x0 = (W - size) / 2;
+      g.fillStyle = '#fff'; g.fillRect(x0 - 24, yQr, size + 48, size + 48); g.fillStyle = '#000';
+      for (let r2 = 0; r2 < n; r2++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r2, c2)) g.fillRect(x0 + c2 * cell, yQr + 24 + r2 * cell, cell, cell);
+      g.fillStyle = '#1D1C19'; g.textAlign = 'center'; g.font = '600 38px system-ui,sans-serif'; g.fillText(d.pp || '', W / 2, yPp);
+      g.fillStyle = '#75716A'; g.font = '500 32px system-ui,sans-serif'; g.fillText(fit(g, d.hint || '', W - pad * 2), W / 2, yHint);
     }
-    g.fillStyle = '#75716A'; g.textAlign = 'center'; g.font = '500 30px system-ui,sans-serif'; g.fillText(d.foot || 'Lemoney', W / 2, H - 40);
+    g.fillStyle = '#9A958B'; g.textAlign = 'center'; g.font = '500 30px system-ui,sans-serif'; g.fillText(d.foot || 'Lemoney', W / 2, H - 46);
     cv.toBlob(b => shareBlob(b, 'lemoney-pay.png'), 'image/png');
+  }
+  function fit(g, t, w) { t = String(t); if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; }
+  /* ---------- a pay link, ready: the share sheet needs a fresh tap (the link took a moment to make), so offer it on a sheet ---------- */
+  function shareLinkSheet(d) {
+    const th = isTh(), full = (d.text ? d.text + '\n' : '') + d.url;
+    const m = modal(th ? 'ลิงก์พร้อมส่งแล้ว' : 'Your link is ready');
+    const box = h('input', { class: 'w-note', type: 'text', readonly: 'readonly', value: d.url, 'aria-label': th ? 'ลิงก์' : 'Link', onclick: e => e.target.select() });
+    const copy = h('button', { class: 'w-btn g', onclick: async () => {
+      try { await navigator.clipboard.writeText(full); showToast(th ? '✓ คัดลอกแล้ว วางในแชตได้เลย' : '✓ Copied. Paste it in a chat.'); }
+      catch (err) { box.select(); document.execCommand && document.execCommand('copy'); showToast(th ? '✓ คัดลอกแล้ว' : '✓ Copied'); }
+    } }, svg('copy', false, 18), h('span', { text: th ? 'คัดลอก' : 'Copy' }));
+    const btns = [copy];
+    if (navigator.share) {
+      const share = h('button', { class: 'w-btn y', onclick: () => { navigator.share({ text: d.text || '', url: d.url }).then(() => m.close()).catch(() => {}); } }, svg('right', false, 18), h('span', { text: th ? 'ส่ง' : 'Share' }));
+      btns.push(share);
+    }
+    m.body.append(
+      h('p', { class: 'w-qrlink-t', text: d.text || '' }), box,
+      h('p', { class: 'w-qrlink-s', text: th ? 'ใช้ได้ 30 วัน และลบเองเมื่อจ่ายครบ' : 'Works for 30 days, and is removed once everything is paid.' }),
+      h('div', { class: 'w-qrbtns' }, ...btns));
   }
   /* ---------- the monthly report: a clean page, printed (Save as PDF) ---------- */
   function printReport(d) {
