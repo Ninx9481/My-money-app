@@ -1543,3 +1543,7 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 /* Loy Krathong: a darker, evening card */
 #webui .w-deco > .s-dim { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(120,66,0,.30), rgba(70,36,10,.30)); }
 @media (prefers-reduced-motion: reduce) { #webui .w-deco > .s-tile.mv-r, #webui .w-deco > .s-tile.mv-u { animation: none; } }
+
+/* pay link ready sheet */
+#webui .w-qrlink-t { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
+#webui .w-qrlink-s { margin: 8px 0 14px; font-size: 13px; opacity: .65; }
