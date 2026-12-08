@@ -4702,7 +4702,9 @@ const SlipParser = (() => {
     ['dime', ['dime']], ['mymo', ['mymo']], ['make', ['makeby', 'make']],
     ['promptpay', ['พร้อมเพย์', 'promptpay']],
     ['kbank', ['kbank', 'กสิกร', 'kplus']], ['krungthai', ['krungthai', 'กรุงไทย', 'ktb']], ['gsb', ['ออมสิน', 'gsb']],
-    ['scb', ['ไทยพาณิชย์', 'scb']], ['bbl', ['กรุงเทพ', 'bangkokbank', 'bbl']], ['ttb', ['ทหารไทย', 'ธนชาต', 'ttb']], ['bay', ['กรุงศรี', 'krungsri']]
+    ['scb', ['ไทยพาณิชย์', 'scb']], ['bbl', ['กรุงเทพ', 'bangkokbank', 'bbl']], ['ttb', ['ทหารไทย', 'ธนชาต', 'ttb']], ['bay', ['กรุงศรี', 'krungsri']],
+    ['kkp', ['เกียรตินาคิน', 'kiatnakin', 'kkp']], ['cimb', ['ซีไอเอ็มบี', 'cimb']], ['uob', ['ยูโอบี', 'uob']], ['tisco', ['ทิสโก้', 'tisco']],
+    ['lhb', ['แลนด์แอนด์', 'lhbank', 'lhb']], ['baac', ['ธกส', 'เพื่อการเกษตร', 'baac']], ['ghb', ['อาคารสงเคราะห์', 'ghb']], ['icbc', ['icbc']]
   ];
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9ก-๙]/g, '');
   const digitsOf = s => String(s || '').replace(/[๐-๙]/g, c => TH_DIG.indexOf(c));
@@ -4789,6 +4791,24 @@ const SlipParser = (() => {
   }
   const cleanName = s => String(s || '').replace(/^(นางสาว|นาง|นาย|น\.ส\.|mr\.?|mrs\.?|ms\.?|miss)\s*/i, '').replace(/[*•]+/g, '').replace(/\s+/g, ' ').trim();
   const nameKey = s => norm(cleanName(s));
+  /* Is this the same person? The reader often gets a letter or two of a Thai name wrong ("ณฐสิทธิ์" / "ญชสิทธิ"),
+     and slips hide part of the surname ("ฉ***"), so compare word by word, without vowel and tone marks,
+     and let a long word (5+ letters) be up to a third different. */
+  function lev(a, b) {
+    let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      p = c;
+    }
+    return p[b.length];
+  }
+  const nameWords = s => String(s || '').toLowerCase().replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')
+    .split(/[^a-zก-ฮ]+/).filter(w => w.length >= 4 && !/^(นาย|นาง|นางสาว|ไปยง|บรษท|จากด|mr|mrs|miss)$/.test(w));
+  function samePerson(x, y) {
+    const a = nameWords(x), b = nameWords(y);
+    return a.some(u => b.some(v => u === v || (Math.min(u.length, v.length) >= 5 && lev(u, v) <= Math.ceil(Math.max(u.length, v.length) / 3))));
+  }
 
   function accountLine(l) {
     let t = digitsOf(l).replace(LEAD_LABEL, '').replace(/\(\)/g, '0').replace(/%/g, 'x');   // the reader's "()" is a 0 and "%" a masked x
@@ -4839,16 +4859,13 @@ const SlipParser = (() => {
     let from = ends[0] || null, to = ends[1] || null;
     // only one side could be read: it is the receiver when "to / ไปยัง / ถึง" sits just above it, or on a top-up (the wallet's number)
     if (from && !to && (/top\s*up|เติมเงิน/i.test(txt) || lines.slice(Math.max(0, from.at - 3), from.at + 1).some(l => /^(ไปยัง|ถึง|to)(?=[\s:]|$)/i.test(l)))) { to = from; from = null; }
-    const sameName = !!(from && to && from.name && to.name && (() => {
-      const a = nameKey(from.name), b = nameKey(to.name);
-      return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a));
-    })());
+    const sameName = !!(from && to && samePerson(from.name, to.name));
     return {
       amount: parseAmount(lines), date: parseDate(lines), ref: parseRef(lines),
       from, to, sameName, topup: /top\s*up|เติมเงิน/i.test(txt), lines: lines.length
     };
   }
-  return { parse, nameKey, cleanName, bankOf, norm };
+  return { parse, nameKey, cleanName, bankOf, norm, samePerson };
 })();
 /*SLIP-PARSER-END*/
 
@@ -4924,7 +4941,10 @@ function applySlip(lines, thai) {
   const walletGeneric = !!(r.to && SLIP_WALLETS[r.to.bank] && !/\b(mr|mrs|ms|miss)\b\.?|นาย|นาง|น\.ส\./i.test(r.to.name || ''));
   const walletTo = !!(r.to && SLIP_WALLETS[r.to.bank] && (ta || walletGeneric));
   let kind = 'expense';
-  if ((fa && ta && fa !== ta) || r.sameName || r.topup || walletTo) kind = 'transfer';
+  // sent to yourself: the same name on both ends, or the receiver is the name in your profile
+  const me = String((settings.profile && settings.profile.name) || '');
+  const toMe = !!(r.to && r.to.name && me && SlipParser.samePerson(r.to.name, me));
+  if ((fa && ta && fa !== ta) || r.sameName || toMe || r.topup || walletTo) kind = 'transfer';
   else if (ta && !fa) kind = 'income';
   let note = '';
   ui.slip = { ref: r.ref, from: r.from, to: r.to, merchant: kind === 'expense' && r.to ? r.to.name : '' };
