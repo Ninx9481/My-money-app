@@ -992,7 +992,8 @@ function listForm() {
       { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the emoji.',
         rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
-      rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) },
+      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -1014,6 +1015,7 @@ function lfAction(kind, v) {
   }
   else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
     if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
+    else if (o.id === 'lbank') { lf.logo = lf.logo === BANK_LOGO[o.v] ? '' : (BANK_LOGO[o.v] || ''); formSession++; }
     else if (o.id === 'lcolw') { const v = String(o.v).toUpperCase(); lf.tint = o.pick ? (/^#[0-9A-F]{6}$/.test(v) ? v : lf.tint) : (lf.tint === o.v ? '' : String(o.v)); formSession++; }
     else if (o.id === 'lgrp') { lf.grp = String(o.v); lf.q = ''; formSession++; }
     else if (o.id === 'lcol') { lf.col = String(o.v); const s = symOf(lf.icon); if (s) lf.icon = 'sf:' + s + '@' + lf.col; }
@@ -1525,6 +1527,7 @@ async function sync(manual) {
     settingsPulled = true;
     if (fbUser) accountPrefs();
     if (tourPending) { tourPending = false; window.LMTOUR.done(); }
+    if (fbUser && LS.get('settingsPulled:' + fbUser.uid, false) && autoBankLogos()) { await flush(); render(); }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
     if (manual) toast('All synced');
   } catch (e) {
@@ -4035,6 +4038,28 @@ const SETUP_BANKS = ['KBank', 'SCB', 'Krungthai', 'Bangkok Bank', 'Krungsri', 't
 const BANK_LOGO = { 'KBank': 'bank-kbank.png', 'SCB': 'bank-scb.png', 'Krungthai': 'bank-ktb.png', 'Bangkok Bank': 'bank-bbl.png', 'Krungsri': 'bank-krungsri.png', 'ttb': 'bank-ttb.png', 'UOB': 'bank-uob.png',
   'CIMB Thai': 'bank-cimb.png', 'KKP': 'bank-kkp.png', 'LH Bank': 'bank-lhb.png', 'ICBC Thai': 'bank-icbc.png', 'GSB': 'bank-gsb.png', 'BAAC': 'bank-baac.png', 'GHB': 'bank-ghb.png', 'iBank': 'bank-ibank.png',
   'MAKE': 'bank-make.png', 'Kept': 'bank-kept.png', 'Dime!': 'bank-dime.png', 'TrueMoney': 'bank-truemoney.png' };
+// other names people give their accounts (letters and digits only, lower case) → the bank in BANK_LOGO
+const BANK_ALIAS = { 'KBank': ['kbank', 'kplus', 'kasikorn', 'kasikornbank', 'กสิกร', 'กสิกรไทย', 'ธนาคารกสิกรไทย'], 'SCB': ['scb', 'scbeasy', 'ไทยพาณิชย์', 'ธนาคารไทยพาณิชย์'],
+  'Krungthai': ['krungthai', 'ktb', 'krungthainext', 'กรุงไทย', 'ธนาคารกรุงไทย'], 'Bangkok Bank': ['bangkokbank', 'bbl', 'bualuang', 'กรุงเทพ', 'ธนาคารกรุงเทพ'],
+  'Krungsri': ['krungsri', 'bay', 'กรุงศรี', 'กรุงศรีอยุธยา', 'ธนาคารกรุงศรีอยุธยา'], 'ttb': ['ttb', 'ttbtouch', 'ทหารไทยธนชาต', 'ทีทีบี'], 'UOB': ['uob', 'uobtmrw', 'tmrw'],
+  'CIMB Thai': ['cimb', 'cimbthai'], 'KKP': ['kkp', 'เกียรตินาคินภัทร'], 'LH Bank': ['lhbank', 'lhb', 'lhbyou'], 'ICBC Thai': ['icbc', 'icbcthai'], 'GSB': ['gsb', 'mymo', 'ออมสิน', 'ธนาคารออมสิน'],
+  'BAAC': ['baac', 'ธกส'], 'GHB': ['ghb', 'ghballgen', 'ธอส', 'อาคารสงเคราะห์'], 'iBank': ['ibank', 'ธนาคารอิสลาม'], 'MAKE': ['make', 'makebykbank'], 'Kept': ['kept', 'keptbykrungsri'],
+  'Dime!': ['dime'], 'TrueMoney': ['truemoney', 'truewallet', 'ทรูมันนี่'] };
+const bankKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9\u0E00-\u0E7F]/g, '');
+function bankLogoFor(name) {   // only a clear match: the whole name is the bank (or its app) — "Savings" or "Krungthai card" get nothing
+  const k = bankKey(name); if (!k) return '';
+  for (const b of Object.keys(BANK_ALIAS)) if (bankKey(b) === k || BANK_ALIAS[b].some(a => bankKey(a) === k)) return BANK_LOGO[b];
+  return '';
+}
+// once per account: accounts that already have a bank's name get its logo (never over a logo the user chose; they can remove it in the account's page)
+function autoBankLogos() {
+  if (settings.logosAuto) return false;
+  const lg = Object.assign({}, settings.logos || {});
+  accountNames().forEach(n => { if (!lg[n]) { const f = bankLogoFor(n); if (f) lg[n] = f; } });
+  settings = Object.assign({}, settings, { logos: lg, logosAuto: true });
+  pushSettings();
+  return true;
+}
 const setupActive = () => !!(setup && fbUser && !authGate());
 const setupSave = () => LS.set('setupState', setup);
 function setupStart() {

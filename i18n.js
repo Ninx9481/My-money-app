@@ -3,6 +3,7 @@
 const TH = {
 "How to use": "วิธีใช้",
 "Tools": "เครื่องมือ",
+"Or choose a bank": "หรือเลือกจากธนาคาร",
 "Pay from": "จ่ายจาก",
 "Colour": "สี",
 "Choose a colour": "เลือกสีเอง",
