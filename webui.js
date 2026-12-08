@@ -1222,7 +1222,7 @@
     items.forEach(it => {
       if (it === moreIt) return;
       const on = sels ? sels.indexOf(it.v) >= 0 : it.v === sel;
-      el.appendChild(h('button', { class: 'w-chip' + (on ? ' on' : ''), text: it.n, onclick: () => onpick(it.v) }));
+      el.appendChild(it.logo ? h('button', { class: 'w-chip wlg' + (on ? ' on' : ''), onclick: () => onpick(it.v) }, h('img', { src: it.logo, alt: '' }), h('span', { text: it.n })) : h('button', { class: 'w-chip' + (on ? ' on' : ''), text: it.n, onclick: () => onpick(it.v) }));
     });
     if (moreIt) {   // round chevron pinned to the right of the first row; it flips in place instead of moving below
       el.classList.add('hasmore');
@@ -1638,7 +1638,7 @@
         }
         return row;
       }
-      case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
+      case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n, logo: i.logo })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
       default: return renderMoneyRow(r, ctx);
     }
   }
