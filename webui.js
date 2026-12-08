@@ -1130,7 +1130,7 @@
 
     // three cards: balance, budget, next bill
     const total = D.bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
-    const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') },
+    const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') }, deco(),
       h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
       h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), h('span', { class: 'mas' }, lemon('sparkle', 96)));
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
@@ -1351,8 +1351,17 @@
 
   /* ---------- page-specific layouts (web only): built from the same screen model the iPhone app draws ---------- */
   const heroOf = sec => (sec.rows || []).length === 1 && sec.rows[0].type === 'hero' ? sec.rows[0] : null;
+  /* Decoration behind every yellow card: soft blobs + a dot grid, and a seasonal layer on top.
+     Add a season here: [test on today's date, class] (the class is styled as .w-deco > .s-<name> in webui.css). */
+  const SEASONS = [
+    [d => d.getMonth() === 11, 'snow']   // December, with the lemon's Santa hat
+  ];
+  function deco() {
+    const now = new Date(), s = SEASONS.find(x => x[0](now));
+    return h('span', { class: 'w-deco', 'aria-hidden': 'true' }, h('i'), s ? h('b', { class: 's-' + s[1] }) : null);
+  }
   function lemonCard(r, extra) {
-    const c = h('div', { class: 'w-lcard' + (extra && extra.cls ? ' ' + extra.cls : '') },
+    const c = h('div', { class: 'w-lcard' + (extra && extra.cls ? ' ' + extra.cls : '') }, deco(),
       h('div', { class: 'lc-m' }, h('div', { class: 'lc-s', text: r.small || '' }), r.name ? h('div', { class: 'lc-n', text: r.name }) : null, h('div', { class: 'lc-b' + (r.neg ? ' neg' : ''), text: r.big || '' }),
         r.sub ? h('span', { class: 'lc-chip', text: r.sub }) : null, extra && extra.btn ? extra.btn : null),
       extra && extra.side ? extra.side : (r.mas ? h('span', { class: 'lc-lm' }, lemon(r.mas, 64)) : null));
