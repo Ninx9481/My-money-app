@@ -643,8 +643,10 @@
     const LOY = ['2027-11-13'];
     const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const near = (list, d, before, after) => list.some(s => { const [y, m, dd] = s.split('-').map(Number); const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(y, m - 1, dd)) / 864e5); return diff >= -before && diff <= after; });
+    // a preview site (a pull request's test link) can pretend to be another day: ?lmdate=2027-04-13
+    const fake = /--/.test(location.hostname) && (location.search.match(/[?&]lmdate=(\d{4})-(\d{2})-(\d{2})/) || '');
     function today(d) {
-      d = d || new Date();
+      d = d || (fake ? new Date(+fake[1], fake[2] - 1, +fake[3]) : new Date());
       const m = d.getMonth() + 1, day = d.getDate();
       if ((m === 12 && day === 31) || (m === 1 && day <= 3)) return 'ny';
       if (m === 1 && d.getDay() === 6 && day >= 8 && day <= 14) return 'kid';     // second Saturday of January
@@ -2079,6 +2081,7 @@
     img.src = url;
   }
   function openQR() {
+    if (window.LMSTAT) window.LMSTAT.use('qr');
     const c = $c(); if (!c || !c.qr) { showToast('Please reload the page to get the latest version'); return; }
     const m = modal(L('Receive money (QR)'));
     const amt = h('input', { class: 'w-note', type: 'text', inputmode: 'decimal', placeholder: L('Amount (optional)'), autocomplete: 'off', 'aria-label': L('Amount (optional)') });
@@ -2274,6 +2277,14 @@
   // the iPhone app's native tab bar and top bar call these
   window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL,
     tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
+  // a preview site (each pull request gets one): a small tag, so it is never mistaken for the real app
+  if (/--/.test(location.hostname)) {
+    const tag = () => { if (document.getElementById('w-preview')) return; const t = document.createElement('div'); t.id = 'w-preview';
+      t.textContent = '🧪 ' + (/^th/.test(document.documentElement.lang || navigator.language || '') ? 'เวอร์ชันทดสอบ · ไม่นับสถิติ' : 'Preview · not counted');
+      t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 4px);z-index:2147483000;pointer-events:none;font:600 11px/1 system-ui,sans-serif;color:#3a2a00;background:#ffd84d;border-radius:99px;padding:5px 10px;box-shadow:0 1px 4px rgba(0,0,0,.18);opacity:.92';
+      document.body.appendChild(t); };
+    if (document.body) tag(); else document.addEventListener('DOMContentLoaded', tag);
+  }
   window.__chrome_ready = () => { const c = $c(); if (c && c.ready) c.ready(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(window.__chrome_ready, 0)); else setTimeout(window.__chrome_ready, 0);
 })();
