@@ -198,9 +198,11 @@ const saveQueue = () => LS.set('queue', queue);
 /* ================= theme ================= */
 const COLORS = { light: '#F6F3EC', dark: '#141416' };   // browser bar colours, the same as the page background
 const SKINS = { lemon: '#f5c518', mint: '#4fd1a1', peach: '#ff9a73', sky: '#62aefc', lavender: '#a58bff' };   // swatch colours for the picker
+// one look only (light): there is no dark mode any more, whatever an old setting or the device says
 function applyTheme() {
   const r = document.documentElement;
-  if (cfg.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', cfg.theme);
+  cfg.theme = 'light';
+  r.setAttribute('data-theme', 'light');
   if (SKINS[cfg.skin] && cfg.skin !== 'lemon') r.setAttribute('data-skin', cfg.skin); else r.removeAttribute('data-skin');
   $$('meta[name="theme-color"]').forEach(m => {
     if (m.dataset.media === undefined) m.dataset.media = m.getAttribute('media') || '';
@@ -1408,7 +1410,7 @@ async function receiptFlush() {
 let settingsPulled = false, tourPending = false;
 /* Preferences (theme, colours, language, first day of the week, summaries, haptics…) are kept in the account as settings.prefs,
    so signing in again or on another browser keeps them. Device-only things (Face ID, notifications, backend address) stay here. */
-const PREF_KEYS = ['theme', 'skin', 'outfit', 'lang', 'weekStart', 'sumWeek', 'sumMonth', 'haptics'];
+const PREF_KEYS = ['skin', 'outfit', 'lang', 'weekStart', 'sumWeek', 'sumMonth', 'haptics'];
 var prefsLive = false;   // true once this run has read the account's settings (var: saveCfg can run before the sync code is set up)
 const prefsPick = () => { const o = {}; PREF_KEYS.forEach(k => { if (cfg[k] !== undefined) o[k] = cfg[k]; }); return o; };
 function prefsToAccount() {
@@ -2782,7 +2784,6 @@ function openSettings(toConnect) {
 }
 function closeSettings() { if (ui.page === 'settings') { ui.leaving = true; try { goBack(); } finally { ui.leaving = false; } } }
 function markSettingsSegs() {
-  $$('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === cfg.theme));
   $$('#weekSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.ws) === cfg.weekStart));
 }
 
@@ -3336,7 +3337,6 @@ function settingsModel(colors) {
     secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people'))] });
     secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
-      { type: 'seg', id: 'theme', title: 'Theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) },
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
       { type: 'seg', id: 'week', title: 'Week starts on', plain: true, sel: String(cfg.weekStart), items: segItems([['1', 'Monday'], ['0', 'Sunday']]) }] });
     else secs.push({ rows: [{ type: 'row', id: 'sub:appearance', tap: true, title: SET_SUBS.appearance[0], value: '', vk: 'muted', chevron: 'right', light: true }] });
@@ -3363,8 +3363,6 @@ function settingsModel(colors) {
     return Object.assign({ page: 'settings:open', sections: secs }, base);
   }
   if (sub === 'appearance') {
-    secs.push({ header: { title: 'Theme' }, footer: IOS ? "Auto follows your iPhone. The iPhone status bar (clock, battery) always follows the iPhone's own appearance, so Auto keeps everything in sync." : 'Auto follows your device.',
-      rows: [{ type: 'seg', id: 'theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) }] });
     if (NATIVE) secs.push({ header: { title: 'Lemon outfit' }, footer: "Auto: dresses up for festivals (New Year, Children's Day, Chinese New Year, Valentine's Day, Songkran, Mother's Day, the vegetarian festival, Loy Krathong, Father's Day), a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.",
       rows: [{ type: 'chips', id: 'outfit', sel: cfg.outfit || 'auto', items: [['auto', 'Auto'], ['none', 'None'], ['santa', 'Santa hat'], ['party', 'Party hat'], ['scarf', 'Scarf'], ['beanie', 'Beanie'], ['headphones', 'Headphones']].map(([v, n]) => ({ v, n })) }] });
     if (NATIVE) secs.push({ header: { title: 'Colour' }, rows: [{ type: 'skins', id: 'skin', sel: cfg.skin || 'lemon', items: Object.keys(SKINS), hex: Object.fromEntries(Object.entries(SKINS).map(([k, h]) => [k, 'rgb(' + [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(', ') + ')'])) }] });
@@ -5397,10 +5395,6 @@ $('#budEdit').addEventListener('click', () => {
   renderSummary();
 });
 $('#recentMore').addEventListener('click', () => { ui.recentN += 50; renderRecent(); });
-$('#themeSeg').addEventListener('click', e => {
-  const b = e.target.closest('button[data-theme]'); if (!b) return;
-  cfg.theme = b.dataset.theme; saveCfg(); applyTheme(); markSettingsSegs(); pushChrome();
-});
 $('#weekSeg').addEventListener('click', e => {
   const b = e.target.closest('button[data-ws]'); if (!b) return;
   setWeekStart(b.dataset.ws);

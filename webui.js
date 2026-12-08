@@ -119,8 +119,7 @@
 
   /* ---------- shell ---------- */
   document.body.classList.add('webui');
-  /* light or dark follows Settings → Theme (app.js sets data-theme; none = follow the device);
-     paint the browser / home-screen status bar to match the page */
+  /* one look only: app.js always sets data-theme="light"; paint the browser / home-screen status bar to match the page */
   const BAR = { dark: '#141416', light: '#F6F3EC' };
   const syncBar = () => {
     const t = document.documentElement.getAttribute('data-theme'), sysLight = !!(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
