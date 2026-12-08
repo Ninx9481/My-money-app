@@ -586,6 +586,89 @@
   /* ---------- toast / alert ---------- */
   let toastT;
   /* ---------- the lemon: drawn the same way as the iPhone app's LemonView (124 × 110 units, origin at its centre) ---------- */
+  /* ---------- festivals: which one is on today, the lemon's outfit (and what it holds), and the card's pattern layers ----------
+     Lunar dates (Chinese New Year, vegetarian festival, Loy Krathong) change every year: add the coming years to the tables below. */
+  const FEST = (() => {
+    const f = n => Math.round(n * 100) / 100;
+    const P = (d, fill, stroke, w, extra) => `<path d="${d}" fill="${fill || 'none'}"${stroke ? ` stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"` : ''}${extra ? ' ' + extra : ''}/>`;
+    const O = (cx, cy, rx, ry, fill, stroke, w, extra) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill || 'none'}"${stroke ? ` stroke="${stroke}" stroke-width="${w}"` : ''}${extra ? ' ' + extra : ''}/>`;
+    const C = (cx, cy, r, fill, stroke, w, extra) => O(cx, cy, r, r, fill, stroke, w, extra);
+    const R = (x, y, w, hh, r, fill, stroke, sw, extra) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="${r}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}${extra ? ' ' + extra : ''}/>`;
+    const Ln = (pts, stroke, w, extra) => P('M' + pts.map(q => q.join(' ')).join(' L'), null, stroke, w, extra);
+    const Tx = (x, y, s, fill, txt) => `<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle" font-weight="700" fill="${fill}" font-family="Georgia,serif">${txt}</text>`;
+    const G = (tr, body) => `<g transform="${tr}">${body}</g>`;
+    const star4 = (cx, cy, r, fill) => { const k = r * .18; return P(`M${cx} ${f(cy - r)} Q${f(cx + k)} ${f(cy - k)} ${f(cx + r)} ${cy} Q${f(cx + k)} ${f(cy + k)} ${cx} ${f(cy + r)} Q${f(cx - k)} ${f(cy + k)} ${f(cx - r)} ${cy} Q${f(cx - k)} ${f(cy - k)} ${cx} ${f(cy - r)}Z`, fill); };
+    const heart = (cx, cy, r, fill, extra) => P(`M${cx} ${f(cy + r)} C${f(cx - r * .3)} ${f(cy + r * .55)} ${f(cx - r)} ${f(cy + r * .3)} ${f(cx - r)} ${f(cy - r * .2)} C${f(cx - r)} ${f(cy - r * .85)} ${f(cx - r * .2)} ${f(cy - r * .85)} ${cx} ${f(cy - r * .35)} C${f(cx + r * .2)} ${f(cy - r * .85)} ${f(cx + r)} ${f(cy - r * .85)} ${f(cx + r)} ${f(cy - r * .2)} C${f(cx + r)} ${f(cy + r * .3)} ${f(cx + r * .3)} ${f(cy + r * .55)} ${cx} ${f(cy + r)}Z`, fill, null, 0, extra);
+    const flower = (cx, cy, r, petal, mid, n = 5) => [...Array(n)].map((_, i) => { const a = i * 2 * Math.PI / n - Math.PI / 2; return C(f(cx + Math.cos(a) * r * .62), f(cy + Math.sin(a) * r * .62), f(r * .48), petal); }).join('') + C(cx, cy, f(r * .34), mid);
+    const drop = (cx, cy, r, fill, extra) => P(`M${cx} ${f(cy - r * 1.6)} C${f(cx + r * .3)} ${f(cy - r * .9)} ${f(cx + r)} ${f(cy - r * .2)} ${f(cx + r)} ${f(cy + r * .35)} A${r} ${r} 0 0 1 ${f(cx - r)} ${f(cy + r * .35)} C${f(cx - r)} ${f(cy - r * .2)} ${f(cx - r * .3)} ${f(cy - r * .9)} ${cx} ${f(cy - r * 1.6)}Z`, fill, null, 0, extra);
+    const burst = (cx, cy, r, col, n = 10) => [...Array(n)].map((_, i) => { const a = i * 2 * Math.PI / n; return Ln([[f(cx + Math.cos(a) * r * .35), f(cy + Math.sin(a) * r * .35)], [f(cx + Math.cos(a) * r), f(cy + Math.sin(a) * r)]], col, 2.2) + C(f(cx + Math.cos(a) * (r + 3)), f(cy + Math.sin(a) * (r + 3)), 1.4, col); }).join('');
+    const lantern = (cx, cy, s) => G(`translate(${cx} ${cy}) scale(${s})`, Ln([[0, -20], [0, -14]], '#E9B12E', 1.6) + R(-6, -14, 12, 3, 1, '#E9B12E') + O(0, 0, 13, 11, '#D8332E') + P('M-5 -10 Q-8 0 -5 10 M5 -10 Q8 0 5 10', null, 'rgba(0,0,0,.18)', 1.2) + R(-6, 10, 12, 3, 1, '#E9B12E') + Ln([[0, 13], [0, 22]], '#E9B12E', 1.6) + Ln([[-2, 22], [2, 22]], '#E9B12E', 2));
+    const krathong = (cx, cy, s) => G(`translate(${cx} ${cy}) scale(${s})`, P('M-22 0 Q0 14 22 0 L16 -4 L-16 -4Z', '#5FA35A', '#3E7A3B', 1.4) + [-14, -7, 0, 7, 14].map(x => P(`M${x - 4} -4 L${x} -14 L${x + 4} -4Z`, '#7CC46B', '#3E7A3B', 1.1)).join('') + flower(-6, -14, 5, '#FFB13B', '#E2731B') + flower(6, -14, 5, '#FFFFFF', '#F2C14E') + R(-1.2, -26, 2.4, 10, 1, '#FFF5D6') + P('M0 -33 Q3 -29 0 -26 Q-3 -29 0 -33Z', '#FF9F1C'));
+    const canna = (cx, cy, s) => G(`translate(${cx} ${cy}) scale(${s})`, [0, 72, 144, 216, 288].map(a => O(0, -8, 5, 9, '#F7C21E', null, 0, `transform="rotate(${a})" opacity=".85"`)).join('') + C(0, 0, 3, '#E9921E'));
+    const tile = (svg, w, hh, fade) => ({ tile: [svg, w, hh], fade: fade !== false });
+
+    const L = {   // [outfit worn over the head/body, what the hand holds instead of the coin (null keeps the coin), card layers, drawn behind the body]
+      ny: [P('M-16 -33 L4 -82 L22 -33Z', '#3C7BE0', '#2556A8', 2) + Ln([[-10, -44], [17, -48]], '#FFD54A', 3) + Ln([[-4, -58], [12, -61]], '#FFD54A', 3) + Ln([[1, -71], [8, -72]], '#FFD54A', 3) + star4(4, -86, 7, '#FFD54A') + R(-20, -37, 46, 7, 3.5, '#FFD54A'), null, [
+        tile(burst(40, 40, 18, '#E2554F') + burst(140, 100, 14, '#3C7BE0') + burst(100, 26, 8, '#F2A81D', 8) + burst(30, 128, 9, '#8A5BD6', 8), 180, 160),
+        tile(P('M10 20 q15 -14 22 2 t22 2 t22 2', null, '#E2554F', 2.6, 'opacity=".55"') + P('M90 90 q10 -16 20 0 t20 0 t20 0', null, '#3C7BE0', 2.6, 'opacity=".55"') + P('M20 140 q12 -12 22 0 t22 0', null, '#2FA36B', 2.6, 'opacity=".55"') + C(150, 30, 3, '#F2A81D'), 180, 170)]],
+      kid: [P('M-30 -28 C-30 -60 30 -60 30 -28Z', '#3C7BE0', '#2556A8', 2) + P('M-10 -55 C-6 -40 -6 -34 -8 -28 L8 -28 C6 -34 6 -40 10 -55Z', '#FFD54A') + P('M-30 -28 C-30 -60 30 -60 30 -28Z', 'none', '#2556A8', 2) + R(-34, -32, 68, 7, 3.5, '#E2554F') + Ln([[0, -57], [0, -66]], '#3A3A3A', 2.4) + O(-10, -67, 10, 3.2, '#E2554F', '#A8322C', 1.2) + O(10, -67, 10, 3.2, '#2FA36B', '#1F7048', 1.2) + C(0, -67, 2.4, '#3A3A3A'),
+        G('translate(47 14) rotate(-35)', R(-4.5, -16, 9, 28, 2, '#E2554F', '#A8322C', 1.4) + R(-4.5, -6, 9, 12, 0, 'rgba(255,255,255,.75)') + Ln([[-4.5, -6], [4.5, -6]], '#A8322C', 1) + Ln([[-4.5, 6], [4.5, 6]], '#A8322C', 1) + P('M-4.5 -16 L0 -26 L4.5 -16Z', '#F4C9A8', '#A8322C', 1.2) + P('M-1.6 -22.6 L0 -26 L1.6 -22.6Z', '#A8322C')), [
+        tile(P('M20 30 l10 -12 l8 14 l10 -14 l8 14', null, '#E2554F', 3, 'opacity=".45"') + P('M100 100 c10 -20 30 10 20 20 s-30 0 -10 -20', null, '#3C7BE0', 3, 'opacity=".45"') + P('M40 130 h30', null, '#2FA36B', 4, 'opacity=".45"') + P('M140 40 l6 6 m0 -6 l-6 6', null, '#8A5BD6', 3, 'opacity=".55"'), 180, 160)]],
+      cny: [P('M-32 -26 C-32 -60 32 -60 32 -26Z', '#2B2B2B', '#111', 2) + Ln([[0, -58], [0, -27]], 'rgba(255,255,255,.15)', 1.5) + R(-34, -33, 68, 8, 4, '#D8332E', '#A51F1C', 1.2) + C(0, -61, 5, '#D8332E', '#A51F1C', 1.4),
+        G('translate(47 20) rotate(-12)', R(-11, -15, 22, 30, 3, '#D8332E', '#A51F1C', 1.6) + P('M-11 -8 L0 -1 L11 -8', null, '#A51F1C', 1.4) + C(0, 5, 6, '#F2C64C') + Tx(0, 8.8, 9, '#D8332E', '福')), [
+        tile(lantern(40, 50, 1.1) + lantern(130, 110, .85), 170, 170)]],
+      val: [O(0, -50, 16, 4, 'none', '#FFD54A', 2.6),
+        P('M47 22 C 50 6, 52 -6, 55 -18', null, '#3E7A3B', 2.6) + P('M51 2 q9 -8 15 -3 q-7 8 -15 3z', '#5FA35A') + C(56, -27, 10, '#E0364F', '#A51F36', 1.4) + P('M56 -33 a5 5 0 1 1 -4 9 a3 3 0 1 1 5 -3', null, '#A51F36', 1.8), [
+        tile(heart(30, 30, 9, '#F24566', 'opacity=".55"') + heart(120, 70, 7, '#fff', 'opacity=".9"') + heart(70, 125, 6, '#F24566', 'opacity=".45"') + heart(150, 140, 4, '#fff') + C(100, 20, 2, '#F24566'), 170, 160)],
+        // wings sit behind the body
+        P('M-44 -12 C-70 -30 -86 -20 -82 -4 C-92 0 -88 14 -74 12 C-76 22 -60 22 -46 8Z', '#fff', '#E9A0AE', 1.8) + P('M44 -12 C70 -30 86 -20 82 -4 C92 0 88 14 74 12 C76 22 60 22 46 8Z', '#fff', '#E9A0AE', 1.8)],
+      sk: [[...Array(9)].map((_, i) => { const t = i / 8; return flower(f(-40 + 80 * t), f(18 + 64 * t * (1 - t)), 7.5, ['#F28AB2', '#FF9A57', '#fff'][i % 3], '#FFD54A'); }).join(''),
+        G('rotate(-18 54 8)', R(40, 0, 30, 11, 5, '#FF9A57', '#C9652B', 1.4) + C(52, -4, 7, '#4BA3E3', '#2A78B5', 1.4) + R(44, 9, 7, 12, 3, '#FF9A57', '#C9652B', 1.4) + R(68, 3, 8, 5, 2, '#FFD54A')) + drop(84, -12, 3.4, '#4BA3E3') + drop(90, -24, 2.6, '#4BA3E3') + C(78, -28, 1.8, '#4BA3E3'), [
+        tile(flower(35, 35, 16, '#F28AB2', '#FFD54A') + flower(125, 95, 13, '#4BA3E3', '#fff') + flower(60, 135, 10, '#FF9A57', '#fff') + P('M95 20 q10 -12 22 -4 q-8 14 -22 4z', '#5FA35A', null, 0, 'opacity=".7"') + P('M140 150 q10 -12 22 -4 q-8 14 -22 4z', '#5FA35A', null, 0, 'opacity=".7"'), 170, 170)]],
+      mom: [flower(-30, -32, 8, '#fff', '#F2D46A') + flower(-40, -22, 6.5, '#fff', '#F2D46A') + flower(-20, -40, 6, '#fff', '#F2D46A') + P('M-46 -34 q-6 -8 2 -12 q4 6 -2 12z', '#7CC46B'), null, [
+        tile(flower(35, 35, 13, '#fff', '#F2D46A') + flower(125, 90, 10, '#fff', '#F2D46A') + flower(60, 130, 8, '#fff', '#F2D46A') + P('M85 30 q10 -10 18 -2 q-8 10 -18 2z', '#7CC46B', null, 0, 'opacity=".6"'), 170, 160)]],
+      jay: ['',
+        Ln([[48, 30], [55, -50]], '#9B7A3A', 2.6) + P('M54 -48 L83 -44 L81 -12 L52 -16Z', '#F7D21E', '#D8332E', 1.6) + Tx(67, -22, 18, '#D8332E', '齋'), [
+        tile(Tx(30, 40, 22, 'rgba(216,51,46,.3)', '齋') + Tx(100, 100, 22, 'rgba(216,51,46,.3)', '齋'), 140, 130)]],
+      loy: ['', krathong(56, 14, .9), [
+        { big: krathong(222, 168, 1.1) + P('M180 182 q14 -6 28 0 t28 0 t28 0 t28 0 t28 0 t28 0', null, '#fff', 2, 'opacity=".7"') + P('M200 194 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0', null, '#fff', 2, 'opacity=".5"') + C(260, 60, 2, '#fff') + C(340, 50, 2.4, '#fff') },
+        tile(C(30, 30, 9, 'rgba(255,190,60,.25)') + C(30, 30, 3, '#FFB32E') + C(120, 80, 7, 'rgba(255,190,60,.25)') + C(120, 80, 2.4, '#FFB32E') + C(70, 130, 8, 'rgba(255,255,255,.4)') + C(70, 130, 2.6, '#fff') + C(150, 140, 2, '#FFB32E'), 170, 160)]],
+      dad: [P('M-12 20 L0 26 L12 20 L8 30 L-8 30Z', '#fff', '#D9D9D9', 1.2) + P('M-4 26 L4 26 L5 31 L-5 31Z', '#2556A8') + P('M-5 31 L5 31 L7 46 L0 52 L-7 46Z', '#3C7BE0', '#2556A8', 1.2) + Ln([[-4, 37], [5, 34]], 'rgba(255,255,255,.6)', 1.6), null, [
+        tile(canna(35, 40, 1) + canna(120, 110, .75), 170, 160)]]
+    };
+
+    // lunar dates: [Chinese New Year], [vegetarian festival first day], [Loy Krathong]
+    const CNY = ['2027-02-06', '2028-01-26', '2029-02-13', '2030-02-03', '2031-01-23', '2032-02-11'];
+    const JAY = ['2027-09-30'];
+    const LOY = ['2027-11-13'];
+    const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const near = (list, d, before, after) => list.some(s => { const [y, m, dd] = s.split('-').map(Number); const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(y, m - 1, dd)) / 864e5); return diff >= -before && diff <= after; });
+    function today(d) {
+      d = d || new Date();
+      const m = d.getMonth() + 1, day = d.getDate();
+      if ((m === 12 && day === 31) || (m === 1 && day <= 3)) return 'ny';
+      if (m === 1 && d.getDay() === 6 && day >= 8 && day <= 14) return 'kid';     // second Saturday of January
+      if (near(CNY, d, 2, 0)) return 'cny';                                          // วันจ่าย · วันไหว้ · วันเที่ยว
+      if (m === 2 && day === 14) return 'val';
+      if (m === 4 && day >= 13 && day <= 15) return 'sk';
+      if (m === 8 && day === 12) return 'mom';
+      if (near(JAY, d, 0, 8)) return 'jay';                                          // nine days
+      if (near(LOY, d, 0, 0)) return 'loy';
+      if (m === 12 && day === 5) return 'dad';
+      if (m === 12) return 'xmas';
+      return '';
+    }
+    const enc = s => 'url("data:image/svg+xml,' + encodeURIComponent(s).replace(/'/g, '%27') + '")';
+    return {
+      today,
+      wear: id => (L[id] || [])[0] || '',
+      hold: id => (L[id] || [])[1] || null,
+      back: id => (L[id] || [])[3] || '',
+      layers: id => (L[id] ? L[id][2] : []).map(x => x.tile
+        ? h('b', { class: 's-tile' + (x.fade ? ' fade' : ''), style: 'background-image:' + enc(`<svg xmlns="http://www.w3.org/2000/svg" width="${x.tile[1]}" height="${x.tile[2]}">${x.tile[0]}</svg>`) + ';background-size:' + x.tile[1] + 'px ' + x.tile[2] + 'px' })
+        : h('b', { class: 's-big', html: '<svg viewBox="0 0 360 200" preserveAspectRatio="xMaxYMid slice">' + x.big + '</svg>' }))
+    };
+  })();
   function rgbOf(c) {
     c = String(c || '').trim();
     let m = c.match(/^#([0-9a-f]{3,8})$/i);
@@ -668,22 +751,23 @@
     const arm = mood === 'wave'
       ? '<g class="lm-wave">' + path('M46 6 Q56 -2 58 -14', null, limb, 5) + '</g>'
       : path('M45 6 Q53 13 48 20', null, limb, 5);
-    const coinHeld = mood === 'wave' ? '' : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
+    const fest = (o.outfit || 'auto') === 'auto' && !o.celebrate ? FEST.today() : '';
+    const coinHeld = mood === 'wave' ? '' : (fest && FEST.hold(fest)) ? FEST.hold(fest) : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
     const body = 'M-54 0 C-54 -5 -50 -9 -45 -11 C-39 -31 -20 -40 0 -40 C20 -40 39 -31 45 -11 C50 -9 54 -5 54 0 C54 5 50 9 45 11 C39 31 20 40 0 40 C-20 40 -39 31 -45 11 C-50 9 -54 5 -54 0Z';
     const shade = path('M-45 11 C-39 31 -20 40 0 40 C20 40 39 31 45 11 C30 26 -30 26 -45 11Z', '#E9B92C', null, 0, null, 'opacity=".55"');
     const leaf = line([[0, -39], [3, -47]], leafS, 3) + path('M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44Z', leafF, leafS, 2.2) + line([[6, -44], [21, -51]], leafS, 1.6);
     // outfit: drawn last so it sits over the leaf and the face
     const brand = o.brand || '#5a9ef2', brandD = shadeC(brand, .78);
     let acc = o.outfit || 'auto';
-    if (acc === 'auto') acc = o.celebrate ? 'party' : (new Date().getMonth() === 11 ? 'santa' : 'none');
-    let wear = '';
+    if (acc === 'auto') acc = o.celebrate ? 'party' : fest === 'xmas' ? 'santa' : 'none';
+    let wear = fest && fest !== 'xmas' ? FEST.wear(fest) : '';
     if (acc === 'santa') wear = path('M-30 -27 C-28 -64 16 -80 38 -56 C42 -44 34 -34 31 -27Z', '#E33338', '#A31A24', 2) + rrect(-35, -36, 70, 13, 6.5, '#fff', '#D9D9D9', 1.5) + oval(40, -55, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
     else if (acc === 'party') wear = path('M-14 -33 L5 -76 L18 -33Z', '#F56B99', '#C7386B', 2) + line([[-9, -43], [13, -48]], 'rgba(255,255,255,.85)', 2.4) + line([[-3, -57], [10, -60]], 'rgba(255,255,255,.85)', 2.4) + star(5, -78, 6, gold);
     else if (acc === 'beanie') wear = path('M-33 -24 C-35 -52 -16 -60 0 -60 C16 -60 35 -52 33 -24Z', brand, brandD, 2) + rrect(-36, -33, 72, 13, 6.5, brandD, shadeC(brand, .62), 1.5) + oval(0, -62, 6.5, 6.5, '#fff', '#D9D9D9', 1.5);
     else if (acc === 'scarf') wear = line([[26, 30], [36, 56]], brandD, 11) + line([[26, 30], [36, 56]], brand, 8) + path('M-42 17 Q0 52 42 17', null, brandD, 12) + path('M-42 17 Q0 52 42 17', null, brand, 9) + path('M-30 27 Q0 45 30 27', null, 'rgba(255,255,255,.55)', 1.8);
     else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
     const legs = path('M-15 36 L-17 49', null, limb, 5, 'lm-legl') + path('M15 36 L17 49', null, limb, 5, 'lm-legr');   // two legs, so they can swing
-    const inner = legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
+    const inner = (fest && fest !== 'xmas' ? FEST.back(fest) : '') + legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
       oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face + coinHeld + arm + extras + wear;
     const zz = mood === 'sleepy' ? '' : '<g class="lm-zz"><text x="52" y="-44" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="20" fill="' + edge + '">z</text><text x="62" y="-54" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="14" fill="' + edge + '">z</text></g>';
     return '<svg class="lm' + (o.celebrate ? ' cele' : '') + '" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true">' + zz + '<g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
@@ -1351,14 +1435,10 @@
 
   /* ---------- page-specific layouts (web only): built from the same screen model the iPhone app draws ---------- */
   const heroOf = sec => (sec.rows || []).length === 1 && sec.rows[0].type === 'hero' ? sec.rows[0] : null;
-  /* Decoration behind every yellow card: soft blobs + a dot grid, and a seasonal layer on top.
-     Add a season here: [test on today's date, class] (the class is styled as .w-deco > .s-<name> in webui.css). */
-  const SEASONS = [
-    [d => d.getMonth() === 11, 'snow']   // December, with the lemon's Santa hat
-  ];
+  /* Decoration behind every yellow card: soft blobs + a dot grid, and the festival's pattern on top (snow in December). */
   function deco() {
-    const now = new Date(), s = SEASONS.find(x => x[0](now));
-    return h('span', { class: 'w-deco', 'aria-hidden': 'true' }, h('i'), s ? h('b', { class: 's-' + s[1] }) : null);
+    const id = FEST.today();
+    return h('span', { class: 'w-deco', 'aria-hidden': 'true' }, h('i'), id === 'xmas' ? h('b', { class: 's-snow' }) : FEST.layers(id));
   }
   function lemonCard(r, extra) {
     const c = h('div', { class: 'w-lcard' + (extra && extra.cls ? ' ' + extra.cls : '') }, deco(),
