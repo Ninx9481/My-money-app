@@ -350,7 +350,7 @@ const TH = {
 "Scarf": "ผ้าพันคอ",
 "Beanie": "หมวกไหมพรม",
 "Headphones": "หูฟัง",
-"Auto: a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.": "อัตโนมัติ: หมวกซานต้าในเดือนธันวาคม และหมวกปาร์ตี้เมื่อถึงเป้า ส่วนผ้าพันคอ หมวกไหมพรม และหูฟังจะเป็นสีตามธีมที่เลือก",
+"Auto: dresses up for festivals (New Year, Children's Day, Chinese New Year, Valentine's Day, Songkran, Mother's Day, the vegetarian festival, Loy Krathong, Father's Day), a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.": "อัตโนมัติ: แต่งตัวตามเทศกาล (ปีใหม่ วันเด็ก ตรุษจีน วาเลนไทน์ สงกรานต์ วันแม่ กินเจ ลอยกระทง วันพ่อ) หมวกซานต้าในเดือนธันวาคม และหมวกปาร์ตี้เมื่อถึงเป้า ส่วนผ้าพันคอ หมวกไหมพรม และหูฟังจะเป็นสีตามธีมที่เลือก",
 "Appearance": "การแสดงผล",
 "Auto": "อัตโนมัติ",
 "Light": "สว่าง",

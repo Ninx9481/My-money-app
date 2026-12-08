@@ -3275,7 +3275,7 @@ function settingsModel(colors) {
   if (sub === 'appearance') {
     secs.push({ header: { title: 'Theme' }, footer: IOS ? "Auto follows your iPhone. The iPhone status bar (clock, battery) always follows the iPhone's own appearance, so Auto keeps everything in sync." : 'Auto follows your device.',
       rows: [{ type: 'seg', id: 'theme', plain: true, sel: cfg.theme, items: segItems([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) }] });
-    if (NATIVE) secs.push({ header: { title: 'Lemon outfit' }, footer: 'Auto: a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.',
+    if (NATIVE) secs.push({ header: { title: 'Lemon outfit' }, footer: "Auto: dresses up for festivals (New Year, Children's Day, Chinese New Year, Valentine's Day, Songkran, Mother's Day, the vegetarian festival, Loy Krathong, Father's Day), a Santa hat in December and a party hat when you reach a goal. The scarf, beanie and headphones follow your colour.",
       rows: [{ type: 'chips', id: 'outfit', sel: cfg.outfit || 'auto', items: [['auto', 'Auto'], ['none', 'None'], ['santa', 'Santa hat'], ['party', 'Party hat'], ['scarf', 'Scarf'], ['beanie', 'Beanie'], ['headphones', 'Headphones']].map(([v, n]) => ({ v, n })) }] });
     if (NATIVE) secs.push({ header: { title: 'Colour' }, rows: [{ type: 'skins', id: 'skin', sel: cfg.skin || 'lemon', items: Object.keys(SKINS), hex: Object.fromEntries(Object.entries(SKINS).map(([k, h]) => [k, 'rgb(' + [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(', ') + ')'])) }] });
     secs.push({ header: { title: 'Language' }, rows: [{ type: 'seg', id: 'lang', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) }] });
