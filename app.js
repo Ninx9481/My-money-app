@@ -4030,7 +4030,11 @@ function balanceSections() {
    Shown once, right after "Create account". Every page can be skipped, and "Skip all" leaves at once. People who sign in to an existing
    account never see it. It is drawn with the same screen-model rows as the other native pages. */
 const SETUP_STEPS = () => IOS ? ['acc', 'open', 'pp', 'notif', 'face', 'done'] : ['acc', 'open', 'pp', 'done'];   // the web has no reminders or Face ID
-const SETUP_BANKS = ['KBank', 'SCB', 'Krungthai', 'Bangkok Bank', 'Krungsri', 'ttb', 'UOB', 'CIMB Thai', 'KKP', 'LH Bank', 'ICBC Thai', 'GSB', 'BAAC', 'GHB', 'iBank', 'TrueMoney'];   // English names in both languages; new accounts only (the first-run setup)
+const SETUP_BANKS = ['KBank', 'SCB', 'Krungthai', 'Bangkok Bank', 'Krungsri', 'ttb', 'UOB', 'CIMB Thai', 'KKP', 'LH Bank', 'ICBC Thai', 'GSB', 'BAAC', 'GHB', 'iBank', 'MAKE', 'Kept', 'Dime!', 'TrueMoney'];   // English names in both languages; new accounts only (the first-run setup)
+// logo files shipped with the app (bank-*.png next to index.html); a new account that picks one of these gets it as that account's logo
+const BANK_LOGO = { 'KBank': 'bank-kbank.png', 'SCB': 'bank-scb.png', 'Krungthai': 'bank-ktb.png', 'Bangkok Bank': 'bank-bbl.png', 'Krungsri': 'bank-krungsri.png', 'ttb': 'bank-ttb.png', 'UOB': 'bank-uob.png',
+  'CIMB Thai': 'bank-cimb.png', 'KKP': 'bank-kkp.png', 'LH Bank': 'bank-lhb.png', 'ICBC Thai': 'bank-icbc.png', 'GSB': 'bank-gsb.png', 'BAAC': 'bank-baac.png', 'GHB': 'bank-ghb.png', 'iBank': 'bank-ibank.png',
+  'MAKE': 'bank-make.png', 'Kept': 'bank-kept.png', 'Dime!': 'bank-dime.png', 'TrueMoney': 'bank-truemoney.png' };
 const setupActive = () => !!(setup && fbUser && !authGate());
 const setupSave = () => LS.set('setupState', setup);
 function setupStart() {
@@ -4053,7 +4057,8 @@ function setupFinish() {
 }
 function setupApplyAccounts() {
   if (!setup.acc.length) return;   // skipped: the two sample accounts stay
-  settings = Object.assign({}, settings, { accounts: setup.acc.slice() });
+  const lg = Object.assign({}, settings.logos || {}); setup.acc.forEach(n => { if (BANK_LOGO[n]) lg[n] = BANK_LOGO[n]; });
+  settings = Object.assign({}, settings, { accounts: setup.acc.slice(), logos: lg });
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
@@ -4126,7 +4131,7 @@ function setupModel(colors) {
     title = S('Where’s your money?', 'เงินของคุณอยู่ที่ไหน'); mood = 'smile';
     sub = S('Pick the banks and wallets you use. Cash is already included.', 'เลือกธนาคารหรือกระเป๋าเงินที่คุณใช้ เงินสดมีให้แล้ว');
     const base = SETUP_BANKS;
-    const items = base.concat(setup.acc.filter(a => !base.includes(a))).map(v => ({ v, n: v }));
+    const items = base.concat(setup.acc.filter(a => !base.includes(a))).map(v => ({ v, n: v, logo: BANK_LOGO[v] || '' }));
     secs.push({ rows: [{ type: 'chips', id: 'sacc', sels: setup.acc, items }] });
     secs.push({ footer: S('Type a name and press Done to add it. Skip to start with two sample accounts.', 'พิมพ์ชื่อแล้วกดเสร็จสิ้นเพื่อเพิ่ม ถ้าข้าม จะมีบัญชีตัวอย่างให้สองบัญชี'),
       rows: [{ type: 'field', id: 'scustom', commit: true, title: '', placeholder: S('Add another, e.g. Savings', 'เพิ่มชื่ออื่น เช่น ออมทรัพย์'), value: '' }] });
