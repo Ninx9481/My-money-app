@@ -1534,3 +1534,12 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-deco > .s-tile, #webui .w-deco > .s-big { position: absolute; inset: 0; width: 100%; height: 100%; }
 #webui .w-deco > .s-tile.fade { -webkit-mask-image: linear-gradient(100deg, rgba(0,0,0,.25) 20%, #000 65%); mask-image: linear-gradient(100deg, rgba(0,0,0,.25) 20%, #000 65%); }
 #webui .w-deco > .s-big svg { width: 100%; height: 100%; display: block; }
+
+/* festival patterns that move: drift right or float up by exactly one tile, so the loop has no seam */
+#webui .w-deco > .s-tile.mv-r { animation: wdecoR var(--dur, 24s) linear infinite; }
+#webui .w-deco > .s-tile.mv-u { animation: wdecoU var(--dur, 16s) linear infinite; }
+@keyframes wdecoR { from { background-position: 0 0; } to { background-position: var(--tw) 0; } }
+@keyframes wdecoU { from { background-position: 0 0; } to { background-position: 0 calc(-1 * var(--th)); } }
+/* Loy Krathong: a darker, evening card */
+#webui .w-deco > .s-dim { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(120,66,0,.30), rgba(70,36,10,.30)); }
+@media (prefers-reduced-motion: reduce) { #webui .w-deco > .s-tile.mv-r, #webui .w-deco > .s-tile.mv-u { animation: none; } }
