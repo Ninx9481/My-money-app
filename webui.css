@@ -969,6 +969,24 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-week .wd small { font-size: 10px; color: var(--muted); white-space: nowrap; }
 #webui .w-week .wd.today small { color: #3A3520; }
 #webui .w-week .wf { display: flex; }
+/* the week strip opens into a month calendar */
+#webui .w-week.tap { cursor: pointer; }
+#webui .w-week .grab { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: var(--muted); padding-top: 2px; background: none; border: 0; font-family: inherit; cursor: pointer; }
+#webui .w-week .grab i { width: 30px; height: 4px; border-radius: 9px; background: var(--line2); }
+#webui .w-cal { row-gap: 2px; }
+#webui .w-cal .ch { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }
+#webui .w-cal .ch b { font-size: 16px; font-weight: 700; }
+#webui .w-cal .nav { display: flex; gap: 6px; }
+#webui .w-cal .nav button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+#webui .w-cal .nav button:disabled { opacity: .3; cursor: default; }
+#webui .w-cal .wk { font-size: 10.5px; font-weight: 600; color: var(--faint); text-align: center; padding-bottom: 2px; }
+#webui .w-cal .wd { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+#webui .w-cal .wd.sel { box-shadow: inset 0 0 0 2px var(--text); }
+#webui .w-cal .cs { grid-column: 1 / -1; display: flex; justify-content: space-around; text-align: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+#webui .w-cal .cs span { display: flex; flex-direction: column; }
+#webui .w-cal .cs b { font-size: 15px; } #webui .w-cal .cs small { font-size: 11px; color: var(--muted); }
+#webui .w-hc.bud .sw-pg .tl { font-size: 11.5px; font-weight: 600; opacity: .85; }
+#webui .w-hc.bud .sw-pg .tl.neg { color: var(--exp, #C9744A); opacity: 1; }
 #webui .w-hgrid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px; }
 #webui .w-hgrid .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 #webui .w-hc { position: relative; overflow: hidden; border: 0; text-align: left; border-radius: 24px; padding: 14px; color: #1B1B1F; display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: pointer; font: inherit; }

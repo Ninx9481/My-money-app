@@ -137,7 +137,7 @@ window.LMDATA = () => {
     subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
-    budget: budgets().total, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
+    budget: budgets().total, weekBudget: budgets().week, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
     baht, money
   };
 };
@@ -702,10 +702,10 @@ function hbRow(name, v, max, cls) {
   return `<div class="brk"><div class="h"><span>${esc(name)}</span><span>${baht(v)}</span></div><div class="track"><i class="${cls}" style="width:${w}%"></i></div></div>`;
 }
 
-/* ---- monthly budget ---- */
+/* ---- monthly budget (plus one optional weekly limit for all spending: settings.budgets.week) ---- */
 function budgets() {
   const b = settings.budgets || {};
-  return { total: Number(b.total) || 0, cats: (b.cats && typeof b.cats === 'object') ? b.cats : {}, roll: (b.roll && typeof b.roll === 'object') ? b.roll : {} };
+  return { total: Number(b.total) || 0, week: Number(b.week) || 0, cats: (b.cats && typeof b.cats === 'object') ? b.cats : {}, roll: (b.roll && typeof b.roll === 'object') ? b.roll : {} };
 }
 /* Rollover: for a category (or '__total__') with the carry-over switch on, what is left of its limit — or the overspend, as a negative —
    moves into the next month. settings.budgets.roll[key] = the month it was switched on ('YYYY-MM'); the carry is replayed month by month from there
@@ -1144,20 +1144,24 @@ function budgetNames() {
 }
 function renderBudget(exp, expSum) {
   const card = $('#budgetCard');
-  card.hidden = ui.range !== 'month';
+  card.hidden = ui.range !== 'month' && ui.range !== 'week';
   if (card.hidden) return;
   const b = budgets();
   $('#budEdit').textContent = ui.budEdit ? 'Done' : 'Set budget';
   if (ui.budEdit) {
     const row = (label, key, val) => `<div class="brow"><div class="mid"><div class="t">${esc(label)}</div></div>
       <input class="open-in" type="text" inputmode="decimal" autocomplete="off" placeholder="No limit" data-bud="${esc(key)}" value="${val || ''}" aria-label="Monthly budget for ${esc(label)}"></div>`;
-    $('#budBody').innerHTML = row('Total (all spending)', '__total__', b.total) + budgetNames().map(n => row(n, n, b.cats[n])).join('');
+    $('#budBody').innerHTML = row('Total (all spending)', '__total__', b.total) + row('Weekly (all spending)', '__week__', b.week) + budgetNames().map(n => row(n, n, b.cats[n])).join('');
     $('#budHint').textContent = 'Monthly limits in baht. Leave a field empty for no limit.';
     return;
   }
   const spentBy = {};
   xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
   const rows = [];
+  if (ui.range === 'week') {
+    $('#budBody').innerHTML = b.week ? progHTML('This week', expSum, b.week) : '<div class="empty">No weekly budget yet</div>';
+    $('#budHint').textContent = ''; return;
+  }
   const ymv = (() => { const q = periodOf(ui.range, ui.anchor); return q.y + '-' + pad(q.m + 1); })();
   if (b.total) rows.push(progHTML('Total', expSum, b.total + budCarry('__total__', ymv, b)));
   Object.keys(b.cats).forEach(k => { if (Number(b.cats[k]) > 0) rows.push(progHTML(k, spentBy[k] || 0, Number(b.cats[k]) + budCarry(k, ymv, b))); });
@@ -1166,15 +1170,15 @@ function renderBudget(exp, expSum) {
 }
 function commitBudget() {
   const cats = {};
-  let total = 0;
+  let total = 0, week = 0;
   $$('#budBody input[data-bud]').forEach(i => {
     const raw = (ui.budDraft && i.dataset.bud in ui.budDraft) ? ui.budDraft[i.dataset.bud] : i.value;   // the iPhone app keeps typed values in budDraft
     const v = parseAmount(raw);
-    if (i.dataset.bud === '__total__') total = v; else if (v > 0) cats[i.dataset.bud] = v;
+    if (i.dataset.bud === '__total__') total = v; else if (i.dataset.bud === '__week__') week = v; else if (v > 0) cats[i.dataset.bud] = v;
   });
   const roll = {}, rd = ui.budRoll || budgets().roll;
   Object.keys(rd).forEach(k => { if (k === '__total__' ? total > 0 : cats[k] > 0) roll[k] = rd[k]; });
-  settings = Object.assign({}, settings, { budgets: { total, cats, roll } });
+  settings = Object.assign({}, settings, { budgets: { total, week, cats, roll } });
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
@@ -3187,20 +3191,25 @@ function summaryModel(colors) {
   }
 
   /* monthly budget */
-  if (ui.range === 'month') {
+  if (ui.range === 'month' || ui.range === 'week') {
     const b = budgets();
-    const head = { title: 'Monthly budget', action: { id: 'bud', title: ui.budEdit ? 'Done' : 'Set budget' } };
+    const head = { title: ui.range === 'week' && !ui.budEdit ? 'Weekly budget' : 'Budget', action: { id: 'bud', title: ui.budEdit ? 'Done' : 'Set budget' } };
     if (ui.budEdit) {
       const draftOf = (key, val) => key in ui.budDraft ? ui.budDraft[key] : (val ? String(val) : '');
       const field = (label, key, val) => ({ type: 'field', id: 'bud:' + key, title: label, kbd: 'decimal', value: draftOf(key, val), placeholder: 'No limit' });
-      secs.push({ header: head, footer: 'Monthly limits in baht. Leave a field empty for no limit.',
-        rows: [field('Total (all spending)', '__total__', b.total)].concat(budgetNames().map(n => field(n, n, b.cats[n]))) });
+      secs.push({ header: head, footer: 'Limits in baht. Leave a field empty for no limit. The weekly limit is for all spending, and Home shows how much you can still spend today.',
+        rows: [field('Monthly total (all spending)', '__total__', b.total), field('Weekly total (all spending)', '__week__', b.week)].concat(budgetNames().map(n => field(n, n, b.cats[n]))) });
       const th0 = curLang() === 'th', rd = ui.budRoll || b.roll;
       const limited = ['__total__'].concat(budgetNames()).filter(k => parseAmount(draftOf(k, k === '__total__' ? b.total : b.cats[k])) > 0);
       if (limited.length) secs.push({ header: { title: th0 ? 'ยกยอดไปเดือนถัดไป' : 'Carry over' },
         footer: th0 ? 'เปิดแล้ว งบที่เหลือ (หรือที่ใช้เกิน) ของเดือนนี้จะยกไปบวกหรือลบกับงบเดือนถัดไป เริ่มนับจากเดือนที่เปิด'
           : 'When on, what is left (or overspent) this month moves into next month’s budget, starting from the month you switch it on.',
         rows: limited.map(k => ({ type: 'switch', id: 'broll:' + k, title: k === '__total__' ? (th0 ? 'รวม (ใช้จ่ายทั้งหมด)' : 'Total (all spending)') : k, on: !!rd[k] })) });
+    } else if (ui.range === 'week') {
+      const pct = b.week > 0 ? expSum / b.week : 0, left = b.week - expSum;
+      secs.push(b.week ? { header: head, rows: [{ type: 'bar', title: 'This week', value: baht(expSum) + ' / ' + baht(b.week), w: Math.min(pct, 1), k: pct > 1 ? 'over' : pct >= 0.8 ? 'warn' : 'ok',
+        mas: 'budget', note: Math.round(pct * 100) + '% used · ' + (left >= 0 ? baht(left) + ' left' : baht(-left) + ' over') }] }
+        : { header: head, footer: 'Tap “Set budget” to add a weekly limit for all spending.', rows: [{ type: 'empty', text: 'No weekly budget yet', mascot: 'smile' }] });
     } else {
       const spentBy = {};
       xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); spentBy[k] = (spentBy[k] || 0) + t.amount; });
