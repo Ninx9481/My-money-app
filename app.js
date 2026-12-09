@@ -3663,6 +3663,18 @@ function showBalanceDetail(key) {
 function debtsList() { return Array.isArray(settings.debts) ? settings.debts : []; }
 const r2 = n => Math.round(n * 100) / 100;
 const pkey = n => String(n || '').trim().toLowerCase();
+// each person's picture (webui.js draws it with avatars.js): { k: 1 for Jonna Kids, s: another seed } in settings.peopleAv, keyed by pkey; synced with the rest of Settings
+window.LMPAV = n => { const c = (settings.peopleAv || {})[pkey(n)] || {}; return { seed: c.s || pkey(n), kids: !!c.k }; };
+function setPersonAv(o) {
+  const k = pkey(o.name); if (!k) return;
+  const all = Object.assign({}, settings.peopleAv || {}), c = Object.assign({}, all[k] || {});
+  if (o.reset) { delete c.s; }
+  if (o.kids != null) { if (o.kids) c.k = 1; else delete c.k; }
+  if (o.seed) c.s = String(o.seed).slice(0, 60);
+  if (Object.keys(c).length) all[k] = c; else delete all[k];
+  settings = Object.assign({}, settings, { peopleAv: all });
+  pushSettings(); sync();
+}
 const ME = '__me__';
 function saveDebts(arr) {
   settings = Object.assign({}, settings, { debts: arr });
@@ -4923,6 +4935,7 @@ function screenAction(kind, v) {
   if (ui.page === 'txn' && !(lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
   if (lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
+  if (kind === 'pav') { setPersonAv(o); render(); return; }
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
   if (ui.page === 'import') { meowAction(kind, v); return; }

@@ -14,6 +14,7 @@
   const isTh = () => typeof window.curLang === 'function' && window.curLang() === 'th';
   // words only the iPhone app's Swift code had (not part of the JS string table)
   const LOC = {
+    'Grown-up': 'ผู้ใหญ่', 'Kid': 'เด็ก', 'New face': 'สุ่มหน้าใหม่', 'Back to the first face': 'กลับไปหน้าแรก', 'Change picture': 'เปลี่ยนรูป',
     'Show as list': 'แสดงเป็นลิสต์', 'Show as tiles': 'แสดงเป็นการ์ด',
     'Currency': 'สกุลเงิน', 'Getting today’s rate…': 'กำลังดึงเรตวันนี้…', 'No rate yet. Tap to set it.': 'ยังไม่มีเรต แตะเพื่อตั้งเอง', 'set by you': 'ตั้งเอง',
     'Type the amount in this currency. It is saved in baht at the day’s rate.': 'ใส่ยอดเป็นสกุลนี้ แอปจะบันทึกเป็นเงินบาทตามเรตของวันนั้น', 'Exchange rate': 'อัตราแลกเปลี่ยน',
@@ -1709,7 +1710,7 @@
     const pg = String(model.page || ''), hero = heroOf(sec), secs = model.sections || [], rows = sec.rows || [];
     if (hero && pg.indexOf('person-') === 0) {
       const name = (document.querySelector('.w-top h1') || {}).textContent || pg.slice(7);
-      return h('section', { class: 'w-sec w-pcenter' }, h('span', { class: 'pav', style: 'background:' + pastel(name), text: initialOf(name) }),
+      return h('section', { class: 'w-sec w-pcenter' }, personAv('button', 'pav', name, { 'aria-label': L('Change picture'), onclick: () => openAvPicker(name) }),
         h('div', { class: 'ps', text: hero.small || '' }), h('div', { class: 'pb' + (hero.neg ? ' neg' : ''), text: hero.big || '' }), hero.sub ? h('div', { class: 'pu', text: hero.sub }) : null);
     }
     if (hero && pg === 'txn') {
@@ -1754,7 +1755,7 @@
     if (hero && pg === 'debts') {
       const owed = secs.flatMap(x => x.rows || []).filter(r => String(r.id || '').indexOf('p:') === 0 && r.vk === 'income');
       const btn = h('button', { class: 'lc-btn', text: L('Split bill'), onclick: () => send('screen', 'action', 'add') });
-      const side = h('div', { class: 'lc-col' }, owed.slice(0, 3).map(r => h('button', { class: 'cav', style: 'background:' + pastel(r.title), 'aria-label': r.title, text: initialOf(r.title), onclick: () => send('screen', 'row', r.id) })),
+      const side = h('div', { class: 'lc-col' }, owed.slice(0, 3).map(r => personAv('button', 'cav', r.title, { 'aria-label': r.title, onclick: () => send('screen', 'row', r.id) })),
         h('button', { class: 'cav add', 'aria-label': L('Add'), onclick: () => send('screen', 'action', 'add') }, svg('plus', false, 20)));
       return lemonCard(hero, { btn, side });
     }
@@ -1786,6 +1787,31 @@
   const bankAv = (cls, name, logo, bg) => logo
     ? h('span', { class: cls + ' lg', style: 'background:#fff' }, h('img', { src: logo, alt: '' }))
     : h('span', { class: cls, style: 'background:' + bg + ';--tav-bg:' + bg, text: initialOf(name) });
+  // a person's picture: a DiceBear face (Jonna, or Jonna Kids) drawn on this device from the name, or the person's own pick; initials until avatars.js has loaded
+  const avCfg = name => (window.LMPAV ? window.LMPAV(name) : null) || { seed: String(name || '').trim().toLowerCase(), kids: false };
+  const fillAv = el => {
+    const name = el.getAttribute('data-avn'), c = avCfg(name);
+    if (window.LMAvatar) { el.innerHTML = window.LMAvatar.svg(c.seed, c.kids); el.classList.add('has-av'); }
+    else el.textContent = initialOf(name);
+  };
+  const personAv = (tag, cls, name, extra) => { const el = h(tag, Object.assign({ class: cls + ' p-av', style: 'background:' + pastel(name), 'data-avn': name }, extra || {})); fillAv(el); return el; };
+  window.addEventListener('lmavatar', () => document.querySelectorAll('[data-avn]').forEach(fillAv));
+  // tap the picture on a person's page: grown-up or kid, or another face
+  function openAvPicker(name) {
+    const c = avCfg(name), pick = v => { close(); send('screen', 'pav', Object.assign({ name }, v)); setTimeout(() => document.querySelectorAll('[data-avn]').forEach(fillAv), 30); };   // the page model does not change, so redraw the faces here
+    const ov = h('div', { class: 'w-avpick-ov', onclick: e => { if (e.target === ov) close(); } });
+    const close = () => ov.remove();
+    const face = (kids, seed) => h('span', { class: 'fc', html: window.LMAvatar ? window.LMAvatar.svg(seed, kids) : '' });
+    const nextSeed = c.seed + '·' + Math.random().toString(36).slice(2, 7);
+    ov.appendChild(h('div', { class: 'w-avpick', role: 'dialog' },
+      h('div', { class: 'hd', text: name }),
+      h('div', { class: 'opts' },
+        h('button', { class: 'op' + (!c.kids ? ' on' : ''), onclick: () => pick({ kids: false }) }, face(false, c.seed), h('span', { text: L('Grown-up') })),
+        h('button', { class: 'op' + (c.kids ? ' on' : ''), onclick: () => pick({ kids: true }) }, face(true, c.seed), h('span', { text: L('Kid') }))),
+      h('button', { class: 'w-btn', onclick: () => pick({ seed: nextSeed }) }, L('New face')),
+      h('button', { class: 'lk', onclick: () => pick({ reset: true }) }, L('Back to the first face'))));
+    (document.getElementById('webui') || document.body).appendChild(ov);
+  }
   const SET_IC = { 'sub:account': 'ik_user', 'sub:accounts': 'ik_bank', 'sub:cards': 'ik_card', 'sub:open': 'ik_start', 'sub:pay': 'ik_pay', 'sub:expense': 'ik_down', 'sub:income': 'ik_up',
     'sub:travel': 'ik_route', 'sub:merchants': 'ik_shop', 'sub:people': 'ik_people', 'sub:fare': 'ik_train', 'sub:tax': 'ik_tax', 'sub:backup': 'ik_save', 'sub:connect': 'ik_link', 'sub:appearance': 'ik_palette' };
   const DCOL = ['#93C9A9', '#E2A587', '#BEB4DF', '#9BB0E0', '#E6CF7A', '#DDB0C4'];
@@ -1894,7 +1920,7 @@
           h('span', { class: 'va ' + fmtVk(r.vk), text: r.value || '' }))));
       } else if (isPeople) {
         card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
-          h('span', { class: 'fav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
+          personAv('span', 'fav', r.title),
           h('span', { class: 'fn', text: r.title }), h('span', { class: 'fv ' + fmtVk(r.vk), text: r.value }), r.vk === 'income' ? h('span', { class: 'fb' }, svg('bell', false, 14)) : null)));
       } else if (isNw) {
         const plain = rows.filter(r => r.type === 'row'), nw = plain[plain.length - 1], parts = plain.slice(0, -1), chart = rows.find(r => r.type === 'chart');
@@ -2044,9 +2070,10 @@
     const row = h('div', { class: 'w-row' + (r.tap ? ' tap' : '') });
     const inner = [];
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
-    if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
+    if (ctx.model && ctx.model.page === 'settings:people' && r.type === 'row' && r.title) inner.push(personAv('span', 'ic tile owe', r.title));
+    else if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
     else if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
-    else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(h('span', { class: 'ic tile owe', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
+    else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(SET_IC[id] ? h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title) }, svg(SET_IC[id], false, 17)) : h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
     else if (ctx.model && r.type === 'row' && ctx.model.page === 'settings:accounts') inner.push(h('span', { class: 'ic tile dl', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
     else if (!ctx.edit && r.value != null && !r.chevron && r.title && !r.light) {
@@ -2172,7 +2199,7 @@
     inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^\d.,]/g, ''); rng.value = String(Math.round(Number(inp.value) || 0)); paint(); send('screen', 'field', { id, v: inp.value }); });
     rng.addEventListener('input', () => { inp.value = rng.value === '0' ? '' : rng.value; paint(); send('screen', 'field', { id, v: inp.value }); });
     paint();
-    return h('div', { class: 'w-share' }, h('div', { class: 'shh' }, h('span', { class: 'av', style: 'background:' + pastel(name), text: initialOf(name) }), h('span', { class: 'nm', text: name }), h('span', { class: 'bt', text: '฿' }), inp), rng);
+    return h('div', { class: 'w-share' }, h('div', { class: 'shh' }, personAv('span', 'av', name), h('span', { class: 'nm', text: name }), h('span', { class: 'bt', text: '฿' }), inp), rng);
   }
   function renderField(r) {
     const id = r.id || '';
