@@ -1649,3 +1649,12 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-main[data-page="recent"] .w-sec.mini > .w-sec-h .tr { font-size: 12.5px; font-weight: 500; }
 #webui .w-main[data-page="recent"] .w-row .ti { font-size: 14.5px; }
 #webui .w-main[data-page="recent"] .w-row .su { font-size: 12.5px; }
+
+/* Balance: room under each section title; a tiles / list switch next to it */
+#webui .w-sec.bal > .w-sec-h { margin-bottom: 2px; padding-bottom: 12px; align-items: center; }
+#webui .w-blist .w-row { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#webui .w-blist .tav { width: 36px; height: 36px; flex: none; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; color: var(--ink, #2B2552); overflow: hidden; }
+#webui .w-blist .va { font-weight: 700; font-variant-numeric: tabular-nums; }
+#webui .w-sec-tools { display: inline-flex; align-items: center; gap: 6px; }
+#webui .w-vt { width: 32px; height: 32px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted2, var(--muted)); cursor: pointer; padding: 0; }
+#webui .w-vt .wi { display: inline-flex; }
