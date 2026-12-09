@@ -1969,7 +1969,7 @@
         h('button', { class: 'w-btn' + (r.glass ? ' g' : '') + (r.style === 'danger' ? ' danger' : ''), text: r.title || '', onclick: () => send('screen', 'button', id) }));
       case 'seg': {
         const el = seg((r.items || []).map(i => ({ v: i.v, n: i.n })), r.sel, v => send('screen', 'seg', { id, v }), r.plain ? 'plain' : '');
-        if (r.title) return h('div', { class: 'w-segrow labeled' }, h('span', { class: 'sl', text: L(r.title) }), el);
+        if (r.title) return h('div', { class: 'w-segrow labeled' + (isTh() ? '' : ' stack') }, h('span', { class: 'sl', text: L(r.title) }), el);   // English words are longer: the label goes above, the choices take the full width
         return h('div', { class: 'w-segrow' + (r.plain ? ' plain' : '') }, el);
       }
       case 'nav': return h('div', { class: 'w-nav' },
