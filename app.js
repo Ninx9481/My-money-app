@@ -4191,7 +4191,9 @@ let pxBusy = false;
 const pxData = () => (LS.get('prices', null) || {}).data || null;
 async function pricesFetch(force) {
   const have = LS.get('prices', null);
-  if (pxBusy || (!force && have && Date.now() - have.got < 3 * 3600000)) return;
+  // every 3 hours; every 10 minutes while a symbol someone holds has no price yet (a new one waits for the job's next run)
+  const P = have && have.data, missing = assetsList().some(a => a.kind === 'stock' && a.sym && !(P && P.stocks && P.stocks[a.sym]));
+  if (pxBusy || (!force && have && Date.now() - have.got < (missing ? 600000 : 3 * 3600000))) return;
   pxBusy = true;
   try {
     const j = await fetchJson(fsBase() + 'prices/latest', { cache: 'no-store' }, 12000);
