@@ -108,7 +108,7 @@ body.webui { margin: 0; background: var(--bg); color: var(--text); overflow: hid
 .w-donut .ld { stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: .8; }
 .w-donut .ib { fill-opacity: .16; stroke-width: 1.5; }
 .w-donut .dsl.sel .ib { fill-opacity: .32; stroke-width: 2.5; }
-.w-donut text { font-family: inherit; dominant-baseline: central; fill: var(--text); } .w-donut .ie, .w-donut .ct, .w-donut .cn, .w-donut .cp { text-anchor: middle; }
+.w-donut text { font-family: inherit; dominant-baseline: central; fill: var(--text); } .w-donut .ie, .w-donut .pc, .w-donut .ct, .w-donut .cn, .w-donut .cp { text-anchor: middle; }
 .w-donut .ie { font-size: 16px; }
 .w-donut .pc { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .w-donut .ct { font-size: 11.5px; fill: var(--muted); }
