@@ -986,6 +986,16 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-cal .cs span { display: flex; flex-direction: column; }
 #webui .w-cal .cs b { font-size: 15px; } #webui .w-cal .cs small { font-size: 11px; color: var(--muted); }
 #webui .w-calpage.still { animation: none; }
+/* a plain table (Summary → Year: month by month) */
+#webui .w-table { background: var(--card); padding: 6px 12px; font-variant-numeric: tabular-nums; font-size: 13px; }
+#webui .w-table .tr { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr .8fr; gap: 4px; align-items: center; width: 100%; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: right; }
+#webui .w-table button.tr { cursor: pointer; }
+#webui .w-table .tr span:first-child { text-align: left; font-weight: 600; }
+#webui .w-table .th { color: var(--muted); font-size: 11.5px; font-weight: 600; border-bottom-color: var(--line2); }
+#webui .w-table .tr.cur { background: #FFF7D6; border-radius: 10px; }
+#webui .w-table .tr.neg span:nth-child(4) { color: var(--exp, #C9744A); }
+#webui .w-table .tr.tot { border-bottom: 0; border-top: 1.5px solid var(--text); font-weight: 700; }
+#webui .w-table .tr span:nth-child(2) { color: var(--inc, #3E9466); }
 /* search filters on the entries page */
 #webui .w-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 10px; margin-top: 8px; -webkit-overflow-scrolling: touch; }
 #webui .w-filters::-webkit-scrollbar { display: none; }

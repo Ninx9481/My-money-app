@@ -127,6 +127,12 @@ window.LMTOUR = {
     if (fbUser) sync();
   }
 };
+// Bills and card statements by date. card: an installment that goes onto a card (not a payment of its own); stmt: a card bill to pay
+function dueList() {
+  return sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', card: onCard(x) ? 1 : 0, monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) }))
+      .concat(cardsList().map(c => ({ c, st: cardStatus(c) })).filter(k => k.st.billed > 0 && k.st.due).map(k => ({ name: k.c.name, amt: k.st.billed, days: k.st.dueIn, next: ymd(k.st.due), cat: '', card: 0, stmt: 1, monthly: 0 })))
+      .sort((a, b) => a.next.localeCompare(b.next));
+}
 // read-only snapshot for the web dashboard widgets (webui.js)
 window.LMDATA = () => {
   const mp = maps();
@@ -134,7 +140,7 @@ window.LMDATA = () => {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
       travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img })),
-    subs: sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) })),
+    subs: dueList(),
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
     budget: budgets().total, weekBudget: budgets().week, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
@@ -519,6 +525,10 @@ async function removeTx(id) {
   });
   sync();
 }
+
+/* ================= category groups: everyday / fixed / special / savings (settings.catGroups = { category: group }) ================= */
+const GROUPS = [['flex', 'Everyday'], ['fixed', 'Fixed'], ['special', 'Special'], ['save', 'Savings']];
+const groupOf = name => { const g = (settings.catGroups || {})[name]; return GROUPS.some(x => x[0] === g) ? g : 'flex'; };
 
 /* ================= tags: words that start with # in an entry's note (#japan, #ทริปเชียงใหม่) ================= */
 const tagsOf = s => (String(s || '').match(/#[^\s#.,!?()\[\]{}"'“”]+/g) || []).map(x => x.toLowerCase());
@@ -2246,7 +2256,7 @@ async function scheduleReminders() {
     const now = Date.now();
     summaryNotifs(now).forEach(n => out.push(n));
     if (cfg.notify) subsList().forEach(x => {
-      if (x.remind < 0 || isInc(x)) return;      // the Add page asks about income on the day; no notification for it
+      if (x.remind < 0 || isInc(x) || onCard(x)) return;      // the Add page asks about income on the day; installments on a card are paid with the card's bill
       let d = parseYmd(x.next);
       const step = x.cycle === 'year' ? 12 : 1, count = isCard(x) ? x.plan.length : (x.cycle === 'year' ? 3 : 12);
       for (let k = 0; k < count; k++) {
@@ -2368,12 +2378,40 @@ function dueText(days, next) {
 }
 const subAcc = v => v === CASH_KEY ? 'Cash' : (tn(acctLabel(v)) || 'Account');
 const sortedSubs = () => subsList().slice().sort((a, b) => a.next.localeCompare(b.next));
-const dueSubs = () => sortedSubs().filter(x => x.remind >= 0 && daysUntil(x.next) <= x.remind);
+const dueSubs = () => sortedSubs().filter(x => !onCard(x) && x.remind >= 0 && daysUntil(x.next) <= x.remind);
 
 const isInc = x => x.kind === 'income';      // a recurring income (salary, rent you receive…) lives in Bills too, but money comes in
 const subKind = x => isInc(x) ? 'income' : (x.kind === 'card' && Array.isArray(x.plan) && x.plan.length > 0) ? 'card' : (x.kind === 'bill' ? 'bill' : 'sub');
 const isCard = x => x.kind === 'card' && Array.isArray(x.plan) && x.plan.length > 0;
 const curAmt = x => isCard(x) ? x.plan[0] : x.amount;
+/* An installment plan on a credit card is never paid on its own: on its date each month the installment goes onto the card as
+   spending (an expense entry on the card), so it lands in that card's bill and is paid with the card. */
+const onCard = x => isCard(x) && isCardAcct(x.acc);
+function postCardPlans() {
+  const today = todayStr(), have = new Set(tx.map(t => t.id)), added = [];
+  let subs = subsList(), changed = false;
+  subs = subs.map(x => {
+    if (!onCard(x) || x.next > today) return x;
+    let y = Object.assign({}, x, { plan: x.plan.slice() });
+    while (y.plan.length && y.next <= today) {
+      const id = 'inst-' + y.id + '-' + y.next;   // the same id on every device, so a plan posted elsewhere is not posted twice
+      if (!have.has(id)) {
+        const t = { id, date: y.next, type: 'expense', amount: y.plan[0], method: 'card', account: y.acc, category: y.cat || NONE, sub: '', note: y.name,
+                    travel: 0, createdAt: new Date().toISOString() };
+        tx.push(t); queue.push({ op: 'add', tx: t }); added.push(t); have.add(id);
+      }
+      y.plan.shift();
+      y.next = ymd(addMonthsDom(parseYmd(y.next), 1, y.dom || parseYmd(y.next).getDate()));
+      if (y.plan.length) y.amount = y.plan[0];
+    }
+    changed = true;
+    return y.plan.length ? y : null;
+  }).filter(Boolean);
+  if (!changed) return false;
+  if (added.length) saveTx();
+  saveSubs(subs);
+  return true;
+}
 function renderSubs() {
   const list = sortedSubs();
   const monthly = list.filter(x => !isInc(x)).reduce((s, x) => s + (isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)), 0);
@@ -2425,18 +2463,10 @@ function saveSubs(arr) {
 
 function payTap(id) {
   const x = subsList().find(q => q.id === id); if (!x) return;
-  if (x.kind === 'bill') openPayBill(id); else if (isCard(x) && isCardAcct(x.acc)) openPayInst(id); else payNow(id);
+  if (onCard(x)) { const c = cardsList().find(k => cardKey(k) === x.acc); if (c) payCard(c.id); return; }   // paid with the card's bill
+  if (x.kind === 'bill') openPayBill(id); else payNow(id);
 }
-/* An installment on a credit card (Spaylater …) is paid from a bank account or cash: money leaves that account, the card's used amount drops by one
-   installment, and the entry reads as a payment to the card (category = card name, note = the item). */
-function openPayInst(id) {
-  const x = subsList().find(q => q.id === id); if (!x) return;
-  const names = accountNames(), last = LS.get('lastInstAcc', '') || ui.account;
-  pf = { id, inst: true, name: x.name, card: acctLabel(x.acc), est: curAmt(x), amount: String(curAmt(x)), date: todayStr(),
-         acc: (last === CASH_KEY || names.includes(last)) ? last : (names[0] || CASH_KEY) };
-  formSession++; pushChrome();
-}
-function payNow(id, amtOv, dateOv, accOv) {
+function payNow(id, amtOv, dateOv) {
   const x = subsList().find(q => q.id === id); if (!x) return;
   const amt = amtOv > 0 ? amtOv : curAmt(x);
   const t = {
@@ -2444,11 +2474,6 @@ function payNow(id, amtOv, dateOv, accOv) {
     method: x.acc === CASH_KEY ? 'cash' : 'account', account: x.acc === CASH_KEY ? '' : x.acc,
     category: x.cat || NONE, sub: '', note: x.name, travel: 0, createdAt: new Date().toISOString()
   };
-  if (accOv && isCard(x) && isCardAcct(x.acc)) {   // paid from a bank account / cash, as a payment to the card
-    t.method = accOv === CASH_KEY ? 'cash' : 'account'; t.account = accOv === CASH_KEY ? '' : accOv;
-    t.category = acctLabel(x.acc); t.note = x.name;
-    LS.set('lastInstAcc', accOv);
-  }
   tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); statAdd('bill');
   const nextD = addMonthsDom(parseYmd(x.next), x.cycle === 'year' ? 12 : 1, x.dom || parseYmd(x.next).getDate());
   if (isCard(x)) {
@@ -2467,7 +2492,7 @@ function payNow(id, amtOv, dateOv, accOv) {
 }
 
 /* ---------- Today card (Add page, iPhone): what is due today or late, with Approve / Tomorrow ---------- */
-const todayItems = () => NATIVE ? sortedSubs().filter(x => x.remind >= 0 && daysUntil(x.next) <= 0) : [];
+const todayItems = () => NATIVE ? sortedSubs().filter(x => !onCard(x) && x.remind >= 0 && daysUntil(x.next) <= 0) : [];
 function todayModel() {
   const th = curLang() === 'th', all = todayItems();
   return { today: all.slice(0, 3).map(x => ({ id: x.id, title: x.name, amt: (isInc(x) ? '+' : '') + baht(curAmt(x)), inc: isInc(x),
@@ -2558,15 +2583,6 @@ function openPayBill(id) {
   formSession++; pushChrome();
 }
 function payForm() {
-  if (pf.inst) {
-    const names = accountNames(), items = names.map(n => ({ v: n, n })).concat([{ v: CASH_KEY, n: 'Cash' }]);
-    return { page: 'form-pay-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [
-      { header: { title: 'Pay ' + pf.card + ': ' + pf.name }, footer: 'The money leaves the account you choose. ' + pf.card + ' used amount goes down by this payment.',
-        rows: [{ type: 'field', id: 'pamt', big: true, kbd: 'decimal', value: pf.amount, placeholder: '0.00' }] },
-      { header: { title: 'Pay from' }, rows: [{ type: 'chips', id: 'pacc', sel: pf.acc, items }] },
-      { rows: [{ type: 'date', id: 'pdate', title: 'Paid on', value: pf.date }] }
-    ] };
-  }
   return { page: 'form-pay-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [
     { header: { title: 'Actual amount' }, footer: 'Estimate was ' + baht(pf.est) + '. Next month’s estimate becomes this amount.', rows: [{ type: 'field', id: 'pamt', big: true, kbd: 'decimal', value: pf.amount, placeholder: '0.00' }] },
     { rows: [{ type: 'date', id: 'pdate', title: 'Paid on', value: pf.date }] }
@@ -2576,12 +2592,11 @@ const pfComplete = () => !!pf && parseAmount(pf.amount) > 0;
 function pfAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
   if (kind === 'field') { if (o.id === 'pamt') pf.amount = numOnly(String(o.v)); else if (o.id === 'pdate') pf.date = String(o.v); }
-  else if (kind === 'chip' && o.id === 'pacc') { pf.acc = String(o.v); formSession++; }
 }
 function paySheetAction() {
   if (!pfComplete()) { pf = null; pushChrome(); return; }
   const f = pf; pf = null;
-  payNow(f.id, parseAmount(f.amount), f.date, f.inst ? f.acc : '');
+  payNow(f.id, parseAmount(f.amount), f.date);
 }
 
 /* editor */
@@ -3193,6 +3208,7 @@ function topSections(exp) {
   return [{ header: { title: 'Top shops' }, rows: [{ type: 'seg', id: 'topm', plain: true, sel: mode, items: segItems([['total', 'Total'], ['count', 'Most visits'], ['big', 'Biggest']]) }] }, { rows }];
 }
 
+const kb = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? sg + (a / 1e6).toFixed(1) + 'M' : a >= 1000 ? sg + (a / 1000).toFixed(1) + 'k' : sg + Math.round(a); };   // short numbers for the year table
 function summaryModel(colors) {
   const p = periodOf(ui.range, ui.anchor);
   const inRange = tx.filter(t => t.date >= p.s && t.date <= p.e);
@@ -3234,6 +3250,49 @@ function summaryModel(colors) {
         rows: [{ type: 'chart', buckets: ms.map(m => ({ l: F_M.format(m.d), e: m.e, i: m.i, cur: m.cur, tip: `${full(m)} · Spent ${baht(m.e)} · Income ${baht(m.i)}` })) }]
           .concat(ms.slice().reverse().filter(m => m.i || m.e).map(m => ({ type: 'row', title: F_M.format(m.d), sub: (th ? 'รายรับ ' : 'Income ') + baht(m.i) + ' · ' + (th ? 'รายจ่าย ' : 'Expenses ') + baht(m.e), value: (m.net > 0 ? '+' : '') + baht(m.net), vk: m.net < 0 ? 'neg' : '' }))) });
     }
+  }
+
+  /* the year as a table: a row per month (income, spent, left, % kept) */
+  if (ui.range === 'year') {
+    const rows = [], tot = { i: 0, e: 0 };
+    for (let m = 0; m < 12; m++) {
+      const pre = p.y + '-' + pad(m + 1), d = new Date(p.y, m, 1);
+      if (pre > todayStr().slice(0, 7)) break;
+      const i = sum(inc.filter(t => t.date.startsWith(pre))), e = sum(exp.filter(t => t.date.startsWith(pre)));
+      tot.i += i; tot.e += e;
+      rows.push({ cells: [F_M.format(d), kb(i), kb(e), kb(i - e), i > 0 ? Math.round((i - e) / i * 100) + '%' : '–'], k: pre === todayStr().slice(0, 7) ? 'cur' : (i - e < 0 ? 'neg' : ''), id: 'ym:' + pre });
+    }
+    if (rows.length && (tot.i || tot.e)) {
+      rows.push({ cells: ['Total', kb(tot.i), kb(tot.e), kb(tot.i - tot.e), tot.i > 0 ? Math.round((tot.i - tot.e) / tot.i * 100) + '%' : '–'], k: 'tot' });
+      secs.push({ header: { title: 'Month by month' }, footer: 'Kept = what is left of the income that month. Tap a month to open it.',
+        rows: [{ type: 'table', cols: ['Month', 'Income', 'Spent', 'Left', 'Kept'], rows }] });
+    }
+  }
+
+  /* spending by group, against your usual month, and against your income */
+  if (ui.range === 'month' && exp.length) {
+    const g = {}; xp(exp).forEach(t => { const k = t.travel ? groupOf(TRAVEL) : groupOf(tn(t.category)); g[k] = (g[k] || 0) + t.amount; });
+    const parts = GROUPS.filter(x => g[x[0]]).map(x => [x[1], g[x[0]]]);
+    if (parts.length) { const tot = sum(xp(exp)); secs.push({ header: { title: 'By group' }, footer: Object.keys(settings.catGroups || {}).length ? '' : 'Every category starts in Everyday. Set the groups in Settings → Category groups.',
+      rows: [{ type: 'stack', parts: compParts(parts, tot).map(q => ({ n: q.name, v: baht(q.v), pct: q.pct, c: q.other ? -1 : q.ci, f: q.v })) }] }); }
+    const rows = [];
+    const prev = [1, 2, 3].map(k => { const d = new Date(p.y, p.m - k, 1), pre = d.getFullYear() + '-' + pad(d.getMonth() + 1); return sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(pre))); }).filter(v => v > 0);
+    if (prev.length) {
+      const avg = prev.reduce((a, v) => a + v, 0) / prev.length;
+      rows.push({ type: 'row', title: cur ? 'So far, against a usual month' : 'Against a usual month', sub: 'Usual month ' + baht(Math.round(avg)) + ' (average of ' + prev.length + (prev.length === 1 ? ' month before)' : ' months before)'),
+        value: Math.round(expSum / avg * 100) + '%' });
+    }
+    if (incSum > 0) rows.push({ type: 'row', title: 'Of your income', sub: 'Spent ' + Math.round(expSum / incSum * 100) + '% · kept ' + Math.max(0, Math.round((incSum - expSum) / incSum * 100)) + '%', value: baht(Math.max(0, incSum - expSum)), vk: incSum - expSum < 0 ? 'neg' : 'income' });
+    if (rows.length) secs.push({ header: { title: 'How this month compares' }, rows });
+  }
+
+  /* tags used in this period */
+  {
+    const tg = {}, n = {};
+    inRange.filter(t => t.type === 'expense').forEach(t => tagsOf(t.note).forEach(x => { tg[x] = (tg[x] || 0) + t.amount; n[x] = (n[x] || 0) + 1; }));
+    const keys = Object.keys(tg).sort((a, b) => tg[b] - tg[a]);
+    if (keys.length) secs.push({ header: { title: 'Tags' }, footer: 'Spending with a #tag in the note. Tap a tag to see its entries.',
+      rows: keys.slice(0, 8).map(x => ({ type: 'row', id: 'tag:' + x, tap: true, title: x, sub: n[x] + (n[x] === 1 ? ' entry' : ' entries'), value: baht(tg[x]), chevron: 'right' })) });
   }
 
   /* monthly budget */
@@ -3329,7 +3388,7 @@ function summaryModel(colors) {
 const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['merchants', 'Shops & apps'], ['people', 'People']];
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
-  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
+  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
 const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
@@ -3346,8 +3405,8 @@ const HELP = [
     b: ['Choose Travel, then a travel type such as MRT, BTS or Airport Link. A "Calculate train fare" button appears.\n• Pick the start and end station. The fare follows the published tables.\n• Tap "Use this fare" to fill in the amount and note.\n• Set your passenger type (General, Student or Senior) for each system in Settings → Fare type.\n• Forgot your discount card today? Tick "No discount card today" to use the regular fare.',
         'เลือก เดินทาง แล้วเลือกประเภท เช่น MRT, BTS หรือแอร์พอร์ตลิงก์ จะมีปุ่ม "คำนวณค่าโดยสารรถไฟฟ้า"\n• เลือกสถานีต้นทางและปลายทาง ราคาเป็นไปตามตารางที่ประกาศ\n• กด "ใช้ค่าโดยสารนี้" เพื่อเติมจำนวนเงินและโน้ตให้\n• ตั้งประเภทผู้โดยสาร (บุคคลทั่วไป นักเรียน หรือผู้สูงอายุ) แยกตามระบบได้ที่ ตั้งค่า → ประเภทผู้โดยสาร\n• วันไหนลืมบัตรส่วนลด ติ๊ก "วันนี้ไม่มีบัตรส่วนลด" เพื่อคิดราคาปกติ'] },
   { id: 'bills', t: ['Bills and subscriptions', 'บิลและสมาชิก'],
-    b: ['The Bills tab keeps your regular payments: bills, subscriptions and card installments.\n• Add one with its amount and due day.\n• When you pay, mark it paid. You can enter the real amount for that month.\n• Items that are due soon show up on the Add page.',
-        'แท็บ Bills เก็บรายการที่จ่ายเป็นประจำ ทั้งบิล สมาชิก และผ่อนบัตร\n• เพิ่มรายการพร้อมจำนวนเงินและวันครบกำหนด\n• ตอนจ่ายให้กดว่าจ่ายแล้ว และใส่ยอดจริงของเดือนนั้นได้\n• รายการที่ใกล้ครบกำหนดจะแจ้งไว้ที่หน้า Add'] },
+    b: ['The Bills tab keeps your regular payments: bills, subscriptions and card installments.\n• Add one with its amount and due day.\n• When you pay, mark it paid. You can enter the real amount for that month.\n• Card installments go onto the card by themselves each month and are paid with the card’s bill.\n• Items that are due soon show up on the Add page.',
+        'แท็บ Bills เก็บรายการที่จ่ายเป็นประจำ ทั้งบิล สมาชิก และผ่อนบัตร\n• เพิ่มรายการพร้อมจำนวนเงินและวันครบกำหนด\n• ตอนจ่ายให้กดว่าจ่ายแล้ว และใส่ยอดจริงของเดือนนั้นได้\n• ค่างวดผ่อนบัตรจะลงบนบัตรให้เองทุกเดือน แล้วจ่ายพร้อมบิลบัตร\n• รายการที่ใกล้ครบกำหนดจะแจ้งไว้ที่หน้า Add'] },
   { id: 'debts', t: ['Debts and splitting bills', 'หนี้และการหารบิล'],
     b: ['The Debts tab tracks money you lend, borrow or split.\n• Add a person, then record that you lent, borrowed or split a bill.\n• Switch between By person and By item.\n• Record each payment back until it is settled.',
         'แท็บ Debts ใช้ติดตามเงินที่ให้ยืม ยืม หรือหารกัน\n• เพิ่มบุคคล แล้วบันทึกว่าให้ยืม ยืม หรือหารบิล\n• สลับดูได้ทั้งตามคน (By person) และตามรายการ (By item)\n• บันทึกการจ่ายคืนทีละครั้งจนเคลียร์ครบ'] },
@@ -3389,7 +3448,7 @@ function settingsModel(colors) {
     const nOpen = Object.keys(openingMap()).filter(k => Number(openingMap()[k])).length;
     const cnt = key => String((draft[key] || []).length);
     secs.push({ header: { title: 'Accounts & money' }, rows: [nav('accounts', cnt('accounts')), nav('cards', String(cardsList().length || '')), nav('open', nOpen ? String(nOpen) : ''), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : '')] });
-    secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people'))] });
+    secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people')), nav('groups', '')] });
     secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
@@ -3407,6 +3466,11 @@ function settingsModel(colors) {
     }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
+  }
+  if (sub === 'groups') {
+    secs.push({ footer: 'Put each expense category in a group. Summary → Month shows how much went to each group. Savings means money you set aside (a savings account, a fund…).',
+      rows: settings.expense.map(x => parseItem(x).name).concat([TRAVEL]).map(n => ({ type: 'seg', id: 'grp:' + n, title: n, plain: true, sel: groupOf(n), items: segItems(GROUPS) })) });
+    return Object.assign({ page: 'settings:groups', sections: secs }, base);
   }
   if (sub === 'open') {
     const op = openingMap();
@@ -4119,7 +4183,7 @@ function homeModel(colors) {
   const hi = th ? (hr < 12 ? 'อรุณสวัสดิ์' : hr < 18 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
   const first = String(profileName() || '').trim().split(/\s+/)[0];
   const bal = balances(), total = bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
-  const nx = sortedSubs()[0], nd = nx ? daysUntil(nx.next) : 0;
+  const nx = dueList().filter(x => !x.card)[0], nd = nx ? nx.days : 0;
   const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
   const mp = maps();
   const todays = tx.filter(t => t.date === today).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -4131,7 +4195,7 @@ function homeModel(colors) {
     { rows: [{ type: 'spend', id: 'h:sum', pages: [
       { k: weekBudget ? (th ? 'งบเหลือสัปดาห์นี้' : 'Budget left this week') : (th ? 'ใช้ไปสัปดาห์นี้' : 'Spent this week'), v: B(weekBudget ? weekBudget - weekSpent : weekSpent), neg: weekBudget > 0 && weekSpent > weekBudget, bars: bars(days) },
       { k: budget > 0 ? (th ? 'งบเหลือเดือนนี้' : 'Budget left this month') : (th ? 'ใช้ไปเดือนนี้' : 'Spent this month'), v: B(budget > 0 ? budget - monthSpent : monthSpent), neg: budget > 0 && monthSpent > budget, bars: bars(mdays) }] }] },
-    { rows: [nx ? { type: 'row', id: 'h:subs', tap: true, icon: 'sf:calendar@3', title: nx.name, sub: dueTxt(nd), value: B(curAmt(nx)), caption: '', ck: nd < 0 ? 'over' : (nd <= 3 ? 'soon' : '') }
+    { rows: [nx ? { type: 'row', id: 'h:subs', tap: true, icon: 'sf:calendar@3', title: nx.name, sub: dueTxt(nd), value: B(nx.amt), caption: '', ck: nd < 0 ? 'over' : (nd <= 3 ? 'soon' : '') }
       : { type: 'row', id: 'h:subs', tap: true, icon: 'sf:calendar@3', title: th ? 'ยังไม่มีบิลใกล้ครบกำหนด' : 'Nothing due soon', sub: 'Bills', value: '—' }] },
     { rows: [{ type: 'quick', items: [
       { id: 'h:add', icon: 'plus', title: 'Add', y: true },
@@ -4356,7 +4420,7 @@ function screenModel() {
     const cards = cardsList().map(c => ({ c, st: cardStatus(c) }));
     const list = tab === 'all' ? all : all.filter(x => subKind(x) === tab);
     const eom = ymd(new Date(todayDate().getFullYear(), todayDate().getMonth() + 1, 0));
-    const dueNow = list.filter(x => x.next <= eom);
+    const dueNow = list.filter(x => x.next <= eom && !onCard(x));   // an installment on a card is paid in that card's bill, so it is counted there
     const cardDue = (tab === 'all') ? cards.filter(k => k.st.billed > 0 && k.st.due && ymd(k.st.due) <= eom) : [];
     const total = tab === 'card' ? cards.reduce((a, k) => a + Math.max(k.st.used, 0), 0) : tab === 'income' ? dueNow.reduce((a, x) => a + curAmt(x), 0)
       : dueNow.filter(x => !isInc(x)).reduce((a, x) => a + curAmt(x), 0) + cardDue.reduce((a, k) => a + k.st.billed, 0);   // income is money in, so it is not part of what is due
@@ -4375,12 +4439,15 @@ function screenModel() {
     const small = tab === 'bill' ? 'Bills due this month' : tab === 'sub' ? 'Subscriptions due this month' : tab === 'card' ? 'Owed on credit cards' : tab === 'income' ? 'Income expected this month' : 'Due this month';
     const label = x => { const k = subKind(x); if (k === 'income') return 'Income · ' + (x.cycle === 'year' ? 'Yearly' : 'Monthly'); return k === 'card' ? 'Installment · ' + x.plan.length + ' left' : (k === 'bill' ? 'Bill · ' : 'Subscription · ') + (x.cycle === 'year' ? 'Yearly' : 'Monthly'); };
     const planRow = x => { const d = daysUntil(x.next);
+      if (onCard(x)) return { type: 'row', id: x.id, tap: true, title: x.name, sub: label(x) + ' · ' + subAcc(x.acc), value: baht(curAmt(x)),
+        caption: 'Goes on the card ' + (d === 0 ? 'today' : d === 1 ? 'tomorrow' : F_DM.format(parseYmd(x.next))) };
       return { type: 'row', id: x.id, tap: true, title: x.name, sub: label(x) + ' · ' + subAcc(x.acc),
         value: (isInc(x) ? '+' : x.kind === 'bill' ? '~' : '') + baht(curAmt(x)), vk: isInc(x) ? 'income' : '', caption: dueText(d, x.next), ck: d < 0 ? 'over' : (d <= Math.max(x.remind, 0) && x.remind >= 0 ? 'soon' : ''),
         button: { id: x.id, title: isInc(x) ? 'Received' : 'Paid' } }; };
     const cardRow = k => ({ type: 'row', id: 'c:' + k.c.id, tap: true, title: k.c.name, mas: k.st.limit > 0 && k.st.used / k.st.limit >= 0.8 ? 'worried' : undefined,   // the lemon frets when 80% of the limit is used
-      sub: baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
+      sub: k.st.lastCut ? 'Bill ' + baht(k.st.billed) + ' · this cycle ' + baht(k.st.fresh) : baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
       caption: k.st.billed > 0 && k.st.due ? (k.st.dueIn < 0 ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Due ' + dueText(k.st.dueIn, ymd(k.st.due)).replace(/^Due /, '').toLowerCase()) : (k.st.used > 0 ? 'Used' : 'Nothing owed'), ck: k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn < 0 ? 'over' : (k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn <= 3 ? 'soon' : ''),
+      pay: baht(k.st.billed > 0 ? k.st.billed : k.st.owedNow), payCap: k.st.billed > 0 && k.st.due ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Owed now',
       button: k.st.owedNow > 0 ? { id: 'pc:' + k.c.id, title: 'Pay' } : undefined });
     const secs = [
       { rows: [{ type: 'seg', id: 'btab', plain: true, sel: tab, items: segItems([['all', 'All'], ['bill', 'Bills'], ['sub', 'Subs'], ['card', 'Cards'], ['income', 'Income']]) }] },
@@ -4515,10 +4582,11 @@ function subForm() {
     secs.push({ header: { title: sb.kind === 'bill' ? 'Estimated amount' : 'Amount' }, rows: [{ type: 'field', id: 'amount', big: true, kbd: 'decimal', value: sb.amount, placeholder: '0.00' }] });
     secs.push({ header: { title: 'Billing cycle' }, rows: [{ type: 'seg', id: 'scycle', sel: sb.cycle, items: segItems([['month', 'Monthly'], ['year', 'Yearly']]) }] });
   }
-  secs.push({ header: { title: card ? 'Next installment date' : inc ? 'Next payday' : 'Next payment date' }, footer: inc ? (th ? 'ถึงวันนี้แอปจะถามที่หน้า Add ว่า “รับแล้วไหม” กดแล้วจึงบันทึกเป็นรายรับ ไม่ลงเอง' : 'On the day the Add page asks “Received?”. It is recorded as income only when you tap.') : '', rows: [{ type: 'date', id: 'date', title: 'Date', value: sb.next }] });
+  secs.push({ header: { title: card ? 'Next installment date' : inc ? 'Next payday' : 'Next payment date' }, footer: inc ? (th ? 'ถึงวันนี้แอปจะถามที่หน้า Add ว่า “รับแล้วไหม” กดแล้วจึงบันทึกเป็นรายรับ ไม่ลงเอง' : 'On the day the Add page asks “Received?”. It is recorded as income only when you tap.')
+      : card ? (th ? 'ถึงวันนี้ของทุกเดือน แอปจะลงค่างวดเป็นรายจ่ายบนบัตรให้เอง ยอดจะไปรวมในบิลบัตร แล้วจ่ายพร้อมบิลบัตรได้เลย' : 'On this date each month the installment goes onto the card as spending by itself. It is part of the card’s bill, and you pay it with the bill.') : '', rows: [{ type: 'date', id: 'date', title: 'Date', value: sb.next }] });
   secs.push({ header: { title: card ? 'Paid with card' : inc ? 'Paid into' : 'Always paid with' }, rows: accItems.length ? [{ type: 'chips', id: 'sacc', sel: sb.acc, items: chipItems(accItems) }] : [{ type: 'empty', text: 'Add a credit card in Settings first' }] });
   secs.push({ header: { title: 'Category (optional)' }, rows: [{ type: 'chips', id: 'scat', sel: sb.cat, items: chipItems(cats.map(n => ({ v: n, n }))) }] });
-  secs.push({ header: { title: 'Remind me' }, rows: [{ type: 'chips', id: 'srem', sel: String(sb.remind), items: chipItems(rem.map(([v, n]) => ({ v: String(v), n }))) }] });
+  if (!card) secs.push({ header: { title: 'Remind me' }, rows: [{ type: 'chips', id: 'srem', sel: String(sb.remind), items: chipItems(rem.map(([v, n]) => ({ v: String(v), n }))) }] });
   if (sb.id) secs.push({ rows: [{ type: 'button', id: 'cal', title: 'Add to Calendar (iPhone reminder)' }, { type: 'button', id: 'del', title: 'Delete', style: 'danger' }] });
   return { page: 'form-sub-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
 }
@@ -4602,6 +4670,8 @@ function screenAction(kind, v) {
   if (ui.page === 'home') { homeAction(kind, v); return; }
   if (ui.page === 'import') { meowAction(kind, v); return; }
   if (kind === 'row') {
+    if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
+    if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
     else if (ui.page === 'recent') openTxPage(v);
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
@@ -4698,6 +4768,10 @@ function screenAction(kind, v) {
       setProfile({ fareTypes: ft }); render();
     }
     else if (o.id === 'week') { setWeekStart(o.v); scheduleReminders(); }
+    else if (String(o.id).startsWith('grp:') && GROUPS.some(g => g[0] === o.v)) {
+      settings = Object.assign({}, settings, { catGroups: Object.assign({}, settings.catGroups || {}, { [String(o.id).slice(4)]: o.v }) });
+      pushSettings(); pushChrome();
+    }
     else if (o.id === 'taxst') { setTax({ status: o.v === 'married' ? 'married' : 'single' }); render(); }
     else if (String(o.id).startsWith('taxm:')) { const c = taxCfg(); setTax({ map: Object.assign({}, c.map, { [String(o.id).slice(5)]: o.v }) }); render(); }
   }
@@ -5286,6 +5360,7 @@ function showPage(name) {
   render();
 }
 function render() {
+  if ((settingsPulled || !hasBackend()) && postCardPlans() && hasBackend()) setTimeout(() => sync(), 0);
   if (ui.page === 'entry') renderEntry();
   else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();
