@@ -672,6 +672,7 @@ const TH = {
 "Taxable income": "เงินได้สุทธิ",
 "Still to pay": "ยังต้องจ่ายอีก",
 "Refund": "ขอคืนได้",
+"An estimate, not tax advice. Check rd.go.th.": "ตัวเลขประมาณ ไม่ใช่คำแนะนำด้านภาษี เช็กได้ที่ rd.go.th",
 "An estimate to help you plan, not tax advice. Rules and rates can change: check rd.go.th, and edit the numbers below if they differ.": "เป็นตัวเลขประมาณเพื่อช่วยวางแผน ไม่ใช่คำแนะนำด้านภาษี กฎและอัตราอาจเปลี่ยน ควรเช็กที่ rd.go.th และแก้ตัวเลขด้านล่างถ้าไม่ตรง",
 "Expenses are taken as 50% of income, up to ฿100,000. The rest uses the standard progressive rates (0% up to ฿150,000, then 5%–35%).": "หักค่าใช้จ่าย 50% ของรายได้ สูงสุด ฿100,000 ที่เหลือคิดตามอัตราก้าวหน้า (0% ถึง ฿150,000 แล้ว 5%–35%)",
 "Add a photo": "เพิ่มรูป",

@@ -1028,7 +1028,7 @@ function taxModel(base) {
   const c = taxCfg(), th = taxThresholds(c), year = new Date().getFullYear(), r = taxCalc(year), thai = curLang() === 'th';
   const secs = [];
   const mapped = Object.keys(c.map).some(k => c.map[k] !== 'none');
-  secs.push({ header: { title: 'Tax year ' + year }, footer: 'An estimate to help you plan, not tax advice. Rules and rates can change: check rd.go.th, and edit the numbers below if they differ.',
+  secs.push({ header: { title: 'Tax year ' + year }, footer: 'An estimate, not tax advice. Check rd.go.th.', keepFoot: true,
     rows: [{ type: 'bar', title: r.must ? 'You need to file' : 'Not required to file yet', value: baht(r.gross) + ' / ' + baht(r.base), w: r.base ? Math.min(r.gross / r.base, 1) : 0,
       k: r.must ? 'over' : r.gross / r.base >= 0.8 ? 'warn' : 'ok', note: mapped ? (r.must ? 'Your income passed the filing line' : baht(Math.max(r.base - r.gross, 0)) + ' to go before you must file') : 'Pick which income counts below' }] });
   const cats = settings.income.map(x => parseItem(x).name);

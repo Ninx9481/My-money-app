@@ -1666,3 +1666,18 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-blist .ti { font-size: 14px; font-weight: 600; }
 #webui .w-blist .su { font-size: 12px; }
 #webui .w-blist .va { font-size: 14.5px; }
+
+/* Settings and its pages: the same sizes as Profile (50px rows, 30px icons, 14px names, 15px section titles) */
+#webui .w-main[data-page="settings"] .w-sec-h { font-size: 15px; font-weight: 600; color: var(--text); }
+#webui .w-main[data-page="settings"] .w-sec-h span { font-size: 15px; }
+#webui .w-main[data-page="settings"] .w-sec-h .act { font-size: 13px; }
+#webui .w-main[data-page="settings"] .w-group { padding: 2px 14px; }
+#webui .w-main[data-page="settings"] .w-group .w-row { min-height: 50px; padding-top: 7px; padding-bottom: 7px; gap: 12px; }
+#webui .w-main[data-page="settings"] .w-row .ti { font-size: 14px; font-weight: 400; }
+#webui .w-main[data-page="settings"] .w-row .su { font-size: 12px; }
+#webui .w-main[data-page="settings"] .w-row .va { font-size: 13px; }
+#webui .w-main[data-page="settings"] .w-row .ic.tile, #webui .w-main[data-page="settings"] .w-row .ic.auto, #webui .w-main[data-page="settings"] .w-row .ic.tile.lg { width: 30px; height: 30px; border-radius: 10px; font-size: 16px; }
+#webui .w-main[data-page="settings"] .w-row .ic.tile .wi svg { width: 17px; height: 17px; }
+#webui .w-main[data-page="settings"] .w-row input, #webui .w-main[data-page="settings"] .w-row select { font-size: 14px; }
+#webui .w-main[data-page="settings"] .w-seg > * { font-size: 14px; }
+#webui .w-main[data-page="settings"] .w-btn { font-size: 14px; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }

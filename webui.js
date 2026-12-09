@@ -1913,7 +1913,7 @@
           h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
       }
       wrap.appendChild(card);
-      if (sec.footer && !isBal) wrap.appendChild(h('div', { class: 'w-sec-f', text: sec.footer }));
+      if (sec.footer && !isBal && (String(model.page || '').indexOf('settings') !== 0 || sec.keepFoot)) wrap.appendChild(h('div', { class: 'w-sec-f', text: sec.footer }));   // Settings: only the notes that must stay
       list.appendChild(wrap);
     });
     container.appendChild(list);
