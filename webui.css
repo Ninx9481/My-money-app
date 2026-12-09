@@ -130,7 +130,7 @@ body.webui { margin: 0; background: var(--bg); color: var(--text); overflow: hid
 .w-plot .wlb { font-size: 10px; color: var(--muted); height: 18px; line-height: 18px; white-space: nowrap; overflow: hidden; } .w-plot .bk.cur .wlb { font-weight: 700; color: var(--text); }
 .w-chart.dense .w-plot .wlb { font-size: 9px; }
 .w-chart .wtip { margin-top: 8px; font-size: 13px; color: var(--muted); text-align: center; min-height: 18px; }
-.w-cleg { display: flex; gap: 16px; justify-content: center; margin-top: 6px; font-size: 13px; color: var(--muted); } .w-cleg i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.w-cleg { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; margin-top: 6px; font-size: 13px; color: var(--muted); } .w-cleg i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 
 /* fields */
 .w-field { border: 0; background: transparent; outline: none; text-align: right; flex: 1; min-width: 0; font-size: 16px; padding: 4px 0; }
@@ -1681,3 +1681,13 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-main[data-page="settings"] .w-row input, #webui .w-main[data-page="settings"] .w-row select { font-size: 14px; }
 #webui .w-main[data-page="settings"] .w-seg > * { font-size: 14px; }
 #webui .w-main[data-page="settings"] .w-btn { font-size: 14px; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+
+/* net worth chart with a zero line: assets and the rest above it, what is below zero under it, a tick at the net figure */
+.w-plot .wbars.sgn { position: relative; display: block; }
+.w-plot .wbars.sgn i { position: absolute; left: 50%; transform: translateX(-50%); width: 46%; max-width: 22px; border-radius: 0; }
+.w-plot .wbars.sgn .wa { border-radius: 3px 3px 0 0; }
+.w-plot .wbars.sgn .wng, .w-cleg i.wng { background: var(--c-exp); }
+.w-plot .wbars.sgn .wng { border-radius: 0 0 3px 3px; opacity: .85; }
+.w-plot .wbars.sgn .z0 { left: 0; transform: none; width: 100%; max-width: none; height: 1px; background: color-mix(in srgb, var(--text) 25%, transparent); }
+.w-plot .wbars.sgn .wnet { width: 62%; max-width: 30px; height: 2.5px; border-radius: 2px; background: var(--text); }
+.w-cleg i.wnet { height: 3px !important; width: 12px !important; border-radius: 2px !important; background: var(--text); }

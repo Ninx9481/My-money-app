@@ -2283,17 +2283,28 @@
   function renderChart(r) {
     const b = r.buckets || [];
     const stk = !!r.stack;   // one bar per month: the rest, with other assets stacked on top
-    let max = 1; b.forEach(x => { max = Math.max(max, x.e || 0, stk ? (x.i || 0) + (x.a || 0) : x.i || 0); });
+    let max = 1; b.forEach(x => { max = Math.max(max, x.e || 0, stk ? Math.max(0, x.i || 0) + (x.a || 0) : x.i || 0); });
+    // signed: anything below zero hangs under a zero line, and a tick marks the net worth
+    let lo = 0; if (r.signed) b.forEach(x => { lo = Math.max(lo, -Math.min(0, x.i || 0), -Math.min(0, x.v || 0)); });
+    const span = max + lo, Z = lo / span * 100, pc = v => (Math.abs(v || 0) / span * 100) + '%';
     const tip = h('div', { class: 'wtip', text: chartSel >= 0 && b[chartSel] ? b[chartSel].tip : L('Tap a bar for details') });
     const plot = h('div', { class: 'w-plot' });
     b.forEach((x, k) => {
       const col = h('button', { class: 'bk' + (x.cur ? ' cur' : '') + (k === chartSel ? ' sel' : ''), onclick: () => { chartSel = chartSel === k ? -1 : k; tip.textContent = chartSel >= 0 ? b[k].tip : L('Tap a bar for details'); plot.querySelectorAll('.bk').forEach((el, j) => el.classList.toggle('sel', j === chartSel)); } },
-        stk ? h('div', { class: 'wbars stk' + (x.a > 0 ? ' has-a' : '') }, h('i', { class: 'wa', style: 'height:' + ((x.a || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' }))
+        r.signed ? (() => { const ip = Math.max(0, x.i || 0), ineg = Math.min(0, x.i || 0), v = x.v != null ? x.v : ip + (x.a || 0);
+            return h('div', { class: 'wbars sgn' },
+              h('i', { class: 'z0', style: 'bottom:' + Z + '%' }),
+              ip > 0 ? h('i', { class: 'wii', style: 'bottom:' + Z + '%;height:' + pc(ip) + (x.a > 0 ? '' : ';border-radius:3px 3px 0 0') }) : null,
+              x.a > 0 ? h('i', { class: 'wa', style: 'bottom:calc(' + Z + '% + ' + pc(ip) + ');height:' + pc(x.a) }) : null,
+              ineg < 0 ? h('i', { class: 'wng', style: 'top:' + (100 - Z) + '%;height:' + pc(ineg) }) : null,
+              ineg < 0 && x.a > 0 ? h('i', { class: 'wnet', style: 'bottom:calc(' + (Z + v / span * 100) + '% - 1px)' }) : null); })()
+        : stk ? h('div', { class: 'wbars stk' + (x.a > 0 ? ' has-a' : '') }, h('i', { class: 'wa', style: 'height:' + ((x.a || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' }))
           : h('div', { class: 'wbars' }, h('i', { class: 'we', style: 'height:' + ((x.e || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' })),
         h('span', { class: 'wlb', text: x.l || '' }));
       plot.appendChild(col);
     });
-    const leg = h('div', { class: 'w-cleg' }, ...(r.legend ? [h('span', {}, h('i', { class: 'wii' }), r.legend)].concat(r.legend2 ? [h('span', {}, h('i', { class: 'wa' }), r.legend2)] : []) : [h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income'))]));
+    const leg = h('div', { class: 'w-cleg' }, ...(r.legend ? [h('span', {}, h('i', { class: 'wii' }), r.legend)].concat(r.legend2 ? [h('span', {}, h('i', { class: 'wa' }), r.legend2)] : [])
+      .concat(r.legendNeg ? [h('span', {}, h('i', { class: 'wng' }), r.legendNeg)] : []).concat(r.legendNet ? [h('span', {}, h('i', { class: 'wnet' }), r.legendNet)] : []) : [h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income'))]));
     return h('div', { class: 'w-chart' + (b.length > 14 ? ' dense' : '') }, plot, tip, leg);
   }
 
