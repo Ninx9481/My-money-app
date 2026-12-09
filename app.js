@@ -4212,10 +4212,12 @@ function autoValue(a) {
   const P = pxData(), qty = Number(a.qty) || 0;
   if (!(qty > 0)) return null;
   if (a.kind === 'stock' && a.sym) {
-    const q = P && P.stocks && P.stocks[a.sym]; if (!q || !(q.p > 0)) return null;
+    // the daily price; until there is one, a price per share typed by hand (mp, in the symbol's own currency)
+    let q = P && P.stocks && P.stocks[a.sym];
+    if (!q || !(q.p > 0)) { if (!(Number(a.mp) > 0)) return null; q = { p: Number(a.mp), cur: symCur(a.sym), t: a.md || '', hand: true }; }
     const cur = q.cur || 'USD', fx = cur === 'THB' ? { rate: 1 } : fxRate(cur);
     if (!fx) { fxFetch(); return null; }
-    return { v: r2(qty * q.p * fx.rate), line: qty + ' × ' + (cur === 'THB' ? baht(q.p) : fxMoney(cur, q.p)) + (cur === 'THB' ? '' : ' · 1 ' + cur + ' = ' + Number(fx.rate.toPrecision(4)) + ' ฿') + (q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
+    return { v: r2(qty * q.p * fx.rate), hand: !!q.hand, line: qty + ' × ' + (cur === 'THB' ? baht(q.p) : fxMoney(cur, q.p)) + (cur === 'THB' ? '' : ' · 1 ' + cur + ' = ' + Number(fx.rate.toPrecision(4)) + ' ฿') + (q.hand ? (curLang() === 'th' ? ' · ราคาที่ใส่เอง' : ' · your price') : q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
   }
   if (a.kind === 'gold') {
     const g = P && P.gold && P.gold[a.gt === 'orn' ? 'orn' : 'bar']; if (!g || !(g.buy > 0)) return null;
@@ -4224,6 +4226,9 @@ function autoValue(a) {
   }
   return null;
 }
+// a symbol's trading currency from its exchange suffix (NVDA → USD, PTT.BK → THB), as in tools/prices.mjs
+const SYM_CUR = { BK: 'THB', T: 'JPY', HK: 'HKD', L: 'GBP', SI: 'SGD', KS: 'KRW', TW: 'TWD', AX: 'AUD', DE: 'EUR', PA: 'EUR', AS: 'EUR' };
+const symCur = sym => { const m = String(sym || '').match(/\.([A-Z]+)$/); return m ? (SYM_CUR[m[1]] || 'USD') : 'USD'; };
 const isAutoAsset = a => (a.kind === 'stock' && !!a.sym) || (a.kind === 'gold' && Number(a.qty) > 0);
 // today's value of every auto-priced asset goes into its history (one value a day); true when something changed
 function refreshAssetValues() {
@@ -4243,12 +4248,14 @@ function refreshAssetValues() {
 let af = null;
 function openAssetForm(id) {
   const a = id ? assetsList().find(x => x.id === id) : null;
-  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', gt: a.gt || 'bar', value: String(assetVal(a, todayStr())) }
-         : { id: '', name: '', kind: 'stock', sym: '', qty: '', gt: 'bar', value: '' };
+  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', value: String(assetVal(a, todayStr())) }
+         : { id: '', name: '', kind: 'stock', sym: '', qty: '', mp: '', gt: 'bar', value: '' };
   if (af.kind === 'stock' || af.kind === 'gold') pricesFetch();
   formSession++; pushChrome();
 }
-const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt });
+const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt,
+  mp: parseFloat(String(af.mp || '').replace(/,/g, '')) || 0, md: todayStr() });
+const pxHas = sym => { const P = pxData(), q = P && P.stocks && P.stocks[sym]; return !!(q && q.p > 0); };
 const afAuto = () => (af.kind === 'stock' || af.kind === 'gold') ? autoValue(afDraft()) : null;
 function assetForm() {
   const a = af.id ? assetsList().find(x => x.id === af.id) : null, th = curLang() === 'th';
@@ -4262,13 +4269,21 @@ function assetForm() {
     secs.push({ header: { title: 'Weight (baht of gold)' }, footer: 'Leave it empty to type the value yourself instead.', rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 2' }] });
     secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
   }
-  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : 'e.g. Gold 2 baht, SSF fund' }] });
-  if (av) secs.push({ header: { title: 'Value today' }, footer: 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
-  else secs.push({ header: { title: 'Value today' },
-    footer: stock && cleanSym(af.sym) ? (th ? 'ยังไม่มีราคาของ ' + cleanSym(af.sym) + ' ราคาจะมากับรอบอัปเดตถัดไป (เช้าและเย็น) ระหว่างนี้ใส่มูลค่าเองไปก่อนได้' : 'No price for ' + cleanSym(af.sym) + ' yet. It comes with the next update (morning and evening). Until then you can type the value.')
-      : gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
-      : 'What it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
+  const sym = cleanSym(af.sym);
+  if (stock && sym && !pxHas(sym)) {   // no daily price for this symbol yet: ask for the price of one share, in its own currency
+    const cur = symCur(sym);
+    secs.push({ header: { title: th ? 'ราคาต่อหุ้น (' + cur + ')' : 'Price per share (' + cur + ')' },
+      footer: th ? 'ยังไม่มีราคาอัตโนมัติของ ' + sym + ' ใส่ราคาต่อ 1 หุ้นจากแอปโบรกเกอร์ไปก่อน (เป็น ' + cur + ' ไม่ใช่บาท) แอปจะคูณจำนวนหุ้นและแปลงเป็นบาทให้ พอรอบอัปเดตถัดไป (เช้าและเย็น) มีราคาแล้ว แอปจะใช้ราคาอัตโนมัติแทน'
+        : 'There is no automatic price for ' + sym + ' yet. Type the price of one share from your broker app (in ' + cur + ', not baht). The app multiplies it by your shares and converts it to baht. Once the next update (morning and evening) has a price, that is used instead.',
+      rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.00' }] });
+  }
+  if (av) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' }, footer: av.hand ? '' : 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
+  else if (!stock) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' },
+    footer: gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
+      : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
+        : 'All of it, in baht, as it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
     rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
+  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : 'e.g. Gold 2 baht, SSF fund' }] });
   if (a) {
     const hs = assetHist(a).slice(-6).reverse();
     if (hs.length) secs.push({ header: { title: 'Updates' }, rows: hs.map(x => ({ type: 'row', title: F_FULL.format(parseYmd(x.d)), value: baht(x.v) })) });
@@ -4279,7 +4294,7 @@ function assetForm() {
 const afComplete = () => {
   if (!af) return false;
   const d = afDraft(), named = af.name.trim().length > 0 || (af.kind === 'stock' && !!d.sym);
-  if (af.kind === 'stock' && !(d.sym && d.qty > 0)) return false;
+  if (af.kind === 'stock') return !!(d.sym && d.qty > 0 && afAuto());   // a daily price, or a price per share typed in
   return named && (!!afAuto() || (String(af.value).trim() !== '' && parseAmount(af.value) >= 0));
 };
 function afAction(kind, v) {
@@ -4287,6 +4302,7 @@ function afAction(kind, v) {
   if (kind === 'field') {
     if (o.id === 'aname') af.name = String(o.v); else if (o.id === 'aval') af.value = numOnly(String(o.v));
     else if (o.id === 'asym') af.sym = cleanSym(o.v); else if (o.id === 'aqty') af.qty = numOnly(String(o.v));
+    else if (o.id === 'amp') af.mp = numOnly(String(o.v));
   }
   else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (af.kind === 'stock' || af.kind === 'gold') pricesFetch(); formSession++; }
   else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
@@ -4305,7 +4321,7 @@ function assetSheetAction() {
   let hist = old ? assetHist(old) : [];
   if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
   const a = { id: af.id || uid(), name: af.name.trim() || d.sym, kind: af.kind, hist };
-  if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty });
+  if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty }, !pxHas(d.sym) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
   if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt });
   if (a.sym && (!old || old.sym !== a.sym)) registerSym(a.sym);
   saveAssets(old ? assetsList().map(x => x.id === a.id ? a : x) : assetsList().concat([a]));
