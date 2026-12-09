@@ -2193,7 +2193,7 @@
     const total = parts.reduce((a, p) => a + p.f, 0) || 1;
     const colorOf = p => (p.c >= 0 && p.c < 6) ? 'var(--s' + (p.c + 1) + ')' : 'var(--s-other, var(--muted))';
     const X = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const W = 340, H = 250, cx = W / 2, cy = H / 2, R = 64, SW = 22, RO = R + SW / 2;
+    const W = 340, H = 282, cx = W / 2, cy = H / 2, R = 64, SW = 22, RO = R + SW / 2;
     const pt = (a, rr) => [cx + rr * Math.sin(a), cy - rr * Math.cos(a)];
     const f1 = n => Math.round(n * 10) / 10;
     if (donutSel >= parts.length) donutSel = -1;
@@ -2206,36 +2206,34 @@
       const [x0, y0] = pt(s0, R), [x1, y1] = pt(s1, R);
       return '<path d="M' + f1(x0) + ' ' + f1(y0) + 'A' + R + ' ' + R + ' 0 ' + (s1 - s0 > Math.PI ? 1 : 0) + ' 1 ' + f1(x1) + ' ' + f1(y1) + '"/>';
     };
-    // pointer labels: right half / left half, pushed apart so icons never overlap
-    const LBL = 36, PAD = 20;
-    const side = { r: [], l: [] };
-    sl.forEach(o => { o.ly = pt(o.m, RO + 16)[1]; o.right = Math.sin(o.m) >= 0; (o.right ? side.r : side.l).push(o); });
-    // too many on one side (small slices bunch up near the top): move the ones nearest the top or bottom across
-    const half = Math.ceil(sl.length / 2);
-    for (const [from, to, right] of [['l', 'r', true], ['r', 'l', false]]) {
-      while (side[from].length > half && side[to].length < half) {
-        side[from].sort((a, b) => Math.abs(Math.sin(a.m)) - Math.abs(Math.sin(b.m)));
-        const o = side[from].shift(); o.right = right; side[to].push(o);
+    // pointer labels sit just outside their slice, on a straight line; slices too close together get their labels nudged apart a little
+    const RI = RO + 28, MG = 40 / RI;
+    sl.forEach(o => { o.la = o.m; });
+    const ord = sl.slice().sort((a, b) => a.la - b.la), n = ord.length;
+    if (n > 1) for (let it = 0; it < 200; it++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) {
+        const A = ord[i], B = ord[(i + 1) % n];
+        let d = B.la - A.la; if (i === n - 1) d += Math.PI * 2;
+        if (d < MG - 1e-4) { const k = (MG - d) / 2; A.la -= k; B.la += k; moved = true; }
       }
+      if (!moved) break;
     }
-    Object.keys(side).forEach(k => {
-      const arr = side[k].sort((a, b) => a.ly - b.ly);
-      for (let i = 0; i < arr.length; i++) arr[i].ly = Math.max(arr[i].ly, i ? arr[i - 1].ly + LBL : PAD);
-      for (let i = arr.length - 1; i >= 0; i--) arr[i].ly = Math.min(arr[i].ly, i < arr.length - 1 ? arr[i + 1].ly - LBL : H - PAD);
-    });
     let g = '';
     sl.forEach(o => {
-      const c = colorOf(o.p), right = o.right, dir = right ? 1 : -1;
+      const c = colorOf(o.p);
       const on = donutSel < 0 || donutSel === o.i;
       g += '<g class="dsl' + (donutSel === o.i ? ' sel' : '') + (on ? '' : ' dim') + '" data-i="' + o.i + '" style="--dc:' + c + '">';
       g += '<g class="arc" fill="none" stroke="' + c + '" stroke-width="' + (donutSel === o.i ? SW + 6 : SW) + '">' + arc(o) + '</g>';
-      const [x1, y1] = pt(o.m, RO + 3), [x2, y2] = pt(o.m, RO + 12);
-      const ix = cx + dir * 116, ey = o.ly, ex = ix - dir * 30;
-      g += '<polyline class="ld" fill="none" stroke="' + c + '" points="' + [x1, y1, x2, y2, ex, ey, ix - dir * 17, ey].map(f1).join(' ') + '"/>';
+      const [x1, y1] = pt(o.m, RO + 3), [ix, iy] = pt(o.la, RI);
+      const tw = String(o.p.pct || 0).length * 8 + 9, td = 19 + tw / 2 * Math.abs(Math.sin(o.la)) + 8 * Math.abs(Math.cos(o.la));
+      const tx = ix + td * Math.sin(o.la), ty = iy - td * Math.cos(o.la);
+      const dx = ix - x1, dy = iy - y1, dl = Math.hypot(dx, dy) || 1, cut = Math.max(0, dl - 17);
+      g += '<line class="ld" stroke="' + c + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x1 + dx / dl * cut) + '" y2="' + f1(y1 + dy / dl * cut) + '"/>';
       g += '<circle class="dot" cx="' + f1(x1) + '" cy="' + f1(y1) + '" r="2.5" fill="' + c + '"/>';
-      g += '<circle class="ib" cx="' + ix + '" cy="' + f1(ey) + '" r="16" fill="' + c + '" stroke="' + c + '"/>';
-      g += '<text class="ie" x="' + ix + '" y="' + f1(ey + 1) + '">' + X(o.p.ic || '•') + '</text>';
-      g += '<text class="pc" x="' + (ix + dir * 22) + '" y="' + f1(ey + 1) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + (o.p.pct || 0) + '%</text>';
+      g += '<circle class="ib" cx="' + f1(ix) + '" cy="' + f1(iy) + '" r="16" fill="' + c + '" stroke="' + c + '"/>';
+      g += '<text class="ie" x="' + f1(ix) + '" y="' + f1(iy + 1) + '">' + X(o.p.ic || '•') + '</text>';
+      g += '<text class="pc" x="' + f1(tx) + '" y="' + f1(ty + 1) + '">' + (o.p.pct || 0) + '%</text>';
       g += '</g>';
     });
     // the middle: the biggest slice, or the one tapped
