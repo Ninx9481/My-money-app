@@ -139,7 +139,7 @@ window.LMDATA = () => {
   return {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
-      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img })),
+      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
     subs: dueList(),
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
@@ -271,14 +271,17 @@ const EMOJI_SF = {
   '🚇': 'tram.fill@3', '✈️': 'airplane@9', '🚕': 'car.fill@4', '🏍️': 'scooter@8', '🚌': 'bus.fill@0', '⛽': 'fuelpump.fill@6',
   '🛣️': 'parkingsign@10', '🧳': 'suitcase.fill@10', '🛵': 'scooter@2', '🏪': 'storefront.fill@8', '🎮': 'gamecontroller.fill@7',
   '🐶': 'pawprint.fill@1', '💳': 'creditcard.fill@3', '🏦': 'building.columns.fill@3', '🧴': 'drop.fill@3',
-  '🔁': 'arrow.left.arrow.right@10', '🏷️': 'tag.fill@10'
+  '🔁': 'arrow.left.arrow.right@10', '🏷️': 'tag.fill@10', '✨': 'sparkles@4'
 };
+const EMOJI_MORE = { '🚗': 'sf:car.fill@4', '⋯': 'sf:ellipsis.circle.fill@10', '❔': 'sf:questionmark.circle.fill@10', '⇄': 'sf:arrow.left.arrow.right@10' };
 const SF_EMOJI = {}; Object.keys(EMOJI_SF).forEach(e => { const s = EMOJI_SF[e].split('@')[0]; if (!SF_EMOJI[s]) SF_EMOJI[s] = e; });
 function iconOut(ic) {
   ic = String(ic || ''); if (!ic) return '';
   if (IOSN) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);
+  if (window.LMSYM) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : (EMOJI_MORE[ic] || 'sf:tag.fill@10'));   // web pages: line icons only (symbols.js), never an emoji
   return ic.startsWith('sf:') ? (SF_EMOJI[ic.slice(3).split('@')[0]] || '🏷️') : ic;
 }
+window.LMICON = ic => iconOut(ic);   // webui.js: turn a stored icon or emoji into what the page draws
 const symOf = ic => (String(ic || '').startsWith('sf:') ? ic.slice(3).split('@')[0] : (EMOJI_SF[ic] || '').split('@')[0]);
 const colOf = ic => { const m = String(ic || '').match(/@(c[0-9a-fA-F]{6}|\d+)$/); if (m) return m[1]; const e = EMOJI_SF[ic]; return e ? e.split('@')[1] : '10'; };   // colour key: "0"–"11" pastel, "cRRGGBB" custom
 /* groups: [id, English name, default pastel, symbols "name|keywords (English + Thai)"] */
@@ -1076,10 +1079,10 @@ function iconMatches() {
 }
 /* Reminders-style picker: a big preview, 12 colour circles, then one grid of icon circles (the search box narrows it) */
 function iconSections() {
-  const col = lf.col != null ? lf.col : (lf.icon ? colOf(lf.icon) : '10'), found = iconMatches();
+  const col = !IOSN && lf.tint && /^#[0-9A-Fa-f]{6}$/.test(lf.tint) ? 'c' + lf.tint.slice(1) : lf.col != null ? lf.col : (lf.icon ? colOf(lf.icon) : '10'), found = iconMatches();   // web: the category's own colour wins
   return [
-    { header: { title: 'Icon' }, rows: [{ type: 'iconprev', icon: iconOut(lf.icon) || 'sf:tag.fill@' + col }] },
-    { rows: [{ type: 'swatches', id: 'lcol', sel: String(col) }] },
+    { header: { title: 'Icon' }, rows: [{ type: 'iconprev', icon: symOf(lf.icon) ? 'sf:' + symOf(lf.icon) + '@' + col : (iconOut(lf.icon) || 'sf:tag.fill@' + col) }] },
+    ...(!IOSN && CAT_SUBS.includes(lf.sub) ? [] : [{ rows: [{ type: 'swatches', id: 'lcol', sel: String(col) }] }]),   // web: the Colour section above already colours the icon
     { footer: found.length ? '' : 'No icons found', rows: [
       { type: 'field', id: 'lsearch', left: true, kbd: 'text', value: lf.q, placeholder: 'Search icons' },
       { type: 'symgrid', id: 'lsym', sel: symOf(lf.icon), col, items: found.map(x => x.sym) }] }
@@ -1088,13 +1091,13 @@ function iconSections() {
 function listForm() {
   const secs = [
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
-    ...(CAT_SUBS.includes(lf.sub) ? [{ header: { title: 'Colour' }, footer: 'Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.',
+    ...(CAT_SUBS.includes(lf.sub) ? [{ _pane: 'icon', header: { title: 'Colour' }, footer: 'Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.',
       rows: [(() => { const it = CAT_HEX.concat(lf.tint && !CAT_HEX.includes(lf.tint) ? [lf.tint] : []); return { type: 'skins', id: 'lcolw', sel: lf.tint, items: it, hex: Object.fromEntries(it.map(c => [c, c])), custom: true }; })()] },
-      { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the emoji.',
+      { _pane: 'photo', header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the icon.',
         rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
       rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) },
-      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : !IOSN && window.LMSYM ? iconSections().map(x => Object.assign(x, { _pane: 'icon' })) : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -1102,12 +1105,21 @@ function listForm() {
         .concat([{ type: 'field', id: 'lsubadd', commit: true, kbd: 'text', value: '', placeholder: 'Add subcategory…' }]) }] : []),
     { rows: [{ type: 'button', id: 'ldel', title: 'Delete this item', style: 'danger' }] }
   ];
+  // web: an icon or your own picture — tabs under the name, and only the chosen one is shown
+  if (!IOSN && window.LMSYM && CAT_SUBS.includes(lf.sub)) {
+    const pane = lfPane();
+    const kept = secs.filter(x => !x._pane || x._pane === pane);
+    kept.splice(1, 0, { rows: [{ type: 'seg', id: 'lpane', plain: true, sel: pane, items: segItems([['icon', 'Icon'], ['photo', 'Your own picture']]) }] });
+    return { page: 'form-list-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: kept };
+  }
   return { page: 'form-list-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
 }
+const lfPane = () => lf.pane || (lf.logo ? 'photo' : 'icon');
 const lfNameTaken = () => (draft[lf.sub] || []).some((x, k) => k !== lf.i && parseItem(x).name.toLowerCase() === lf.name.trim().toLowerCase());
 const lfComplete = () => !!lf && lf.name.trim().length > 0 && !lfNameTaken();
 function lfAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
+  if (kind === 'seg' && o.id === 'lpane') { lf.pane = String(o.v); formSession++; return; }
   if (kind === 'field') {
     if (o.id === 'lname') lf.name = String(o.v);
     else if (o.id === 'lemoji') { lf.icon = firstGlyph(o.v); }
@@ -1138,6 +1150,7 @@ async function deleteListItem() {
 function saveListEdit() {
   if (!lfComplete()) { if (lf && lfNameTaken()) toast('Already in the list'); lf = null; pushChrome(); return; }
   const name = lf.name.trim(), raw = (lf.icon && lf.sub !== 'accounts' ? lf.icon + ' ' : '') + name;
+  if (lf.pane === 'icon' && CAT_SUBS.includes(lf.sub)) lf.logo = '';   // the Icon tab was chosen: the picture goes
   draft[lf.sub][lf.i] = raw;
   if (lf.subs) {
     const sc = Object.assign({}, settings.subcats || {}); delete sc[lf.orig]; if (lf.subs.length) sc[name] = lf.subs.slice();
@@ -2128,7 +2141,7 @@ function meowModel(colors) {
   const counted = d.items.filter(it => !(it.kind === 'ptransfer' && opts.ptransfer === 'skip'));
   const nNew = counted.filter(it => it.isNew).length;
   const findC = (mode, n) => (d.choices[mode] || []).find(c => c.name === n);
-  const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon ? c.icon + ' ' : ''; };
+  const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon && !window.LMSYM ? c.icon + ' ' : ''; };
   const finalCat = it => it.kind === 'ptransfer' ? 'Transfers' : it.kind === 'transfer' ? L2('โอนระหว่างบัญชี', 'Transfer') : !it.cat ? (opts.noCat[it.kind] || '') : (opts.cat[it.kind + ':' + it.cat] || it.cat);
   const menu = (cur, list, idOf) => ({ title: (list.find(([v]) => v === cur) || list[0] || ['', ''])[1], menu: list.map(([v, t], j) => ({ id: idOf(j), title: t, on: v === cur })) });
   const secs = [];
@@ -2150,13 +2163,13 @@ function meowModel(colors) {
   const cats = d.cats.map((c, i) => ({ c, i })).sort((x, y) => y.c.count - x.c.count);
   const catRows = cats.map(({ c, i }) => {
     const k = c.mode + ':' + c.name;
-    let list = [['', L2('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+    let list = [['', L2('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon && !window.LMSYM ? x.icon + ' ' : '') + x.name]));
     if (c.match) list = list.slice(1);
-    return { type: 'row', title: (c.icon ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, sub: (c.mode === 'income' ? L2('รายรับ · ', 'Income · ') : '') + c.count + L2(' รายการ', ' entries'),
+    return { type: 'row', title: (c.icon && !window.LMSYM ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, sub: (c.mode === 'income' ? L2('รายรับ · ', 'Income · ') : '') + c.count + L2(' รายการ', ' entries'),
       button: menu(opts.cat[k], list, j => 'mj:cat:' + i + ':' + (c.match ? j + 1 : j)) };
   });
   ['expense', 'income'].forEach(m => { if (!d.noCat[m]) return;
-    const list = [['', L2('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+    const list = [['', L2('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon && !window.LMSYM ? x.icon + ' ' : '') + x.name]));
     catRows.push({ type: 'row', title: L2('ไม่มีหมวด', 'No category') + (m === 'income' ? L2(' (รายรับ)', ' (income)') : ''), sub: d.noCat[m] + L2(' รายการ', ' entries'), button: menu(opts.noCat[m], list, j => 'mj:nocat:' + m + ':' + j) }); });
   if (catRows.length) secs.push({ header: { title: L2('หมวดหมู่ (เหมียวจด → Lemoney)', 'Categories (Meowjot → Lemoney)') }, rows: catRows });
   if (d.ptr.count) {
@@ -2169,7 +2182,7 @@ function meowModel(colors) {
   const MJI = { 'Transport & car': '🚗', 'Necessities': '🧴', 'Home & utilities': '🏠', 'Transfers': '🔁' };
   const shown = meowUI.all ? counted : counted.slice(0, 5);
   const entryRows = shown.map(it => { const cat = finalCat(it), mode = it.kind === 'income' ? 'income' : 'expense';
-    return { type: 'row', icon: (findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '·')),
+    return { type: 'row', icon: iconOut((findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '🏷️'))),
       title: it.note || cat || L2('ไม่มีชื่อ', 'No name'), sub: dS.format(dOf(it.date)) + ' · ' + (cat || L2('ไม่มีหมวด', 'No category')) + (it.isNew ? '' : L2(' · มีแล้ว', ' · already here')),
       value: (it.kind === 'income' ? '+' : it.kind === 'transfer' ? '' : '−') + B(it.amount), vk: it.isNew ? (it.kind === 'income' ? 'income' : '') : 'muted' }; });
   if (counted.length > 5) entryRows.push({ type: 'button', id: 'mj:all', title: meowUI.all ? L2('ย่อ', 'Show less') : L2('ดูทั้งหมด ' + counted.length + ' รายการ', 'See all ' + counted.length) });
@@ -3410,7 +3423,7 @@ function summaryModel(colors) {
     if (!IOSN && catRow.parts.length) {   // a ring with pointers to each category's icon (web pages only; the older iPhone build draws stacks natively)
       const mp = maps(), shown = {};
       Object.keys(mp.expense).forEach(k => { if (mp.expense[k]) { shown[k] = mp.expense[k]; if (!shown[tn(k)]) shown[tn(k)] = mp.expense[k]; } });
-      const icOf = q => q.c < 0 && q.n === 'Other' ? '⋯' : iconOut(shown[q.n] || '') || (q.n === tn(TRAVEL) ? '🚌' : q.n === tn(NONE) ? '❔' : '🏷️');
+      const icOf = q => iconOut(q.c < 0 && q.n === 'Other' ? '⋯' : shown[q.n] || (q.n === tn(TRAVEL) ? '🚌' : q.n === tn(NONE) ? '❔' : '🏷️'));
       catRow = { type: 'donut', top: curLang() === 'th' ? 'ใช้เยอะสุด' : 'Biggest expense',
         parts: catRow.parts.map(q => Object.assign(q, { ic: icOf(q) })) };
     }
@@ -3424,7 +3437,7 @@ function summaryModel(colors) {
 
   /* vs previous period · top shops */
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
-  if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: IOSN ? 'sf:sparkles@4' : '✨', title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
+  if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: iconOut('✨'), title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
 
   /* entries (collapsible) / monthly table */
