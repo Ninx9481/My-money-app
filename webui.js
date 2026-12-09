@@ -1059,7 +1059,7 @@
     const dS = new Intl.DateTimeFormat(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' });
     const dOf = k => new Date(k + 'T00:00:00');
     const findC = (mode, n) => (d.choices[mode] || []).find(c => c.name === n);
-    const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon ? c.icon + ' ' : ''; };
+    const icOf = (mode, n) => { const c = findC(mode, n); return c && c.icon && !window.LMSYM ? c.icon + ' ' : ''; };
     const opts = { acc: {}, cat: {}, noCat: {}, ptransfer: 'expense', open: {} };
     d.accounts.forEach(a => { opts.acc[a.name] = a.exists ? a.name : ''; });
     d.cats.forEach(c => { opts.cat[c.mode + ':' + c.name] = c.match || ''; });
@@ -1114,14 +1114,14 @@
         const cc = h('div', { class: 'w-imp-card' });
         rows.forEach(c => {
           const k = c.mode + ':' + c.name;
-          const list = [['', T('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name]));
+          const list = [['', T('+ เพิ่มเป็นหมวดใหม่', '+ Add as new')]].concat(d.choices[c.mode].map(x => [x.name, (x.icon && !window.LMSYM ? x.icon + ' ' : '') + x.name]));
           if (c.match) list.shift();
-          cc.appendChild(h('div', { class: 'cm' }, h('span', { class: 'from' }, (c.icon ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, h('small', { text: (c.mode === 'income' ? T('รายรับ · ', 'Income · ') : '') + c.count })),
+          cc.appendChild(h('div', { class: 'cm' }, h('span', { class: 'from' }, (c.icon && !window.LMSYM ? c.icon + ' ' : icOf(c.mode, c.match)) + c.name, h('small', { text: (c.mode === 'income' ? T('รายรับ · ', 'Income · ') : '') + c.count })),
             h('span', { class: 'arr', text: '→' }), pill(opts.cat[k], list, v => { opts.cat[k] = v; }, c.name)));
         });
         ['expense', 'income'].forEach(m => { if (!d.noCat[m]) return;
           cc.appendChild(h('div', { class: 'cm' }, h('span', { class: 'from muted' }, T('ไม่มีหมวด', 'No category') + (m === 'income' ? T(' (รายรับ)', ' (income)') : ''), h('small', { text: String(d.noCat[m]) })),
-            h('span', { class: 'arr', text: '→' }), pill(opts.noCat[m], [['', T('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon ? x.icon + ' ' : '') + x.name])), v => { opts.noCat[m] = v; }))); });
+            h('span', { class: 'arr', text: '→' }), pill(opts.noCat[m], [['', T('ไม่ใส่หมวด', 'Leave empty')]].concat(d.choices[m].map(x => [x.name, (x.icon && !window.LMSYM ? x.icon + ' ' : '') + x.name])), v => { opts.noCat[m] = v; }))); });
         body.append(h('h3', null, h('span', { text: T('หมวดหมู่', 'Categories') }), h('small', { text: T('เหมียวจด → Lemoney', 'Meowjot → Lemoney') })), cc);
       }
       // transfers to other people
@@ -1139,7 +1139,7 @@
       const shown = showAll ? counted : counted.slice(0, 5);
       shown.forEach(it => {
         const cat = finalCat(it), mode = it.kind === 'income' ? 'income' : 'expense';
-        lc.appendChild(h('div', { class: 'tr' + (it.isNew ? '' : ' old') }, h('span', { class: 'ti', text: (findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '·')) }),
+        lc.appendChild(h('div', { class: 'tr' + (it.isNew ? '' : ' old') }, (v => { const t = window.LMICON ? window.LMICON(v) : v; return isSym(t) ? icTile(t, 'ti', '', 18) : h('span', { class: 'ti', text: v }); })((findC(mode, cat) || {}).icon || (it.kind === 'ptransfer' ? '🔁' : it.kind === 'transfer' ? '⇄' : (MJI[cat] || '🏷️'))),
           h('span', { class: 'm' }, h('b', { text: it.note || cat || T('ไม่มีชื่อ', 'No name') }), h('small', { text: dS.format(dOf(it.date)) + ' · ' + (cat || T('ไม่มีหมวด', 'No category')) + (it.isNew ? '' : T(' · มีแล้ว', ' · already here')) })),
           h('span', { class: 'a' + (it.kind === 'income' ? ' inc' : ''), text: (it.kind === 'income' ? '+' : it.kind === 'transfer' ? '' : '−') + B(it.amount) })));
       });
@@ -1413,7 +1413,7 @@
         const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (String(t.account || '').replace(/^card:/, '') || L('Account'));
         const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−';
         listEl.appendChild(h('button', { class: 'w-hrow', onclick: () => act('txn:' + t.id) },
-          t.img ? h('span', { class: 'ti lg' }, h('img', { src: t.img, alt: '' })) : h('span', { class: 'ti', style: 'background:' + (t.tint || col), text: initialOf(t.title) }),
+          t.img ? h('span', { class: 'ti lg' }, h('img', { src: t.img, alt: '' })) : isSym(t.icon) ? icTile(t.icon, 'ti', t.tint, 19) : h('span', { class: 'ti', style: 'background:' + (t.tint || col), text: initialOf(t.title) }),
           h('span', { class: 'm' }, h('b', { text: t.title + (t.note ? ' · ' + t.note : '') }), h('small', { text: way })),
           h('span', { class: 'a ' + t.type, text: sign + B(t.amount) })));
       });

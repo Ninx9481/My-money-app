@@ -1740,7 +1740,7 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui { --sym-ink: black; --sym-ink-k: 42%; }
 :root[data-theme="dark"] #webui { --sym-ink: white; --sym-ink-k: 0%; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #webui { --sym-ink: white; --sym-ink-k: 0%; } }
-#webui .sym, #webui .w-row .ic.tile.sym { background: color-mix(in srgb, var(--sym) 34%, var(--card)) !important; color: color-mix(in oklch, var(--sym), var(--sym-ink) var(--sym-ink-k)); }
+#webui .sym, #webui .w-row .ic.tile.sym, #webui .w-hrow .ti.sym { background: color-mix(in srgb, var(--sym) 34%, var(--card)) !important; color: color-mix(in oklch, var(--sym), var(--sym-ink) var(--sym-ink-k)); }
 #webui .sym svg { display: block; flex: none; }
 #webui .w-donut .ies { stroke: color-mix(in oklab, var(--dc) 40%, #1B1B1F); }
 #webui .w-donut .di.sy { color: color-mix(in oklch, var(--dc), var(--sym-ink) var(--sym-ink-k)); }
