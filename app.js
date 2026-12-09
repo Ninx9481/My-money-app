@@ -276,7 +276,7 @@ const EMOJI_SF = {
 const SF_EMOJI = {}; Object.keys(EMOJI_SF).forEach(e => { const s = EMOJI_SF[e].split('@')[0]; if (!SF_EMOJI[s]) SF_EMOJI[s] = e; });
 function iconOut(ic) {
   ic = String(ic || ''); if (!ic) return '';
-  if (IOSN) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);
+  if (IOSN || window.LMSYM) return ic.startsWith('sf:') ? ic : (EMOJI_SF[ic] ? 'sf:' + EMOJI_SF[ic] : ic);   // web pages draw these as line icons (symbols.js)
   return ic.startsWith('sf:') ? (SF_EMOJI[ic.slice(3).split('@')[0]] || '🏷️') : ic;
 }
 const symOf = ic => (String(ic || '').startsWith('sf:') ? ic.slice(3).split('@')[0] : (EMOJI_SF[ic] || '').split('@')[0]);
@@ -1076,10 +1076,10 @@ function iconMatches() {
 }
 /* Reminders-style picker: a big preview, 12 colour circles, then one grid of icon circles (the search box narrows it) */
 function iconSections() {
-  const col = lf.col != null ? lf.col : (lf.icon ? colOf(lf.icon) : '10'), found = iconMatches();
+  const col = !IOSN && lf.tint && /^#[0-9A-Fa-f]{6}$/.test(lf.tint) ? 'c' + lf.tint.slice(1) : lf.col != null ? lf.col : (lf.icon ? colOf(lf.icon) : '10'), found = iconMatches();   // web: the category's own colour wins
   return [
-    { header: { title: 'Icon' }, rows: [{ type: 'iconprev', icon: iconOut(lf.icon) || 'sf:tag.fill@' + col }] },
-    { rows: [{ type: 'swatches', id: 'lcol', sel: String(col) }] },
+    { header: { title: 'Icon' }, rows: [{ type: 'iconprev', icon: symOf(lf.icon) ? 'sf:' + symOf(lf.icon) + '@' + col : (iconOut(lf.icon) || 'sf:tag.fill@' + col) }] },
+    ...(!IOSN && CAT_SUBS.includes(lf.sub) ? [] : [{ rows: [{ type: 'swatches', id: 'lcol', sel: String(col) }] }]),   // web: the Colour section above already colours the icon
     { footer: found.length ? '' : 'No icons found', rows: [
       { type: 'field', id: 'lsearch', left: true, kbd: 'text', value: lf.q, placeholder: 'Search icons' },
       { type: 'symgrid', id: 'lsym', sel: symOf(lf.icon), col, items: found.map(x => x.sym) }] }
@@ -1090,11 +1090,11 @@ function listForm() {
     { header: { title: 'Name' }, footer: lf.orig !== lf.name.trim() ? 'Past entries keep the old name. Stars, budgets and tax settings follow the new one.' : '', rows: [{ type: 'field', id: 'lname', left: true, kbd: 'text', value: lf.name, placeholder: 'Name' }] },
     ...(CAT_SUBS.includes(lf.sub) ? [{ header: { title: 'Colour' }, footer: 'Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.',
       rows: [(() => { const it = CAT_HEX.concat(lf.tint && !CAT_HEX.includes(lf.tint) ? [lf.tint] : []); return { type: 'skins', id: 'lcolw', sel: lf.tint, items: it, hex: Object.fromEntries(it.map(c => [c, c])), custom: true }; })()] },
-      { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the emoji.',
+      { header: { title: 'Your own picture' }, footer: 'Optional. A picture you upload is shown instead of the icon.',
         rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
       rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) },
-      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : (IOSN || window.LMSYM) ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',

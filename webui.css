@@ -1735,3 +1735,23 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-taxhero > b { font-size: 34px; }   /* a yellow card: the same size as the other yellow cards (Summary, Debts, Bills) */
 /* forms (the sheets that slide up): a row's label the same size as list rows */
 #webui .w-sheet-wrap .w-row .ti { font-size: 15px; }
+
+/* ---- category icons: line icons (symbols.js) on a light wash of the category's colour ---- */
+#webui { --sym-ink: black; --sym-ink-k: 42%; }
+:root[data-theme="dark"] #webui { --sym-ink: white; --sym-ink-k: 0%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #webui { --sym-ink: white; --sym-ink-k: 0%; } }
+#webui .sym, #webui .w-row .ic.tile.sym { background: color-mix(in srgb, var(--sym) 34%, var(--card)) !important; color: color-mix(in oklch, var(--sym), var(--sym-ink) var(--sym-ink-k)); }
+#webui .sym svg { display: block; flex: none; }
+#webui .w-donut .ies { stroke: color-mix(in oklab, var(--dc) 40%, #1B1B1F); }
+#webui .w-donut .di.sy { color: color-mix(in oklch, var(--dc), var(--sym-ink) var(--sym-ink-k)); }
+#webui .w-donut .di.sy svg { display: block; width: 17px; height: 17px; }
+/* the icon picker (Settings → a category): preview, 12 colours, the icons */
+#webui .w-icprev { display: flex; justify-content: center; padding: 14px 0 6px; }
+#webui .w-icprev .pv { width: 76px; height: 76px; border-radius: 24px; display: grid; place-items: center; font-size: 38px; background: var(--chip); }
+#webui .w-swatch { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; padding: 14px 16px; justify-items: center; }
+#webui .w-swatch button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--sym); cursor: pointer; box-shadow: 0 0 0 0 transparent; transition: box-shadow .15s; }
+#webui .w-swatch button.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px color-mix(in oklab, var(--sym) 60%, var(--text)); }
+#webui .w-symgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; padding: 12px 12px 14px; }
+#webui .w-symgrid button { aspect-ratio: 1; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; background: var(--chip); color: color-mix(in oklab, var(--text) 80%, transparent); }
+#webui .w-symgrid button.on { background: color-mix(in srgb, var(--sym) 34%, var(--card)); color: color-mix(in oklch, var(--sym), var(--sym-ink) var(--sym-ink-k)); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--sym), var(--sym-ink) var(--sym-ink-k)); }
+#webui .w-symgrid button svg { display: block; }

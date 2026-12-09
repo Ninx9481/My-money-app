@@ -126,6 +126,14 @@
     photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/><path d="M19 2v6M16 5h6"/>'
   };
   const svg = (name, fill, size) => h('span', { class: 'wi', html: '<svg viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="' + (fill ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[name] + '</svg>' });
+  /* category icons: "sf:fork.knife@0" = a line icon from symbols.js (Lucide) in one of the 12 pastel colours (or "@cRRGGBB") */
+  const SYM_HEX = ['#F6B58E', '#C9A27E', '#8ED9B0', '#8FC4F5', '#F5D86A', '#F4A6C6', '#F29AA8', '#C3B4FA', '#F2998A', '#8E9BEA', '#B8B2A8', '#7CCFC8'];
+  const isSym = t => typeof t === 'string' && t.indexOf('sf:') === 0 && !!window.LMSYM;
+  const symHex = t => { const c = String(t).split('@')[1] || '10'; return /^c[0-9a-f]{6}$/i.test(c) ? '#' + c.slice(1) : (SYM_HEX[+c] || SYM_HEX[10]); };
+  const symSvg = (t, size) => { const n = String(t).slice(3).split('@')[0], sz = size || 20;
+    return '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (window.LMSYM[n] || window.LMSYM['tag.fill']) + '</svg>'; };
+  // a tile with an icon: a line icon on a light wash of its colour, or the emoji as it was
+  const icTile = (t, cls, tint, size) => isSym(t) ? h('span', { class: cls + ' sym', style: '--sym:' + (tint || symHex(t)), html: symSvg(t, size) }) : h('span', { class: cls, style: tint ? '--tile:' + tint : '', text: t });
 
   /* ---------- shell ---------- */
   document.body.classList.add('webui');
@@ -1715,7 +1723,7 @@
     }
     if (hero && pg === 'txn') {
       const W = model.web || {};
-      return h('section', { class: 'w-sec w-txhero t-' + (W.type || 'expense') }, hero.img ? h('span', { class: 'pic lg' }, h('img', { src: hero.img, alt: '' })) : h('span', { class: 'pic', style: hero.tint ? 'background:' + hero.tint : '', text: hero.icon || initialOf(hero.small) }),
+      return h('section', { class: 'w-sec w-txhero t-' + (W.type || 'expense') }, hero.img ? h('span', { class: 'pic lg' }, h('img', { src: hero.img, alt: '' })) : (isSym(hero.icon) ? icTile(hero.icon, 'pic', hero.tint, 30) : h('span', { class: 'pic', style: hero.tint ? 'background:' + hero.tint : '', text: hero.icon || initialOf(hero.small) })),
         h('div', { class: 'pb', text: hero.big || '' }), h('div', { class: 'ps', text: (hero.small || '') + (W.note ? ' · ' + W.note : '') }), hero.sub ? h('div', { class: 'pu', text: hero.sub }) : null);
     }
     if (pg === 'txn' && sec.split && model.web && model.web.splits) {
@@ -2064,6 +2072,10 @@
         }
         return row;
       }
+      case 'iconprev': return h('div', { class: 'w-icprev' }, icTile(r.icon, 'pv', '', 34));   // the icon being picked, big
+      case 'swatches': return h('div', { class: 'w-swatch' }, SYM_HEX.map((c, i) => h('button', { type: 'button', class: String(i) === String(r.sel) ? 'on' : '', style: '--sym:' + c, 'aria-label': String(i + 1), onclick: () => send('screen', 'chip', { id, v: String(i) }) })));
+      case 'symgrid': return h('div', { class: 'w-symgrid', style: '--sym:' + (/^c[0-9a-f]{6}$/i.test(String(r.col)) ? '#' + String(r.col).slice(1) : (SYM_HEX[+r.col] || SYM_HEX[10])) },
+        (r.items || []).map(n => h('button', { type: 'button', class: n === r.sel ? 'on' : '', 'aria-label': n, html: symSvg('sf:' + n, 21), onclick: () => send('screen', 'chip', { id, v: n }) })));
       case 'chips': return h('div', { class: 'w-chiprow' }, chipFlow((r.items || []).map(i => ({ v: i.v, n: i.n, logo: i.logo })), r.sel, v => send('screen', 'chip', { id, v }), r.sels));
       default: return renderMoneyRow(r, ctx);
     }
@@ -2076,7 +2088,7 @@
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
     if (ctx.model && ctx.model.page === 'settings:people' && r.type === 'row' && r.title) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
-    else if (r.icon) inner.push(h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
+    else if (r.icon) inner.push(isSym(r.icon) ? icTile(r.icon, 'ic tile', r.tint, 20) : h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
     else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(SET_IC[id] ? h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title) }, svg(SET_IC[id], false, 17)) : h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
     else if (ctx.model && r.type === 'row' && ctx.model.page === 'settings:accounts') inner.push(h('span', { class: 'ic tile dl', style: '--tile:' + pastel(r.title), text: initialOf(r.title) }));
@@ -2285,7 +2297,8 @@
       g += '<line class="ld" stroke="' + c + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x1 + dx / dl * cut) + '" y2="' + f1(y1 + dy / dl * cut) + '"/>';
       g += '<circle class="dot" cx="' + f1(x1) + '" cy="' + f1(y1) + '" r="2.5" fill="' + c + '"/>';
       g += '<circle class="ib" cx="' + f1(ix) + '" cy="' + f1(iy) + '" r="16" fill="' + c + '" stroke="' + c + '"/>';
-      g += '<text class="ie" x="' + f1(ix) + '" y="' + f1(iy + 1) + '">' + X(o.p.ic || '•') + '</text>';
+      g += isSym(o.p.ic) ? '<g class="ies" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(' + f1(ix - 8) + ' ' + f1(iy - 8) + ') scale(.6667)">' + symSvg(o.p.ic, 24).replace(/^<svg[^>]*>|<\/svg>$/g, '') + '</g>'
+        : '<text class="ie" x="' + f1(ix) + '" y="' + f1(iy + 1) + '">' + X(o.p.ic || '•') + '</text>';
       g += '<text class="pc" x="' + f1(tx) + '" y="' + f1(ty + 1) + '">' + (o.p.pct || 0) + '%</text>';
       g += '</g>';
     });
@@ -2303,7 +2316,7 @@
     // list under the ring: icon, name, share bar, amount
     const max = Math.max(...parts.map(p => p.f), 1);
     const list = h('div', { class: 'dlist' }, parts.map((p, i) => h('button', { class: 'dli' + (donutSel === i ? ' sel' : ''), type: 'button', style: '--dc:' + colorOf(p), onclick: () => pick(i) },
-      h('span', { class: 'di', text: p.ic || '•' }),
+      isSym(p.ic) ? h('span', { class: 'di sy', html: symSvg(p.ic, 17) }) : h('span', { class: 'di', text: p.ic || '•' }),
       h('span', { class: 'dm' }, h('span', { class: 'dt' }, h('span', { class: 'n', text: p.n || '' }), h('span', { class: 'v', text: p.v || '' })),
         h('span', { class: 'db' }, h('i', { style: 'width:' + Math.max(2, Math.round(p.f / max * 100)) + '%' }), h('em', { text: (p.pct || 0) + '%' }))))));
     box.appendChild(fig); box.appendChild(list);

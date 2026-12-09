@@ -10,6 +10,7 @@ const TH = {
 "Colour of the icon tile on entries. Tap the chosen one again to go back to automatic.": "สีของไอคอนในรายการ แตะสีที่เลือกอีกครั้งเพื่อกลับเป็นอัตโนมัติ",
 "Your own picture": "รูปของคุณเอง",
 "Optional. A picture you upload is shown instead of the emoji.": "ไม่บังคับ รูปที่อัปโหลดจะแสดงแทนอิโมจิ",
+"Optional. A picture you upload is shown instead of the icon.": "ไม่บังคับ รูปที่อัปโหลดจะแสดงแทนไอคอน",
 "Add a picture": "เพิ่มรูป",
 "Remove picture": "ลบรูป",
 "Or type an emoji": "หรือพิมพ์อิโมจิเอง",
