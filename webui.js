@@ -1785,7 +1785,7 @@
   /* a bank logo (user supplied) when there is one, else the first letter of the name */
   const bankAv = (cls, name, logo, bg) => logo
     ? h('span', { class: cls + ' lg', style: 'background:#fff' }, h('img', { src: logo, alt: '' }))
-    : h('span', { class: cls, style: 'background:' + bg, text: initialOf(name) });
+    : h('span', { class: cls, style: 'background:' + bg + ';--tav-bg:' + bg, text: initialOf(name) });
   const SET_IC = { 'sub:account': 'ik_user', 'sub:accounts': 'ik_bank', 'sub:cards': 'ik_card', 'sub:open': 'ik_start', 'sub:pay': 'ik_pay', 'sub:expense': 'ik_down', 'sub:income': 'ik_up',
     'sub:travel': 'ik_route', 'sub:merchants': 'ik_shop', 'sub:people': 'ik_people', 'sub:fare': 'ik_train', 'sub:tax': 'ik_tax', 'sub:backup': 'ik_save', 'sub:connect': 'ik_link', 'sub:appearance': 'ik_palette' };
   const DCOL = ['#93C9A9', '#E2A587', '#BEB4DF', '#9BB0E0', '#E6CF7A', '#DDB0C4'];

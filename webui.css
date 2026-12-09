@@ -1658,3 +1658,5 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-sec-tools { display: inline-flex; align-items: center; gap: 6px; }
 #webui .w-vt { width: 32px; height: 32px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted2, var(--muted)); cursor: pointer; padding: 0; }
 #webui .w-vt .wi { display: inline-flex; }
+/* tiles are white now: a letter avatar (no logo) keeps its own soft colour, like in the list */
+#webui .w-tile .tav:not(.lg) { background: var(--tav-bg) !important; border-radius: 11px; }
