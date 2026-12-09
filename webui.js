@@ -14,6 +14,7 @@
   const isTh = () => typeof window.curLang === 'function' && window.curLang() === 'th';
   // words only the iPhone app's Swift code had (not part of the JS string table)
   const LOC = {
+    'Show as list': 'แสดงเป็นลิสต์', 'Show as tiles': 'แสดงเป็นการ์ด',
     'Currency': 'สกุลเงิน', 'Getting today’s rate…': 'กำลังดึงเรตวันนี้…', 'No rate yet. Tap to set it.': 'ยังไม่มีเรต แตะเพื่อตั้งเอง', 'set by you': 'ตั้งเอง',
     'Type the amount in this currency. It is saved in baht at the day’s rate.': 'ใส่ยอดเป็นสกุลนี้ แอปจะบันทึกเป็นเงินบาทตามเรตของวันนั้น', 'Exchange rate': 'อัตราแลกเปลี่ยน',
     'Today’s rate is a mid-market rate. Your card or the exchange shop may charge a little more. Type the rate you really got to use it instead.': 'เรตวันนี้เป็นเรตกลาง บัตรหรือร้านแลกเงินอาจคิดแพงกว่านี้เล็กน้อย ใส่เรตที่ได้จริงเพื่อใช้แทนได้',
@@ -97,6 +98,8 @@
     ik_qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/>',
     ik_people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5M16 5.2a3.2 3.2 0 010 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
     ik_gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
+    vgrid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    vlist: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', repeat: '<path d="M4 11V9a3 3 0 013-3h11l-3-3M20 13v2a3 3 0 01-3 3H6l3 3"/>',
@@ -1782,7 +1785,7 @@
   /* a bank logo (user supplied) when there is one, else the first letter of the name */
   const bankAv = (cls, name, logo, bg) => logo
     ? h('span', { class: cls + ' lg', style: 'background:#fff' }, h('img', { src: logo, alt: '' }))
-    : h('span', { class: cls, style: 'background:' + bg, text: initialOf(name) });
+    : h('span', { class: cls, style: 'background:' + bg + ';--tav-bg:' + bg, text: initialOf(name) });
   const SET_IC = { 'sub:account': 'ik_user', 'sub:accounts': 'ik_bank', 'sub:cards': 'ik_card', 'sub:open': 'ik_start', 'sub:pay': 'ik_pay', 'sub:expense': 'ik_down', 'sub:income': 'ik_up',
     'sub:travel': 'ik_route', 'sub:merchants': 'ik_shop', 'sub:people': 'ik_people', 'sub:fare': 'ik_train', 'sub:tax': 'ik_tax', 'sub:backup': 'ik_save', 'sub:connect': 'ik_link', 'sub:appearance': 'ik_palette' };
   const DCOL = ['#93C9A9', '#E2A587', '#BEB4DF', '#9BB0E0', '#E6CF7A', '#DDB0C4'];
@@ -1846,20 +1849,34 @@
       const special = edit ? null : buildSpecial(model, sec, si);
       if (special === false) return;
       if (special) { list.appendChild(special); return; }
-      const wrap = h('section', { class: 'w-sec' + (model.page === 'recent' ? ' mini' : '') + (/^(txn|goal)$/.test(model.page) ? ' dash' : '') });
+      const wrap = h('section', { 'data-si': si, class: 'w-sec' + (isBal ? ' bal' : '') + (model.page === 'recent' ? ' mini' : '') + (/^(txn|goal)$/.test(model.page) ? ' dash' : '') });
+      const rows = sec.rows || [];
+      // Balance: accounts and other assets can be shown as tiles or as a list (kept on this device)
+      const tileSec = isBal && !edit && rows.length && (rows.every(r => String(r.id || '').indexOf('as:') === 0) || si === heroIdx + 1 + sparkOn);
+      const viewKey = tileSec && rows.every(r => String(r.id || '').indexOf('as:') === 0) ? 'balViewAssets' : 'balView';   // each section keeps its own choice
+      const asList = tileSec && localStorage.getItem(viewKey) === 'list';
       if (sec.header) {
         const hd = h('div', { class: 'w-sec-h' }, h('span', { text: sec.header.title || '' }));
-        if (sec.header.action) hd.appendChild(h('button', { class: 'act', text: sec.header.action.title, onclick: () => send('screen', 'action', sec.header.action.id) }));
-        else if (sec.header.trailing) hd.appendChild(h('span', { class: 'tr', text: sec.header.trailing }));
+        const tools = tileSec ? h('div', { class: 'w-sec-tools' }) : hd;
+        if (tileSec) tools.appendChild(h('button', { class: 'w-vt', 'aria-label': L(asList ? 'Show as tiles' : 'Show as list'), title: L(asList ? 'Show as tiles' : 'Show as list'),
+          onclick: e => {   // redraw just this section, so the cards around it (and their animations) stay as they are
+            localStorage.setItem(viewKey, asList ? 'tiles' : 'list');
+            const live = e.currentTarget.closest('.w-sec'), tmp = h('div');
+            renderListInto(tmp, model, Object.assign({}, opts, { reset: false }));
+            const fresh = tmp.querySelector('.w-sec[data-si="' + si + '"]');
+            if (live && fresh) live.replaceWith(fresh); else renderListInto(container, model, Object.assign({}, opts, { reset: false }));
+          } }, svg(asList ? 'vgrid' : 'vlist', false, 18)));
+        if (sec.header.action) tools.appendChild(h('button', { class: 'act', text: sec.header.action.title, onclick: () => send('screen', 'action', sec.header.action.id) }));
+        else if (sec.header.trailing) tools.appendChild(h('span', { class: 'tr', text: sec.header.trailing }));
+        if (tileSec) hd.appendChild(tools);
         wrap.appendChild(hd);
       }
-      const rows = sec.rows || [];
       const bare = rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass));
       const pg = model.page;
-      const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit;
+      const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit && !asList;
       const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');
       const isNw = isBal && sec.kind === 'nw' && rows.some(r => r.type === 'row') && !edit;
-      const isAssets = isBal && sec.kind === 'assets' && rows.length && rows.every(r => String(r.id || '').indexOf('as:') === 0) && !edit;
+      const isAssets = isBal && sec.kind === 'assets' && rows.length && rows.every(r => String(r.id || '').indexOf('as:') === 0) && !edit && !asList;
       const ctxr = { edit, i: 0, lastMove: -1, rows, model };
       let card;
       if (isAcc) {
@@ -1870,6 +1887,11 @@
         card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
           bankAv('tav', r.title, '', pastel(r.title)),
           h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv', text: r.value }), r.sub ? h('span', { class: 'ts', text: r.sub }) : null)));
+      } else if (asList) {   // the same accounts / assets as a compact list, logo on the left
+        card = h('div', { class: 'w-group w-blist' }, rows.map(r => h('button', { class: 'w-row tap', onclick: () => send('screen', 'row', r.id) },
+          bankAv('tav', r.title, r.logo || '', pastel(r.title)),
+          h('div', { class: 'wmid' }, h('div', { class: 'ti', text: r.title || '' }), r.sub ? h('div', { class: 'su', text: r.sub }) : null),
+          h('span', { class: 'va ' + fmtVk(r.vk), text: r.value || '' }))));
       } else if (isPeople) {
         card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
           h('span', { class: 'fav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
@@ -1891,7 +1913,7 @@
           h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
       }
       wrap.appendChild(card);
-      if (sec.footer) wrap.appendChild(h('div', { class: 'w-sec-f', text: sec.footer }));
+      if (sec.footer && !isBal) wrap.appendChild(h('div', { class: 'w-sec-f', text: sec.footer }));
       list.appendChild(wrap);
     });
     container.appendChild(list);
