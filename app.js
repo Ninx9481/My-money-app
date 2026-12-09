@@ -466,6 +466,7 @@ async function fxFetch(force) {
   fxBusy = false;
   if (got) LS.set('fxRates', Object.assign({ day: todayStr() }, got)); else fxFailAt = Date.now();
   if (ui.page === 'entry') renderEntry();
+  else if (got && refreshAssetValues()) render();   // a stock priced in dollars was waiting for the rate
 }
 const fxCur = () => ui.mode === 'transfer' ? '' : ui.cur;
 
@@ -4163,8 +4164,11 @@ async function debtSheetAction() {
   }
 }
 
-/* ---------- other assets (gold, funds, stocks, a car…): the value is typed in now and then; every update is kept for the net worth chart ---------- */
-const ASSET_KINDS = [['gold', 'Gold'], ['fund', 'Funds'], ['stock', 'Stocks'], ['pvd', 'Provident fund'], ['deposit', 'Fixed deposit'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other']];
+/* ---------- other assets (gold, funds, stocks, a car…). Stocks/ETFs (a symbol and a number of shares) and gold (a weight in baht)
+   are priced by themselves from prices/latest, which .github/workflows/prices.yml writes once or twice a day; the rest are typed in now
+   and then. Every day's value is kept in hist for the net worth chart. ---------- */
+const ASSET_KINDS = [['stock', 'Stocks & ETFs'], ['gold', 'Gold'], ['fund', 'Funds'], ['pvd', 'Provident fund'], ['deposit', 'Fixed deposit'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other']];
+const GOLD_TYPES = [['bar', 'Gold bar'], ['orn', 'Gold jewellery']];
 const assetKind = k => (ASSET_KINDS.find(x => x[0] === k) || ASSET_KINDS[ASSET_KINDS.length - 1])[1];
 const assetsList = () => Array.isArray(settings.assets) ? settings.assets : [];
 const assetHist = a => (Array.isArray(a.hist) ? a.hist : []).slice().sort((x, y) => x.d.localeCompare(y.d));
@@ -4181,20 +4185,90 @@ function saveAssets(arr) {
   queue.push({ op: 'saveSettings', settings });
   saveQueue();
 }
+const cleanSym = s => String(s || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 15);
+// prices/latest is public: read without signing in, at most every 3 hours
+let pxBusy = false;
+const pxData = () => (LS.get('prices', null) || {}).data || null;
+async function pricesFetch(force) {
+  const have = LS.get('prices', null);
+  if (pxBusy || (!force && have && Date.now() - have.got < 3 * 3600000)) return;
+  pxBusy = true;
+  try {
+    const j = await fetchJson(fsBase() + 'prices/latest', { cache: 'no-store' }, 12000);
+    const raw = j && j.fields && j.fields.json && j.fields.json.stringValue;
+    if (raw) LS.set('prices', { got: Date.now(), data: JSON.parse(raw) });
+    else LS.set('prices', Object.assign({}, have || {}, { got: Date.now() }));   // no prices yet: try again later, not on every render
+  } catch (e) {}
+  pxBusy = false;
+  if (refreshAssetValues()) render();
+}
+// a symbol someone added goes on the shared list the daily job prices (the symbol only)
+function registerSym(sym) {
+  if (!sym) return;
+  fetch(fsBase() + 'syms?documentId=' + encodeURIComponent(sym), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { a: { integerValue: '1' } } }) }).catch(() => {});
+}
+/* what an auto-priced asset is worth today: { v, line } or null when there is no price (yet) */
+function autoValue(a) {
+  const P = pxData(), qty = Number(a.qty) || 0;
+  if (!(qty > 0)) return null;
+  if (a.kind === 'stock' && a.sym) {
+    const q = P && P.stocks && P.stocks[a.sym]; if (!q || !(q.p > 0)) return null;
+    const cur = q.cur || 'USD', fx = cur === 'THB' ? { rate: 1 } : fxRate(cur);
+    if (!fx) { fxFetch(); return null; }
+    return { v: r2(qty * q.p * fx.rate), line: qty + ' × ' + (cur === 'THB' ? baht(q.p) : fxMoney(cur, q.p)) + (cur === 'THB' ? '' : ' · 1 ' + cur + ' = ' + Number(fx.rate.toPrecision(4)) + ' ฿') + (q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
+  }
+  if (a.kind === 'gold') {
+    const g = P && P.gold && P.gold[a.gt === 'orn' ? 'orn' : 'bar']; if (!g || !(g.buy > 0)) return null;
+    const th = curLang() === 'th', kindTxt = th ? (a.gt === 'orn' ? 'ราคารับซื้อทองรูปพรรณ' : 'ราคารับซื้อทองแท่ง') : (a.gt === 'orn' ? 'jewellery buy-back price' : 'bar buy-back price');
+    return { v: r2(qty * g.buy), line: qty + ' × ' + baht(g.buy) + ' (' + kindTxt + ')' + (P.gold.t ? ' · ' + F_DM.format(parseYmd(P.gold.t)) : '') };
+  }
+  return null;
+}
+const isAutoAsset = a => (a.kind === 'stock' && !!a.sym) || (a.kind === 'gold' && Number(a.qty) > 0);
+// today's value of every auto-priced asset goes into its history (one value a day); true when something changed
+function refreshAssetValues() {
+  if (hasBackend() && !settingsPulled) return false;   // never save over the account's settings before they have been read
+  const today = todayStr(); let changed = false;
+  const arr = assetsList().map(a => {
+    if (!isAutoAsset(a)) return a;
+    const av = autoValue(a); if (!av) return a;
+    const hs = assetHist(a), last = hs[hs.length - 1];
+    if (last && last.d === today && last.v === av.v) return a;
+    changed = true;
+    return Object.assign({}, a, { hist: hs.filter(x => x.d !== today).concat([{ d: today, v: av.v }]) });
+  });
+  if (changed) saveAssets(arr);
+  return changed;
+}
 let af = null;
 function openAssetForm(id) {
   const a = id ? assetsList().find(x => x.id === id) : null;
-  af = a ? { id, name: a.name, kind: a.kind || 'other', value: String(assetVal(a, todayStr())) } : { id: '', name: '', kind: 'gold', value: '' };
+  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', gt: a.gt || 'bar', value: String(assetVal(a, todayStr())) }
+         : { id: '', name: '', kind: 'stock', sym: '', qty: '', gt: 'bar', value: '' };
+  if (af.kind === 'stock' || af.kind === 'gold') pricesFetch();
   formSession++; pushChrome();
 }
+const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt });
+const afAuto = () => (af.kind === 'stock' || af.kind === 'gold') ? autoValue(afDraft()) : null;
 function assetForm() {
-  const a = af.id ? assetsList().find(x => x.id === af.id) : null;
-  const secs = [
-    { header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: 'e.g. Gold 2 baht, SSF fund' }] },
-    { header: { title: 'Type' }, rows: [{ type: 'chips', id: 'akind', sel: af.kind, items: chipItems(ASSET_KINDS.map(([v, n]) => ({ v, n }))) }] },
-    { header: { title: 'Value today' }, footer: 'What it is worth now. Update it now and then (for example when the gold price or the fund price changes). Each update is kept for the net worth chart.',
-      rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] }
-  ];
+  const a = af.id ? assetsList().find(x => x.id === af.id) : null, th = curLang() === 'th';
+  const stock = af.kind === 'stock', gold = af.kind === 'gold', av = afAuto();
+  const secs = [{ header: { title: 'Type' }, rows: [{ type: 'chips', id: 'akind', sel: af.kind, items: chipItems(ASSET_KINDS.map(([v, n]) => ({ v, n }))) }] }];
+  if (stock) {
+    secs.push({ header: { title: 'Symbol' }, footer: 'The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.',
+      rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: 'e.g. NVDA' }] });
+    secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 12.5' }] });
+  } else if (gold) {
+    secs.push({ header: { title: 'Weight (baht of gold)' }, footer: 'Leave it empty to type the value yourself instead.', rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 2' }] });
+    secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
+  }
+  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : 'e.g. Gold 2 baht, SSF fund' }] });
+  if (av) secs.push({ header: { title: 'Value today' }, footer: 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
+  else secs.push({ header: { title: 'Value today' },
+    footer: stock && cleanSym(af.sym) ? (th ? 'ยังไม่มีราคาของ ' + cleanSym(af.sym) + ' ราคาจะมากับรอบอัปเดตถัดไป (เช้าและเย็น) ระหว่างนี้ใส่มูลค่าเองไปก่อนได้' : 'No price for ' + cleanSym(af.sym) + ' yet. It comes with the next update (morning and evening). Until then you can type the value.')
+      : gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
+      : 'What it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
+    rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
   if (a) {
     const hs = assetHist(a).slice(-6).reverse();
     if (hs.length) secs.push({ header: { title: 'Updates' }, rows: hs.map(x => ({ type: 'row', title: F_FULL.format(parseYmd(x.d)), value: baht(x.v) })) });
@@ -4202,11 +4276,20 @@ function assetForm() {
   }
   return { page: 'form-asset-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
 }
-const afComplete = () => !!af && af.name.trim().length > 0 && String(af.value).trim() !== '' && parseAmount(af.value) >= 0;
+const afComplete = () => {
+  if (!af) return false;
+  const d = afDraft(), named = af.name.trim().length > 0 || (af.kind === 'stock' && !!d.sym);
+  if (af.kind === 'stock' && !(d.sym && d.qty > 0)) return false;
+  return named && (!!afAuto() || (String(af.value).trim() !== '' && parseAmount(af.value) >= 0));
+};
 function afAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
-  if (kind === 'field') { if (o.id === 'aname') af.name = String(o.v); else if (o.id === 'aval') af.value = numOnly(String(o.v)); }
-  else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); formSession++; }
+  if (kind === 'field') {
+    if (o.id === 'aname') af.name = String(o.v); else if (o.id === 'aval') af.value = numOnly(String(o.v));
+    else if (o.id === 'asym') af.sym = cleanSym(o.v); else if (o.id === 'aqty') af.qty = numOnly(String(o.v));
+  }
+  else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (af.kind === 'stock' || af.kind === 'gold') pricesFetch(); formSession++; }
+  else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
   else if (kind === 'button' && v === 'adel') deleteAsset();
 }
 async function deleteAsset() {
@@ -4217,18 +4300,24 @@ async function deleteAsset() {
 }
 function assetSheetAction() {
   if (!afComplete()) { af = null; pushChrome(); return; }
-  const today = todayStr(), v = parseAmount(af.value), old = af.id ? assetsList().find(x => x.id === af.id) : null;
+  const d = afDraft(), av = afAuto(), today = todayStr(), old = af.id ? assetsList().find(x => x.id === af.id) : null;
+  const v = av ? av.v : parseAmount(af.value);
   let hist = old ? assetHist(old) : [];
   if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
-  const a = { id: af.id || uid(), name: af.name.trim(), kind: af.kind, hist };
+  const a = { id: af.id || uid(), name: af.name.trim() || d.sym, kind: af.kind, hist };
+  if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty });
+  if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt });
+  if (a.sym && (!old || old.sym !== a.sym)) registerSym(a.sym);
   saveAssets(old ? assetsList().map(x => x.id === a.id ? a : x) : assetsList().concat([a]));
   af = null; render(); toast('Saved'); sync();
 }
 function assetsSection() {
-  const list = assetsList(), today = todayStr();
+  const list = assetsList(), today = todayStr(), th = curLang() === 'th';
+  if (list.some(isAutoAsset)) pricesFetch();
   return { kind: 'assets', header: { title: 'Other assets', action: { id: 'addasset', title: '+ Add' } },
     rows: list.length ? list.map(a => { const hs = assetHist(a), last = hs[hs.length - 1];
-      return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: assetKind(a.kind) + (last ? ' · ' + 'Updated ' + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
+      const what = a.kind === 'stock' && a.sym ? a.sym + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'gold' && a.qty ? a.qty + (th ? ' บาท' : ' baht') + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
+      return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
       : [{ type: 'empty', text: 'Gold, funds, stocks, a car… add them to see your whole net worth', mascot: 'smile' }] };
 }
 
@@ -5500,7 +5589,10 @@ function showPage(name) {
   render();
 }
 function render() {
-  if ((settingsPulled || !hasBackend()) && postCardPlans() && hasBackend()) setTimeout(() => sync(), 0);
+  if (settingsPulled || !hasBackend()) {
+    const changed = postCardPlans() | refreshAssetValues();   // both run: card installments due, and today's asset prices
+    if (changed && hasBackend()) setTimeout(() => sync(), 0);
+  }
   if (ui.page === 'entry') renderEntry();
   else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();
