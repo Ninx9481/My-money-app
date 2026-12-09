@@ -3405,7 +3405,16 @@ function summaryModel(colors) {
     return { type: 'stack', parts: parts.map(q => ({ n: q.name, v: baht(q.v), pct: q.pct, c: q.other ? -1 : q.ci, f: q.v })) };
   };
   if (exp.length) {
-    secs.push({ header: { title: 'Expenses by category' }, rows: [comp(groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE)))] });
+    const byCat = groupSum(xp(exp), t => t.travel ? TRAVEL : (tn(t.category) || NONE));
+    let catRow = comp(byCat);
+    if (!IOSN && catRow.parts.length) {   // a ring with pointers to each category's icon (web pages only; the older iPhone build draws stacks natively)
+      const mp = maps(), shown = {};
+      Object.keys(mp.expense).forEach(k => { if (mp.expense[k]) { shown[k] = mp.expense[k]; if (!shown[tn(k)]) shown[tn(k)] = mp.expense[k]; } });
+      const icOf = q => q.c < 0 && q.n === 'Other' ? '⋯' : iconOut(shown[q.n] || '') || (q.n === tn(TRAVEL) ? '🚌' : q.n === tn(NONE) ? '❔' : '🏷️');
+      catRow = { type: 'donut', top: curLang() === 'th' ? 'ใช้เยอะสุด' : 'Biggest expense',
+        parts: catRow.parts.map(q => Object.assign(q, { ic: icOf(q) })) };
+    }
+    secs.push({ header: { title: 'Expenses by category', trailing: catRow.type === 'donut' ? baht(sum(xp(exp))) : undefined }, rows: [catRow] });
     const subx = xp(exp).filter(t => !t.travel && t.sub);
     if (subx.length) secs.push({ header: { title: 'Subcategories' }, rows: [comp(groupSum(subx, t => tn(t.category) + ' › ' + t.sub))] });
     secs.push({ header: { title: 'By payment method' }, rows: [comp(groupSum(exp, t => t.method === 'cash' ? 'Cash' : (tn(acctLabel(t.account)) || 'Account')))] });
