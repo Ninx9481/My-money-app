@@ -1330,7 +1330,7 @@
       strip.appendChild(h('div', { class: 'wd' + (x.today ? ' today' : '') + (x.fut ? ' fut' : ''), role: 'listitem', 'aria-label': wdF.format(x.d) + ' ' + (x.fut ? '' : B(x.v)) },
         h('span', { class: 'wf', html: faceSVG(mood) }), h('b', { text: wdF.format(x.d) }), h('small', { text: x.fut ? '—' : short(x.v) })));
     });
-    strip.appendChild(h('span', { class: 'grab', 'aria-hidden': 'true' }, h('i'), h('span', { text: L('Tap to see the whole month') })));
+    strip.appendChild(h('span', { class: 'grab', 'aria-hidden': 'true' }, h('i')));
 
     // the calendar page the strip opens: a face per day, a star for a day with no spending, the picked day's entries below
     function monthCal() {

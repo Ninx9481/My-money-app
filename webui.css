@@ -1647,7 +1647,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-main[data-page="recent"] .w-sec.mini > .w-sec-h { margin-bottom: 0; padding: 4px 8px 10px; align-items: baseline; }
 #webui .w-main[data-page="recent"] .w-sec.mini > .w-sec-h span { font-size: 13.5px; font-weight: 600; color: var(--muted); }
 #webui .w-main[data-page="recent"] .w-sec.mini > .w-sec-h .tr { font-size: 12.5px; font-weight: 500; }
-#webui .w-main[data-page="recent"] .w-row .ti { font-size: 14.5px; }
 #webui .w-main[data-page="recent"] .w-row .su { font-size: 12.5px; }
 
 /* Balance: room under each section title; a tiles / list switch next to it */
@@ -1679,7 +1678,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-main[data-page="settings"] .w-row .ic.tile, #webui .w-main[data-page="settings"] .w-row .ic.auto, #webui .w-main[data-page="settings"] .w-row .ic.tile.lg { width: 30px; height: 30px; border-radius: 10px; font-size: 16px; }
 #webui .w-main[data-page="settings"] .w-row .ic.tile .wi svg { width: 17px; height: 17px; }
 #webui .w-main[data-page="settings"] .w-row input, #webui .w-main[data-page="settings"] .w-row select { font-size: 14px; }
-#webui .w-main[data-page="settings"] .w-seg > * { font-size: 14px; }
 #webui .w-main[data-page="settings"] .w-btn { font-size: 14px; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
 
 /* net worth chart with a zero line: assets and the rest above it, what is below zero under it, a tick at the net figure */
@@ -1711,3 +1709,29 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-pavrow { display: flex; align-items: center; gap: 14px; padding: 10px 14px; cursor: pointer; }
 #webui .w-pavrow .fc { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; flex: none; overflow: hidden; }
 #webui .w-pavrow .w-btn { font-size: 14px; }
+
+/* ---- one set of sizes for the whole app (phone and desktop) ----
+   section header 16/600 with the same space under it on every page; list rows: title 15/600, second line 12.5, amount 16/700;
+   card labels 13/600; segmented controls 13/600 */
+#webui .w-main .w-sec:not(.mini) > .w-sec-h, #webui .w-sheet-wrap .w-sec > .w-sec-h { margin-bottom: 0; padding: 8px 6px 8px; align-items: center; }
+#webui .w-main .w-sec:not(.mini):first-child > .w-sec-h, #webui .w-sheet-wrap .w-sec:first-child > .w-sec-h { padding-top: 0; }
+#webui .w-prof .w-sec-h { margin: 8px 0 -6px; padding: 0 6px; align-items: center; }   /* the profile column has a 14px gap */
+#webui .w-home > .w-sec-h { margin: 8px 0 -9px; padding: 0 6px; align-items: center; }   /* the home column has a 16px gap */
+#webui .w-sec.bal > .w-sec-h .w-vt { margin: -8px 0; }   /* the list/tiles toggle must not make this header taller than the others */
+#webui .w-main .w-sec:not(.mini) > .w-sec-h > span:first-child, #webui .w-main[data-page="settings"] .w-sec-h span:first-child { font-size: 16px; font-weight: 600; color: var(--text); }
+/* list rows with money in them (Recent, Bills, Debts, a person, Home's today list): one size everywhere */
+#webui .w-main:not([data-page="settings"]):not([data-page="profile"]) .w-row .wmid .ti:not(.light), #webui .w-hlist .w-row .ti { font-size: 15px; font-weight: 600; }
+#webui .w-main .w-row .wmid .su { font-size: 12.5px; }
+#webui .w-main:not([data-page="settings"]) .w-row .rt .va { font-size: 16px; }
+/* a transaction's details: label and value the same size as the rows above */
+#webui .w-main[data-page="txn"] .w-row .ti.light, #webui .w-main[data-page="txn"] .w-row .rt .va { font-size: 15px; }
+#webui .w-twin.txb .tw { font-weight: 700; }
+/* card labels and big numbers */
+#webui .w-nwcard .k { font-weight: 600; }
+#webui .w-nwcard .v { font-size: 34px; }
+#webui .w-spark .sh span { font-size: 13px; }
+#webui .w-main .w-seg > * { font-size: 13px; }
+#webui .w-empty.has-lm > div { font-size: 14px; }
+#webui .w-taxhero > b { font-size: 34px; }   /* a yellow card: the same size as the other yellow cards (Summary, Debts, Bills) */
+/* forms (the sheets that slide up): a row's label the same size as list rows */
+#webui .w-sheet-wrap .w-row .ti { font-size: 15px; }
