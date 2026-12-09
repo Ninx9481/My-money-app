@@ -1660,3 +1660,9 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-vt .wi { display: inline-flex; }
 /* tiles are white now: a letter avatar (no logo) keeps its own soft colour, like in the list */
 #webui .w-tile .tav:not(.lg) { background: var(--tav-bg) !important; border-radius: 11px; }
+/* Balance list view: smaller logo, name and amount */
+#webui .w-blist .w-row { min-height: 46px; padding-top: 9px; padding-bottom: 9px; gap: 11px; }
+#webui .w-blist .tav { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; margin: 0; }
+#webui .w-blist .ti { font-size: 14px; font-weight: 600; }
+#webui .w-blist .su { font-size: 12px; }
+#webui .w-blist .va { font-size: 14.5px; }
