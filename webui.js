@@ -14,6 +14,10 @@
   const isTh = () => typeof window.curLang === 'function' && window.curLang() === 'th';
   // words only the iPhone app's Swift code had (not part of the JS string table)
   const LOC = {
+    'Currency': 'สกุลเงิน', 'Getting today’s rate…': 'กำลังดึงเรตวันนี้…', 'No rate yet. Tap to set it.': 'ยังไม่มีเรต แตะเพื่อตั้งเอง', 'set by you': 'ตั้งเอง',
+    'Type the amount in this currency. It is saved in baht at the day’s rate.': 'ใส่ยอดเป็นสกุลนี้ แอปจะบันทึกเป็นเงินบาทตามเรตของวันนั้น', 'Exchange rate': 'อัตราแลกเปลี่ยน',
+    'Today’s rate is a mid-market rate. Your card or the exchange shop may charge a little more. Type the rate you really got to use it instead.': 'เรตวันนี้เป็นเรตกลาง บัตรหรือร้านแลกเงินอาจคิดแพงกว่านี้เล็กน้อย ใส่เรตที่ได้จริงเพื่อใช้แทนได้',
+    'Type the rate you really got.': 'ใส่เรตที่ได้จริง', 'Use today’s rate': 'ใช้เรตวันนี้', 'Rates by Exchange Rate API': 'เรตจาก Exchange Rate API',
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
@@ -1447,6 +1451,45 @@
     alertEl.appendChild(box); alertEl.hidden = false;
     const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
   }
+  const CUR_N = { THB: ['Thai baht', 'บาท'], JPY: ['Japanese yen', 'เยน ญี่ปุ่น'], USD: ['US dollar', 'ดอลลาร์สหรัฐ'], EUR: ['Euro', 'ยูโร'], GBP: ['British pound', 'ปอนด์ อังกฤษ'],
+    KRW: ['Korean won', 'วอน เกาหลี'], CNY: ['Chinese yuan', 'หยวน จีน'], TWD: ['Taiwan dollar', 'ดอลลาร์ไต้หวัน'], HKD: ['Hong Kong dollar', 'ดอลลาร์ฮ่องกง'], SGD: ['Singapore dollar', 'ดอลลาร์สิงคโปร์'],
+    MYR: ['Malaysian ringgit', 'ริงกิต มาเลเซีย'], VND: ['Vietnamese dong', 'ดอง เวียดนาม'], LAK: ['Lao kip', 'กีบ ลาว'], IDR: ['Indonesian rupiah', 'รูเปียห์ อินโดนีเซีย'], PHP: ['Philippine peso', 'เปโซ ฟิลิปปินส์'],
+    INR: ['Indian rupee', 'รูปี อินเดีย'], AUD: ['Australian dollar', 'ดอลลาร์ออสเตรเลีย'], CHF: ['Swiss franc', 'ฟรังก์ สวิส'] };
+  const curName = c => (CUR_N[c] || [c, c])[isTh() ? 1 : 0];
+  const fxNum = r => { const v = Number(r) || 0; return v >= 1 ? v.toLocaleString('en-US', { maximumFractionDigits: 4 }) : String(Number(v.toPrecision(4))); };
+  const shortDate = d => { const p = String(d).split('-').map(Number); return p.length === 3 ? new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(isTh() ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }) : d; };
+  function openCurPicker(e) {
+    const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
+    alertEl.textContent = '';
+    const sel = e.cur || 'THB';
+    const box = h('div', { class: 'w-alert w-picker', role: 'dialog', 'aria-label': L('Currency') },
+      h('h3', { text: L('Currency') }),
+      h('p', { class: 'w-pick-note', text: L('Type the amount in this currency. It is saved in baht at the day’s rate.') }),
+      h('div', { class: 'opts' }, ...(e.curs || []).map(o => h('button', { class: 'opt' + (o.v === sel ? ' on' : ''), onclick: () => { close(); send('entry', 'cur', o.v); } },
+        h('span', { class: 'pi cur', text: o.sym }), h('span', { class: 'pm' }, h('b', { text: curName(o.v) }), h('small', { text: o.v })), o.v === sel ? svg('check', false, 18) : null))),
+      h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
+    alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
+    alertEl.appendChild(box); alertEl.hidden = false;
+    const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
+  }
+  function openFxRate(e) {
+    const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
+    alertEl.textContent = '';
+    const inp = h('input', { class: 'w-fx-in', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: e.fx ? fxNum(e.fx.rate) : '0.00', value: e.fx && e.fx.manual ? fxNum(e.fx.rate) : '' });
+    const save = () => { close(); send('entry', 'fxrate', inp.value.trim()); };
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') save(); });
+    const box = h('div', { class: 'w-alert w-fxbox', role: 'dialog', 'aria-label': L('Exchange rate') },
+      h('h3', { text: L('Exchange rate') }),
+      h('p', { text: e.fx && !e.fx.manual ? L('Today’s rate is a mid-market rate. Your card or the exchange shop may charge a little more. Type the rate you really got to use it instead.') : L('Type the rate you really got.') }),
+      h('label', { class: 'w-fx-row' }, h('span', { text: '1 ' + e.cur + ' =' }), inp, h('span', { text: '฿' })),
+      h('div', { class: 'w-alert-btns' },
+        e.fx && e.fx.manual ? h('button', { text: L('Use today’s rate'), onclick: () => { close(); send('entry', 'fxrate', ''); } }) : h('button', { text: L('Cancel'), onclick: close }),
+        h('button', { class: 'main', text: L('Save'), onclick: save })),
+      h('a', { class: 'w-fx-src', href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener', text: L('Rates by Exchange Rate API') }));
+    alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
+    alertEl.appendChild(box); alertEl.hidden = false;
+    setTimeout(() => inp.focus(), 50);
+  }
   function pickFilter(fl) {
     const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
     alertEl.textContent = '';
@@ -1551,7 +1594,22 @@
     const amtN = Number(String(e.fill !== undefined && !prevAmount ? '' : prevAmount).replace(/,/g, '')) || 0;
     const addMood = !prevAmount ? 'sleepy' : amtN >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad';
     const addLm = h('span', { class: 'w-add-lm', html: lemonSVG(addMood, lemonOpts()) });
-    card.appendChild(h('div', { class: 'w-amount-row', 'data-l': L('Amount') }, h('span', { class: 'wbaht', text: '฿' }), amt, addLm));
+    // the currency sign is a button: another currency for a trip abroad; the amount is saved in baht at the day's rate
+    const curEl = e.curOn ? h('button', { type: 'button', class: 'wbaht wcur' + (e.cur ? ' fx' : ''), text: e.curSym || '฿', title: L('Currency'), 'aria-label': L('Currency'), onclick: () => openCurPicker(e) })
+      : h('span', { class: 'wbaht', text: '฿' });
+    card.appendChild(h('div', { class: 'w-amount-row', 'data-l': L('Amount') }, curEl, amt, addLm));
+    if (e.cur) {
+      const fxLine = h('button', { type: 'button', class: 'w-fx', onclick: () => openFxRate(e) });
+      const drawFx = () => {
+        const n = Number(String(amt.value).replace(/,/g, '')) || 0;
+        fxLine.textContent = '';
+        if (!e.fx) { fxLine.appendChild(h('span', { text: L(e.fxBusy ? 'Getting today’s rate…' : 'No rate yet. Tap to set it.') })); return; }
+        fxLine.append(h('b', { text: '≈ ฿' + (Math.round(n * e.fx.rate * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) }),
+          h('span', { text: '1 ' + e.cur + ' = ' + fxNum(e.fx.rate) + ' ฿' + (e.fx.manual ? ' · ' + L('set by you') : e.fx.date ? ' · ' + shortDate(e.fx.date) : '') }), svg('edit', false, 14));
+      };
+      drawFx(); amt.addEventListener('input', drawFx);
+      card.appendChild(fxLine);
+    }
     const moodNow = () => { const v = amt.value, n = Number(String(v).replace(/,/g, '')) || 0, m = !v ? 'sleepy' : n >= 10000 ? 'amazed' : e.mode === 'income' ? 'sparkle' : e.mode === 'travel' ? 'trip' : e.mode === 'transfer' ? 'coins' : 'sad'; if (addLm.dataset.m !== m) { addLm.dataset.m = m; addLm.innerHTML = lemonSVG(m, lemonOpts()); } addLm.classList.toggle('off', amt.value.length > 8); };
     addLm.dataset.m = addMood; amt.addEventListener('input', moodNow);
     const eyeSize = () => { const n = Number(String(amt.value).replace(/,/g, '')) || 0; addLm.style.setProperty('--eye', n > 0 ? (1 + Math.min(0.55, Math.log10(n + 1) / 8)).toFixed(3) : '1'); };
@@ -1800,13 +1858,18 @@
       const pg = model.page;
       const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit;
       const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');
-      const isNw = isBal && si === heroIdx + 2 + sparkOn && rows.some(r => r.type === 'row') && !edit;
+      const isNw = isBal && sec.kind === 'nw' && rows.some(r => r.type === 'row') && !edit;
+      const isAssets = isBal && sec.kind === 'assets' && rows.length && rows.every(r => String(r.id || '').indexOf('as:') === 0) && !edit;
       const ctxr = { edit, i: 0, lastMove: -1, rows, model };
       let card;
       if (isAcc) {
         card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
           bankAv('tav', r.title, r.logo, pastel(r.title)),
           h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv ' + fmtVk(r.vk), text: r.value }))));
+      } else if (isAssets) {   // other assets: tiles like the accounts above, with the type and last update under the value
+        card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
+          bankAv('tav', r.title, '', pastel(r.title)),
+          h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv', text: r.value }), r.sub ? h('span', { class: 'ts', text: r.sub }) : null)));
       } else if (isPeople) {
         card = h('div', { class: 'w-pills' }, rows.map(r => h('button', { class: 'w-fpill' + (r.vk === 'muted' ? ' done' : ''), onclick: () => send('screen', 'row', r.id) },
           h('span', { class: 'fav', style: 'background:' + pastel(r.title), text: initialOf(r.title) }),
@@ -2125,16 +2188,18 @@
   let chartSel = -1;
   function renderChart(r) {
     const b = r.buckets || [];
-    let max = 1; b.forEach(x => { max = Math.max(max, x.e || 0, x.i || 0); });
+    const stk = !!r.stack;   // one bar per month: the rest, with other assets stacked on top
+    let max = 1; b.forEach(x => { max = Math.max(max, x.e || 0, stk ? (x.i || 0) + (x.a || 0) : x.i || 0); });
     const tip = h('div', { class: 'wtip', text: chartSel >= 0 && b[chartSel] ? b[chartSel].tip : L('Tap a bar for details') });
     const plot = h('div', { class: 'w-plot' });
     b.forEach((x, k) => {
       const col = h('button', { class: 'bk' + (x.cur ? ' cur' : '') + (k === chartSel ? ' sel' : ''), onclick: () => { chartSel = chartSel === k ? -1 : k; tip.textContent = chartSel >= 0 ? b[k].tip : L('Tap a bar for details'); plot.querySelectorAll('.bk').forEach((el, j) => el.classList.toggle('sel', j === chartSel)); } },
-        h('div', { class: 'wbars' }, h('i', { class: 'we', style: 'height:' + ((x.e || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' })),
+        stk ? h('div', { class: 'wbars stk' + (x.a > 0 ? ' has-a' : '') }, h('i', { class: 'wa', style: 'height:' + ((x.a || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' }))
+          : h('div', { class: 'wbars' }, h('i', { class: 'we', style: 'height:' + ((x.e || 0) / max * 100) + '%' }), h('i', { class: 'wii', style: 'height:' + ((x.i || 0) / max * 100) + '%' })),
         h('span', { class: 'wlb', text: x.l || '' }));
       plot.appendChild(col);
     });
-    const leg = h('div', { class: 'w-cleg' }, ...(r.legend ? [h('span', {}, h('i', { class: 'wii' }), r.legend)] : [h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income'))]));
+    const leg = h('div', { class: 'w-cleg' }, ...(r.legend ? [h('span', {}, h('i', { class: 'wii' }), r.legend)].concat(r.legend2 ? [h('span', {}, h('i', { class: 'wa' }), r.legend2)] : []) : [h('span', {}, h('i', { class: 'we' }), L('Expenses')), h('span', {}, h('i', { class: 'wii' }), L('Income'))]));
     return h('div', { class: 'w-chart' + (b.length > 14 ? ' dense' : '') }, plot, tip, leg);
   }
 
