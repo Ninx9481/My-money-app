@@ -1853,12 +1853,13 @@
       const rows = sec.rows || [];
       // Balance: accounts and other assets can be shown as tiles or as a list (kept on this device)
       const tileSec = isBal && !edit && rows.length && (rows.every(r => String(r.id || '').indexOf('as:') === 0) || si === heroIdx + 1 + sparkOn);
-      const asList = tileSec && localStorage.getItem('balView') === 'list';
+      const viewKey = tileSec && rows.every(r => String(r.id || '').indexOf('as:') === 0) ? 'balViewAssets' : 'balView';   // each section keeps its own choice
+      const asList = tileSec && localStorage.getItem(viewKey) === 'list';
       if (sec.header) {
         const hd = h('div', { class: 'w-sec-h' }, h('span', { text: sec.header.title || '' }));
         const tools = tileSec ? h('div', { class: 'w-sec-tools' }) : hd;
         if (tileSec) tools.appendChild(h('button', { class: 'w-vt', 'aria-label': L(asList ? 'Show as tiles' : 'Show as list'), title: L(asList ? 'Show as tiles' : 'Show as list'),
-          onclick: () => { localStorage.setItem('balView', asList ? 'tiles' : 'list'); renderListInto(container, model, Object.assign({}, opts, { reset: false })); } }, svg(asList ? 'vgrid' : 'vlist', false, 18)));
+          onclick: () => { localStorage.setItem(viewKey, asList ? 'tiles' : 'list'); renderListInto(container, model, Object.assign({}, opts, { reset: false })); } }, svg(asList ? 'vgrid' : 'vlist', false, 18)));
         if (sec.header.action) tools.appendChild(h('button', { class: 'act', text: sec.header.action.title, onclick: () => send('screen', 'action', sec.header.action.id) }));
         else if (sec.header.trailing) tools.appendChild(h('span', { class: 'tr', text: sec.header.trailing }));
         if (tileSec) hd.appendChild(tools);
