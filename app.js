@@ -1109,7 +1109,7 @@ function listForm() {
   if (!IOSN && window.LMSYM && CAT_SUBS.includes(lf.sub)) {
     const pane = lfPane();
     const kept = secs.filter(x => !x._pane || x._pane === pane);
-    kept.splice(1, 0, { rows: [{ type: 'seg', id: 'lpane', sel: pane, items: segItems([['icon', 'Icon'], ['photo', 'Your own picture']]) }] });
+    kept.splice(1, 0, { rows: [{ type: 'seg', id: 'lpane', plain: true, sel: pane, items: segItems([['icon', 'Icon'], ['photo', 'Your own picture']]) }] });
     return { page: 'form-list-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: kept };
   }
   return { page: 'form-list-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
