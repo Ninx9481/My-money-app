@@ -1979,6 +1979,7 @@
           h('div', { class: 'sb' }, (r.bars || []).map((v, i) => h('span', { class: 'sc' + (i === r.hi && v > 0 ? ' hi' : '') }, h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 100)) + '%' }), h('em', { text: (r.labels || [])[i] || '' })))));
       }
       case 'stack': return renderStack(r);
+      case 'donut': return renderDonut(r);
       case 'table': return h('div', { class: 'w-table', role: 'table' },
         h('div', { class: 'tr th', role: 'row' }, (r.cols || []).map(c => h('span', { role: 'columnheader', text: c }))),
         (r.rows || []).map(x => h(x.id ? 'button' : 'div', { class: 'tr' + (x.k ? ' ' + x.k : ''), role: 'row', onclick: x.id ? () => send('screen', 'row', x.id) : null },
@@ -2183,6 +2184,79 @@
     const leg = h('div', { class: 'w-legend' });
     parts.forEach(p => leg.appendChild(h('div', { class: 'wlg' }, h('i', { style: 'background:' + colorOf(p) }), h('span', { class: 'n', text: p.n || '' }), h('span', { class: 'wpc', text: (p.pct || 0) + '%' }), h('span', { class: 'v', text: p.v || '' }))));
     return h('div', { class: 'w-stack' }, bar, leg);
+  }
+
+  /* ---------- ring with pointers: each slice points out to its category icon ---------- */
+  let donutSel = -1;
+  function renderDonut(r) {
+    const parts = (r.parts || []).filter(p => (p.f || 0) > 0);
+    const total = parts.reduce((a, p) => a + p.f, 0) || 1;
+    const colorOf = p => (p.c >= 0 && p.c < 6) ? 'var(--s' + (p.c + 1) + ')' : 'var(--s-other, var(--muted))';
+    const X = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const W = 340, H = 250, cx = W / 2, cy = H / 2, R = 64, SW = 22, RO = R + SW / 2;
+    const pt = (a, rr) => [cx + rr * Math.sin(a), cy - rr * Math.cos(a)];
+    const f1 = n => Math.round(n * 10) / 10;
+    if (donutSel >= parts.length) donutSel = -1;
+    // slices
+    let a0 = 0; const sl = parts.map((p, i) => { const a1 = a0 + p.f / total * Math.PI * 2; const o = { p, i, a0, a1, m: parts.length === 1 ? Math.PI / 2 : (a0 + a1) / 2 }; a0 = a1; return o; });
+    const gap = parts.length > 1 ? 1.6 / R : 0;
+    const arc = o => {
+      if (parts.length === 1) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
+      const s0 = o.a0 + gap, s1 = Math.max(s0 + 0.001, o.a1 - gap);
+      const [x0, y0] = pt(s0, R), [x1, y1] = pt(s1, R);
+      return '<path d="M' + f1(x0) + ' ' + f1(y0) + 'A' + R + ' ' + R + ' 0 ' + (s1 - s0 > Math.PI ? 1 : 0) + ' 1 ' + f1(x1) + ' ' + f1(y1) + '"/>';
+    };
+    // pointer labels: right half / left half, pushed apart so icons never overlap
+    const LBL = 36, PAD = 20;
+    const side = { r: [], l: [] };
+    sl.forEach(o => { o.ly = pt(o.m, RO + 16)[1]; o.right = Math.sin(o.m) >= 0; (o.right ? side.r : side.l).push(o); });
+    // too many on one side (small slices bunch up near the top): move the ones nearest the top or bottom across
+    const half = Math.ceil(sl.length / 2);
+    for (const [from, to, right] of [['l', 'r', true], ['r', 'l', false]]) {
+      while (side[from].length > half && side[to].length < half) {
+        side[from].sort((a, b) => Math.abs(Math.sin(a.m)) - Math.abs(Math.sin(b.m)));
+        const o = side[from].shift(); o.right = right; side[to].push(o);
+      }
+    }
+    Object.keys(side).forEach(k => {
+      const arr = side[k].sort((a, b) => a.ly - b.ly);
+      for (let i = 0; i < arr.length; i++) arr[i].ly = Math.max(arr[i].ly, i ? arr[i - 1].ly + LBL : PAD);
+      for (let i = arr.length - 1; i >= 0; i--) arr[i].ly = Math.min(arr[i].ly, i < arr.length - 1 ? arr[i + 1].ly - LBL : H - PAD);
+    });
+    let g = '';
+    sl.forEach(o => {
+      const c = colorOf(o.p), right = o.right, dir = right ? 1 : -1;
+      const on = donutSel < 0 || donutSel === o.i;
+      g += '<g class="dsl' + (donutSel === o.i ? ' sel' : '') + (on ? '' : ' dim') + '" data-i="' + o.i + '" style="--dc:' + c + '">';
+      g += '<g class="arc" fill="none" stroke="' + c + '" stroke-width="' + (donutSel === o.i ? SW + 6 : SW) + '">' + arc(o) + '</g>';
+      const [x1, y1] = pt(o.m, RO + 3), [x2, y2] = pt(o.m, RO + 12);
+      const ix = cx + dir * 116, ey = o.ly, ex = ix - dir * 30;
+      g += '<polyline class="ld" fill="none" stroke="' + c + '" points="' + [x1, y1, x2, y2, ex, ey, ix - dir * 17, ey].map(f1).join(' ') + '"/>';
+      g += '<circle class="dot" cx="' + f1(x1) + '" cy="' + f1(y1) + '" r="2.5" fill="' + c + '"/>';
+      g += '<circle class="ib" cx="' + ix + '" cy="' + f1(ey) + '" r="16" fill="' + c + '" stroke="' + c + '"/>';
+      g += '<text class="ie" x="' + ix + '" y="' + f1(ey + 1) + '">' + X(o.p.ic || '•') + '</text>';
+      g += '<text class="pc" x="' + (ix + dir * 22) + '" y="' + f1(ey + 1) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + (o.p.pct || 0) + '%</text>';
+      g += '</g>';
+    });
+    // the middle: the biggest slice, or the one tapped
+    const cur = donutSel >= 0 ? parts[donutSel] : parts[0];
+    const nm = String(cur ? cur.n || '' : ''); const nmS = nm.length > 11 ? nm.slice(0, 10) + '…' : nm;
+    g += '<text class="ct" x="' + cx + '" y="' + (cy - 20) + '">' + X(donutSel >= 0 ? (cur.v || '') : L(r.top || 'Biggest expense')) + '</text>';
+    g += '<text class="cn" x="' + cx + '" y="' + (cy + 2) + '">' + X(nmS) + '</text>';
+    g += '<text class="cp" x="' + cx + '" y="' + (cy + 26) + '">' + (cur ? cur.pct || 0 : 0) + '%</text>';
+    const box = h('div', { class: 'w-donut' });
+    const draw = () => { const n = renderDonut(r); box.replaceWith(n); };
+    const pick = i => { donutSel = donutSel === i ? -1 : i; draw(); };
+    const fig = h('div', { class: 'dfig', html: '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + X(parts.map(p => p.n + ' ' + p.pct + '%').join(', ')) + '">' + g + '</svg>' });
+    fig.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.dsl'); pick(t ? +t.getAttribute('data-i') : -1); });
+    // list under the ring: icon, name, share bar, amount
+    const max = Math.max(...parts.map(p => p.f), 1);
+    const list = h('div', { class: 'dlist' }, parts.map((p, i) => h('button', { class: 'dli' + (donutSel === i ? ' sel' : ''), type: 'button', style: '--dc:' + colorOf(p), onclick: () => pick(i) },
+      h('span', { class: 'di', text: p.ic || '•' }),
+      h('span', { class: 'dm' }, h('span', { class: 'dt' }, h('span', { class: 'n', text: p.n || '' }), h('span', { class: 'v', text: p.v || '' })),
+        h('span', { class: 'db' }, h('i', { style: 'width:' + Math.max(2, Math.round(p.f / max * 100)) + '%' }), h('em', { text: (p.pct || 0) + '%' }))))));
+    box.appendChild(fig); box.appendChild(list);
+    return box;
   }
 
   let chartSel = -1;
