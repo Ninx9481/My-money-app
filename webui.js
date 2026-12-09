@@ -1997,6 +1997,10 @@
         }
         return h('div', { class: 'w-avatar' }, h('span', { class: 'w-av-hold' }, pic, badge), nm, r.sub ? h('div', { class: 'sb', text: r.sub }) : null);
       }
+      case 'pavrow': {   // a person's DiceBear face (Settings → People); tap to change it
+        const open = () => openAvPicker(r.name);
+        return h('div', { class: 'w-pavrow', role: 'button', tabindex: '0', onclick: open }, personAv('span', 'fc', r.name), h('span', { class: 'w-btn', text: L('Change picture') }));
+      }
       case 'photo': {
         const box = h('div', { class: 'w-photo' + (r.photo ? ' has' : '') + (r.logo ? ' logo' : '') + (r.fit ? ' fit' : '') }, r.photo ? h('img', { src: r.photo, alt: '' }) : h('div', { class: 'hint' }, svg('photo', false, 36), h('span', { text: r.title || '' })));
         const el = h('div', { class: 'w-photorow' + (r.tap ? ' tap' : '') }, box);

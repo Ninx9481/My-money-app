@@ -1094,7 +1094,7 @@ function listForm() {
         rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a picture' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove picture', glass: true }] : []) }] : []),
     ...(lf.sub === 'accounts' ? [{ header: { title: 'Bank logo' }, footer: 'Optional. Choose a logo you saved from the bank. Without one, the first letter of the name is shown.',
       rows: [{ type: 'photo', id: 'lgpick', tap: true, logo: true, photo: lf.logo, title: 'Add a logo' }].concat(lf.logo ? [{ type: 'button', id: 'lgrm', title: 'Remove logo', glass: true }] : []) },
-      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
+      { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -4932,10 +4932,10 @@ function addDraftItem(key, raw) {
 }
 
 function screenAction(kind, v) {
+  if (kind === 'pav') { setPersonAv((v && typeof v === 'object') ? v : {}); render(); return; }   // also from Settings → People while its form is open
   if (ui.page === 'txn' && !(lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
   if (lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
-  if (kind === 'pav') { setPersonAv(o); render(); return; }
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
   if (ui.page === 'import') { meowAction(kind, v); return; }

@@ -1707,3 +1707,7 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-avpick .fc { width: 76px; height: 76px; border-radius: 50%; overflow: hidden; display: block; } .w-avpick .fc svg { width: 100%; height: 100%; display: block; }
 .w-avpick .w-btn { font-size: 15px; }
 .w-avpick .lk { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; padding: 4px; }
+/* Settings → People: the person's face and a button to change it */
+#webui .w-pavrow { display: flex; align-items: center; gap: 14px; padding: 10px 14px; cursor: pointer; }
+#webui .w-pavrow .fc { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; flex: none; overflow: hidden; }
+#webui .w-pavrow .w-btn { font-size: 14px; }

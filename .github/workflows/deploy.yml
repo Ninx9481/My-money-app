@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js sw.js \
+          cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js avatars.js sw.js \
              manifest.webmanifest *.png dist/
           cp -r ocr dist/                       # the slip reader (tesseract.js + Thai/English data), already minified
           for f in app.js webui.js i18n.js admin.js slip.js; do
