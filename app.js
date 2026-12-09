@@ -156,6 +156,7 @@ let inflight = null;
 const ui = {
   page: 'entry',
   mode: 'expense',            // expense | income | travel
+  cur: LS.get('entryCur', ''), // a foreign currency the amount is typed in ('' = baht); kept for the whole trip
   method: 'account',          // account | cash | card
   card: '',
   account: LS.get('lastAccount', ''),
@@ -434,6 +435,41 @@ function renderEntry() {
   pushChrome();
 }
 
+/* ---------- foreign currency: the amount is typed in another currency and saved in baht at the day's rate.
+   Rates come once a day from a free rates service (only the request for THB rates goes out, nothing about the person or their entries)
+   and are kept on the device, so a trip without internet uses the last ones. A rate can also be set by hand. ---------- */
+const CURS = [['THB', '฿'], ['JPY', '¥'], ['USD', '$'], ['EUR', '€'], ['GBP', '£'], ['KRW', '₩'], ['CNY', 'CN¥'], ['TWD', 'NT$'], ['HKD', 'HK$'], ['SGD', 'S$'],
+  ['MYR', 'RM'], ['VND', '₫'], ['LAK', '₭'], ['IDR', 'Rp'], ['PHP', '₱'], ['INR', '₹'], ['AUD', 'A$'], ['CHF', 'CHF']];
+const curSym = c => (CURS.find(x => x[0] === c) || [c, c])[1];
+const fxMoney = (c, n) => curSym(c) + (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+let fxBusy = false, fxFailAt = 0;
+function fxRate(c) {   // baht for one unit of c
+  const man = LS.get('fxMan', {})[c];
+  if (man > 0) return { rate: man, manual: true, date: '' };
+  const r = LS.get('fxRates', null);
+  if (r && r.rates && r.rates[c] > 0) return { rate: 1 / r.rates[c], manual: false, date: r.date || '' };
+  return null;
+}
+async function fxFetch(force) {
+  const have = LS.get('fxRates', null);
+  if (fxBusy || (!force && have && have.day === todayStr()) || (!force && Date.now() - fxFailAt < 60000)) return;
+  fxBusy = true;
+  let got = null;
+  try {
+    const j = await fetchJson('https://open.er-api.com/v6/latest/THB', { cache: 'no-store' }, 12000);
+    if (j && j.result === 'success' && j.rates) got = { rates: j.rates, date: j.time_last_update_unix ? ymd(new Date(j.time_last_update_unix * 1000)) : todayStr() };
+  } catch (e) {}
+  if (!got) try {
+    const j = await fetchJson('https://api.frankfurter.dev/v1/latest?base=THB', { cache: 'no-store' }, 12000);
+    if (j && j.rates) got = { rates: j.rates, date: j.date || todayStr() };
+  } catch (e) {}
+  fxBusy = false;
+  if (got) LS.set('fxRates', Object.assign({ day: todayStr() }, got)); else fxFailAt = Date.now();
+  if (ui.page === 'entry') renderEntry();
+  else if (got && refreshAssetValues()) render();   // a stock priced in dollars was waiting for the rate
+}
+const fxCur = () => ui.mode === 'transfer' ? '' : ui.cur;
+
 function parseAmount(s) {
   const n = parseFloat(String(s).replace(/,/g, ''));
   return isFinite(n) ? Math.round(n * 100) / 100 : 0;
@@ -463,6 +499,11 @@ function addEntry() {
     createdAt: new Date().toISOString()
   };
   if (tr) Object.assign(t, tr);
+  if (fxCur()) {
+    const fx = fxRate(fxCur());
+    if (!fx) { toast('No exchange rate yet. Connect to the internet, or tap the rate to set it.'); fxFetch(true); return; }
+    t.fc = fxCur(); t.fa = amt; t.amount = Math.round(amt * fx.rate * 100) / 100;
+  }
   if (entryReceipt) { t.rc = 1; receiptPut(t.id, entryReceipt); entryReceipt = ''; }
   tx.push(t); ui.sub = '';
   queue.push({ op: 'add', tx: t });
@@ -479,7 +520,7 @@ function addEntry() {
   ui.category = ''; ui.merchant = ''; ui.merOpen = false;
   ui.date = todayStr();
   renderEntry();
-  toast('✓ Saved ' + baht(amt) + ' — nice!');
+  toast('✓ Saved ' + baht(t.amount) + ' — nice!');
   sync();
   if (t.type === 'expense') budgetAlert(t);
 }
@@ -883,6 +924,7 @@ function txPageModel(colors) {
     rows.push(L1(t.type === 'income' ? 'Received into' : 'Paid with', end(t.method === 'cash', t.account)));
   }
   rows.push(L1('Date', F_FULL.format(parseYmd(t.date))));
+  if (t.fc && t.fa > 0) rows.push(L1('Paid in ' + t.fc, fxMoney(t.fc, t.fa) + ' · 1 ' + t.fc + ' = ' + Number((t.amount / t.fa).toPrecision(4)) + ' ฿'));
   secs.push({ header: { title: 'Details' }, rows });
   if (isSplit(t)) secs.push({ split: true, header: { title: 'Split across categories' }, rows: t.splits.map(p => ({ type: 'row', title: tn(p.c) || NONE, value: baht(p.a), vk: 'muted', light: true })) });
   if (t.note) secs.push({ header: { title: 'Note' }, rows: [{ type: 'row', title: t.note, light: true }] });
@@ -1627,6 +1669,7 @@ const txOut = t => ({
   id: String(t.id), date: String(t.date || ''), type: (t.type === 'income' || t.type === 'transfer') ? t.type : 'expense',
   amount: Number(t.amount) || 0, method: t.method === 'cash' ? 'cash' : 'account', account: t.account || '', category: t.category || '',
   sub: t.sub || '', note: t.note || '', travel: t.travel ? 1 : 0, createdAt: t.createdAt || new Date().toISOString(), rc: t.rc ? 1 : 0,
+  ...(t.fc && t.fa > 0 ? { fc: String(t.fc), fa: Number(t.fa) } : {}),
   ...(isSplit(t) ? { splits: t.splits.map(p => ({ c: String(p.c || ''), a: Number(p.a) || 0 })) } : {})
 });
 const fbDenied = e => !!e && (e.code === 'permission-denied' || e.code === 'unauthenticated');
@@ -1949,7 +1992,7 @@ function exportReport(prev) {
     return [F_M.format(d), (th ? 'รับ ' : 'In ') + baht(i) + ' · ' + (th ? 'จ่าย ' : 'Out ') + baht(e), (i - e > 0 ? '+' : '') + baht(r2(i - e))]; });
   blocks.push({ head: th ? 'กระแสเงินสด 6 เดือน' : 'Cash flow · 6 months', rows: ms });
   if (!prev) { const nd = netWorthData(); blocks.push({ head: th ? 'ความมั่งคั่งสุทธิ (ตอนนี้)' : 'Net worth (today)', rows: [
-    [th ? 'เงินในบัญชีและเงินสด' : 'Accounts & cash', '', baht(nd.cash)],
+    [th ? 'เงินในบัญชีและเงินสด' : 'Accounts & cash', '', baht(nd.cash)], ...(nd.assets ? [[th ? 'ทรัพย์สินอื่น' : 'Other assets', '', baht(nd.assets)]] : []),
     [th ? 'เพื่อนค้างคุณ' : 'Friends owe you', '', baht(nd.owedToMe)], [th ? 'คุณค้างเพื่อน' : 'You owe friends', '', baht(-nd.iOwe)],
     [th ? 'ยอดค้างบัตรเครดิต' : 'Credit card balances', '', baht(-nd.cards)], [th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', '', baht(nd.nw)]] }); }
   blocks.push({ head: th ? 'รายการทั้งหมด' : 'All entries', rows: mine.filter(t => t.type === 'income' || t.type === 'expense').map(t =>
@@ -1976,6 +2019,7 @@ const cleanTx = o => {
 const txOutLocal = o => ({ id: String(o.id || ''), date: String(o.date || '').slice(0, 10), type: (o.type === 'income' || o.type === 'transfer') ? o.type : 'expense',
   amount: Number(o.amount) || 0, method: o.method === 'cash' ? 'cash' : 'account', account: String(o.account || ''), category: String(o.category || ''),
   sub: String(o.sub || ''), note: String(o.note || ''), travel: Number(o.travel) ? 1 : 0, createdAt: String(o.createdAt || ''),
+  ...(o.fc && Number(o.fa) > 0 ? { fc: String(o.fc), fa: Number(o.fa) } : {}),
   ...(Array.isArray(o.splits) && o.splits.length > 1 && o.type === 'expense' ? { splits: o.splits.map(p => ({ c: String(p.c || ''), a: Number(p.a) || 0 })) } : {}) });
 /* ---- import from Meowjot (เหมียวจด) CSV: Date,Time,Type,Category,Tag,Amount,Note,Payment method,Pay from,Receiving bank,Receiver ---- */
 const isMeowjot = rows => { const h = (rows[0] || []).map(x => x.trim().toLowerCase()); return ['date', 'type', 'amount', 'pay from', 'receiver'].every(k => h.includes(k)); };
@@ -2396,7 +2440,7 @@ function postCardPlans() {
     while (y.plan.length && y.next <= today) {
       const id = 'inst-' + y.id + '-' + y.next;   // the same id on every device, so a plan posted elsewhere is not posted twice
       if (!have.has(id)) {
-        const t = { id, date: y.next, type: 'expense', amount: y.plan[0], method: 'card', account: y.acc, category: y.cat || NONE, sub: '', note: y.name,
+        const t = { id, date: y.next, type: 'expense', amount: y.plan[0], method: 'account', account: y.acc, category: y.cat || NONE, sub: '', note: y.name,
                     travel: 0, createdAt: new Date().toISOString() };
         tx.push(t); queue.push({ op: 'add', tx: t }); added.push(t); have.add(id);
       }
@@ -2804,6 +2848,7 @@ async function editAction() {
 function sheetAction() {
   if (lf) { listSheetAction(); return; }
   if (cf) { cardSheetAction(); return; }
+  if (af) { assetSheetAction(); return; }
   if (pf) { paySheetAction(); return; }
   if (gf) { goalSheetAction(); return; }
   if (ie || df) { debtSheetAction(); return; }
@@ -2907,6 +2952,7 @@ function persistLists() {
 function sheetInfo() {
   if (lf) return { title: 'Edit item', action: lfComplete() ? 'confirm' : 'close' };
   if (cf) return { title: cf.id ? 'Edit card' : 'New card', action: cfComplete() ? 'confirm' : 'close' };
+  if (af) return { title: af.id ? 'Edit asset' : 'New asset', action: afComplete() ? 'confirm' : 'close' };
   if (pf) return { title: 'Pay ' + pf.name, action: pfComplete() ? 'confirm' : 'close' };
   if (gf) return { title: gf.id ? 'Edit goal' : 'New goal', action: gfComplete() ? 'confirm' : 'close' };
   if (ie) return { title: 'Edit item', action: ieComplete() ? 'confirm' : 'close' };
@@ -3061,6 +3107,7 @@ function entryState() {
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
     tags: tagList().slice(0, 30),
+    ...fxModel(),
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
     subs: ui.mode === 'expense' ? subcatsOf(ui.category) : [], sub: ui.sub || '',
     cats: isTr ? [] : favChips(listFor(ui.mode).map(c => parseItem(c).name), ui.mode, ui.category, ui.catOpen), category: ui.category,
@@ -3071,6 +3118,13 @@ function entryState() {
     receipt: !!entryReceipt, setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
     colors, accent: colors[ui.mode]
   };
+}
+function fxModel() {
+  const c = fxCur(), r = LS.get('fxRates', null);
+  if (c && (!r || r.day !== todayStr())) fxFetch();
+  const fx = c ? fxRate(c) : null;
+  return { curOn: ui.mode !== 'transfer', cur: c, curSym: curSym(c || 'THB'), curs: CURS.map(([v, sym]) => ({ v, sym })),
+    fx: fx ? { rate: fx.rate, manual: fx.manual, date: fx.date } : null, fxBusy };
 }
 function entryAction(kind, v) {
   if (kind === 'account' || kind === 'category' || kind === 'merchant' || kind === 'sub') v = unT(v);
@@ -3103,6 +3157,13 @@ function entryAction(kind, v) {
     case 'note': $('#note').value = String(v); break;
     case 'amount': $('#amount').value = String(v).replace(/[^\d.,]/g, ''); sizeAmount(); break;
     case 'save': addEntry(); break;
+    case 'cur': ui.cur = (v === 'THB' || !v) ? '' : String(v); LS.set('entryCur', ui.cur); if (ui.cur) fxFetch(); renderEntry(); break;
+    case 'fxrate': {   // a rate typed by hand for the chosen currency; empty goes back to the day's rate
+      const c = fxCur(); if (!c) break;
+      const man = Object.assign({}, LS.get('fxMan', {})), n = parseFloat(String(v).replace(/,/g, ''));
+      if (n > 0) man[c] = n; else delete man[c];
+      LS.set('fxMan', man); if (!(n > 0)) fxFetch(true); renderEntry(); break;
+    }
     case 'setup': openSettings(true); break;
     case 'due': showPage('subs'); break;
     case 'todayApprove': { const x = subsList().find(q => q.id === v); if (x) payTap(v); break; }
@@ -3122,7 +3183,7 @@ function txRow(t, mp) {
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
-  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.rc ? '📎 ' : '') + [isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
+  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.rc ? '📎 ' : '') + [t.fc ? fxMoney(t.fc, t.fa) : '', isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
     value: sign + money(t.amount), vk: t.type };
 }
 // transactions grouped under one header per day (Recent and the Summary entries list)
@@ -4103,7 +4164,182 @@ async function debtSheetAction() {
   }
 }
 
-/* Net worth = accounts & cash + what friends owe you - what you owe friends - credit card balances.
+/* ---------- other assets (gold, funds, stocks, a car…). Stocks/ETFs (a symbol and a number of shares) and gold (a weight in baht)
+   are priced by themselves from prices/latest, which .github/workflows/prices.yml writes once or twice a day; the rest are typed in now
+   and then. Every day's value is kept in hist for the net worth chart. ---------- */
+const ASSET_KINDS = [['stock', 'Stocks & ETFs'], ['gold', 'Gold'], ['fund', 'Funds'], ['pvd', 'Provident fund'], ['deposit', 'Fixed deposit'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other']];
+const GOLD_TYPES = [['bar', 'Gold bar'], ['orn', 'Gold jewellery']];
+const assetKind = k => (ASSET_KINDS.find(x => x[0] === k) || ASSET_KINDS[ASSET_KINDS.length - 1])[1];
+const assetsList = () => Array.isArray(settings.assets) ? settings.assets : [];
+const assetHist = a => (Array.isArray(a.hist) ? a.hist : []).slice().sort((x, y) => x.d.localeCompare(y.d));
+function assetVal(a, day) {   // the last value on or before day; before the first one, the first one (it was already owned)
+  const hs = assetHist(a); if (!hs.length) return 0;
+  let v = hs[0].v; hs.forEach(x => { if (x.d <= day) v = x.v; });
+  return Number(v) || 0;
+}
+const assetsAt = day => r2(assetsList().reduce((s, a) => s + assetVal(a, day), 0));
+function saveAssets(arr) {
+  settings = Object.assign({}, settings, { assets: arr });
+  saveSettingsLocal();
+  queue = queue.filter(o => o.op !== 'saveSettings');
+  queue.push({ op: 'saveSettings', settings });
+  saveQueue();
+}
+const cleanSym = s => String(s || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 15);
+// prices/latest is public: read without signing in, at most every 3 hours
+let pxBusy = false;
+const pxData = () => (LS.get('prices', null) || {}).data || null;
+async function pricesFetch(force) {
+  const have = LS.get('prices', null);
+  // every 3 hours; every 10 minutes while a symbol someone holds has no price yet (a new one waits for the job's next run)
+  const P = have && have.data, missing = assetsList().some(a => a.kind === 'stock' && a.sym && !(P && P.stocks && P.stocks[a.sym]));
+  if (pxBusy || (!force && have && Date.now() - have.got < (missing ? 600000 : 3 * 3600000))) return;
+  pxBusy = true;
+  try {
+    const j = await fetchJson(fsBase() + 'prices/latest', { cache: 'no-store' }, 12000);
+    const raw = j && j.fields && j.fields.json && j.fields.json.stringValue;
+    if (raw) LS.set('prices', { got: Date.now(), data: JSON.parse(raw) });
+    else LS.set('prices', Object.assign({}, have || {}, { got: Date.now() }));   // no prices yet: try again later, not on every render
+  } catch (e) {}
+  pxBusy = false;
+  if (refreshAssetValues()) render();
+}
+// a symbol someone added goes on the shared list the daily job prices (the symbol only)
+function registerSym(sym) {
+  if (!sym) return;
+  fetch(fsBase() + 'syms?documentId=' + encodeURIComponent(sym), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { a: { integerValue: '1' } } }) }).catch(() => {});
+}
+/* what an auto-priced asset is worth today: { v, line } or null when there is no price (yet) */
+function autoValue(a) {
+  const P = pxData(), qty = Number(a.qty) || 0;
+  if (!(qty > 0)) return null;
+  if (a.kind === 'stock' && a.sym) {
+    // the daily price; until there is one, a price per share typed by hand (mp, in the symbol's own currency)
+    let q = P && P.stocks && P.stocks[a.sym];
+    if (!q || !(q.p > 0)) { if (!(Number(a.mp) > 0)) return null; q = { p: Number(a.mp), cur: symCur(a.sym), t: a.md || '', hand: true }; }
+    const cur = q.cur || 'USD', fx = cur === 'THB' ? { rate: 1 } : fxRate(cur);
+    if (!fx) { fxFetch(); return null; }
+    return { v: r2(qty * q.p * fx.rate), hand: !!q.hand, line: qty + ' × ' + (cur === 'THB' ? baht(q.p) : fxMoney(cur, q.p)) + (cur === 'THB' ? '' : ' · 1 ' + cur + ' = ' + Number(fx.rate.toPrecision(4)) + ' ฿') + (q.hand ? (curLang() === 'th' ? ' · ราคาที่ใส่เอง' : ' · your price') : q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
+  }
+  if (a.kind === 'gold') {
+    const g = P && P.gold && P.gold[a.gt === 'orn' ? 'orn' : 'bar']; if (!g || !(g.buy > 0)) return null;
+    const th = curLang() === 'th', kindTxt = th ? (a.gt === 'orn' ? 'ราคารับซื้อทองรูปพรรณ' : 'ราคารับซื้อทองแท่ง') : (a.gt === 'orn' ? 'jewellery buy-back price' : 'bar buy-back price');
+    return { v: r2(qty * g.buy), line: qty + ' × ' + baht(g.buy) + ' (' + kindTxt + ')' + (P.gold.t ? ' · ' + F_DM.format(parseYmd(P.gold.t)) : '') };
+  }
+  return null;
+}
+// a symbol's trading currency from its exchange suffix (NVDA → USD, PTT.BK → THB), as in tools/prices.mjs
+const SYM_CUR = { BK: 'THB', T: 'JPY', HK: 'HKD', L: 'GBP', SI: 'SGD', KS: 'KRW', TW: 'TWD', AX: 'AUD', DE: 'EUR', PA: 'EUR', AS: 'EUR' };
+const symCur = sym => { const m = String(sym || '').match(/\.([A-Z]+)$/); return m ? (SYM_CUR[m[1]] || 'USD') : 'USD'; };
+const isAutoAsset = a => (a.kind === 'stock' && !!a.sym) || (a.kind === 'gold' && Number(a.qty) > 0);
+// today's value of every auto-priced asset goes into its history (one value a day); true when something changed
+function refreshAssetValues() {
+  if (hasBackend() && !settingsPulled) return false;   // never save over the account's settings before they have been read
+  const today = todayStr(); let changed = false;
+  const arr = assetsList().map(a => {
+    if (!isAutoAsset(a)) return a;
+    const av = autoValue(a); if (!av) return a;
+    const hs = assetHist(a), last = hs[hs.length - 1];
+    if (last && last.d === today && last.v === av.v) return a;
+    changed = true;
+    return Object.assign({}, a, { hist: hs.filter(x => x.d !== today).concat([{ d: today, v: av.v }]) });
+  });
+  if (changed) saveAssets(arr);
+  return changed;
+}
+let af = null;
+function openAssetForm(id) {
+  const a = id ? assetsList().find(x => x.id === id) : null;
+  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', value: String(assetVal(a, todayStr())) }
+         : { id: '', name: '', kind: 'stock', sym: '', qty: '', mp: '', gt: 'bar', value: '' };
+  if (af.kind === 'stock' || af.kind === 'gold') pricesFetch();
+  formSession++; pushChrome();
+}
+const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt,
+  mp: parseFloat(String(af.mp || '').replace(/,/g, '')) || 0, md: todayStr() });
+const pxHas = sym => { const P = pxData(), q = P && P.stocks && P.stocks[sym]; return !!(q && q.p > 0); };
+const afAuto = () => (af.kind === 'stock' || af.kind === 'gold') ? autoValue(afDraft()) : null;
+function assetForm() {
+  const a = af.id ? assetsList().find(x => x.id === af.id) : null, th = curLang() === 'th';
+  const stock = af.kind === 'stock', gold = af.kind === 'gold', av = afAuto();
+  const secs = [{ header: { title: 'Type' }, rows: [{ type: 'chips', id: 'akind', sel: af.kind, items: chipItems(ASSET_KINDS.map(([v, n]) => ({ v, n }))) }] }];
+  if (stock) {
+    secs.push({ header: { title: 'Symbol' }, footer: 'The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.',
+      rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: 'e.g. NVDA' }] });
+    secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 12.5' }] });
+  } else if (gold) {
+    secs.push({ header: { title: 'Weight (baht of gold)' }, footer: 'Leave it empty to type the value yourself instead.', rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 2' }] });
+    secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
+  }
+  const sym = cleanSym(af.sym);
+  if (stock && sym && !pxHas(sym)) {   // no daily price for this symbol yet: ask for the price of one share, in its own currency
+    const cur = symCur(sym);
+    secs.push({ header: { title: th ? 'ราคาต่อหุ้น (' + cur + ')' : 'Price per share (' + cur + ')' },
+      footer: th ? 'ยังไม่มีราคาอัตโนมัติของ ' + sym + ' ใส่ราคาต่อ 1 หุ้นจากแอปโบรกเกอร์ไปก่อน (เป็น ' + cur + ' ไม่ใช่บาท) แอปจะคูณจำนวนหุ้นและแปลงเป็นบาทให้ พอรอบอัปเดตถัดไป (เช้าและเย็น) มีราคาแล้ว แอปจะใช้ราคาอัตโนมัติแทน'
+        : 'There is no automatic price for ' + sym + ' yet. Type the price of one share from your broker app (in ' + cur + ', not baht). The app multiplies it by your shares and converts it to baht. Once the next update (morning and evening) has a price, that is used instead.',
+      rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.00' }] });
+  }
+  if (av) secs.push({ header: { title: th ? 'มูลค่าตอนนี้ (คำนวณให้)' : 'Worth now (worked out for you)' }, footer: av.hand ? '' : 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
+  else if (!stock) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' },
+    footer: gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
+      : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
+        : 'All of it, in baht, as it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
+    rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
+  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : 'e.g. Gold 2 baht, SSF fund' }] });
+  if (a) {
+    const hs = assetHist(a).slice(-6).reverse();
+    if (hs.length) secs.push({ header: { title: 'Updates' }, rows: hs.map(x => ({ type: 'row', title: F_FULL.format(parseYmd(x.d)), value: baht(x.v) })) });
+    secs.push({ rows: [{ type: 'button', id: 'adel', title: 'Delete this asset', style: 'danger' }] });
+  }
+  return { page: 'form-asset-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
+}
+const afComplete = () => {
+  if (!af) return false;
+  const d = afDraft(), named = af.name.trim().length > 0 || (af.kind === 'stock' && !!d.sym);
+  if (af.kind === 'stock') return !!(d.sym && d.qty > 0 && afAuto());   // a daily price, or a price per share typed in
+  return named && (!!afAuto() || (String(af.value).trim() !== '' && parseAmount(af.value) >= 0));
+};
+function afAction(kind, v) {
+  const o = (v && typeof v === 'object') ? v : {};
+  if (kind === 'field') {
+    if (o.id === 'aname') af.name = String(o.v); else if (o.id === 'aval') af.value = numOnly(String(o.v));
+    else if (o.id === 'asym') af.sym = cleanSym(o.v); else if (o.id === 'aqty') af.qty = numOnly(String(o.v));
+    else if (o.id === 'amp') af.mp = numOnly(String(o.v));
+  }
+  else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (af.kind === 'stock' || af.kind === 'gold') pricesFetch(); formSession++; }
+  else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
+  else if (kind === 'button' && v === 'adel') deleteAsset();
+}
+async function deleteAsset() {
+  const f = af; if (!f || !f.id) return;
+  const r = await askAlert('Delete this asset?', 'It leaves your net worth, and its past values too.', [{ id: 'del', title: 'Delete', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
+  if (r !== 'del' || af !== f) return;
+  saveAssets(assetsList().filter(x => x.id !== f.id)); af = null; render(); toast('Deleted'); sync();
+}
+function assetSheetAction() {
+  if (!afComplete()) { af = null; pushChrome(); return; }
+  const d = afDraft(), av = afAuto(), today = todayStr(), old = af.id ? assetsList().find(x => x.id === af.id) : null;
+  const v = av ? av.v : parseAmount(af.value);
+  let hist = old ? assetHist(old) : [];
+  if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
+  const a = { id: af.id || uid(), name: af.name.trim() || d.sym, kind: af.kind, hist };
+  if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty }, !pxHas(d.sym) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
+  if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt });
+  if (a.sym && (!old || old.sym !== a.sym)) registerSym(a.sym);
+  saveAssets(old ? assetsList().map(x => x.id === a.id ? a : x) : assetsList().concat([a]));
+  af = null; render(); toast('Saved'); sync();
+}
+function assetsSection() {
+  const list = assetsList(), today = todayStr(), th = curLang() === 'th';
+  if (list.some(isAutoAsset)) pricesFetch();
+  return { kind: 'assets', header: { title: 'Other assets', action: { id: 'addasset', title: '+ Add' } },
+    rows: list.length ? list.map(a => { const hs = assetHist(a), last = hs[hs.length - 1];
+      const what = a.kind === 'stock' && a.sym ? a.sym + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'gold' && a.qty ? a.qty + (th ? ' บาท' : ' baht') + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
+      return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
+      : [{ type: 'empty', text: 'Gold, funds, stocks, a car… add them to see your whole net worth', mascot: 'smile' }] };
+}
+
+/* Net worth = accounts & cash + other assets + what friends owe you - what you owe friends - credit card balances.
    Only income and expenses change it (lending, paying back, transfers and card payments just move money around),
    so last month's figure is today's minus everything earned/spent since the month ended. */
 function netWorthData() {
@@ -4112,26 +4348,29 @@ function netWorthData() {
   peopleStat().forEach(p => { if (p.bal > 0) owedToMe += p.bal; else iOwe += -p.bal; });
   owedToMe = r2(owedToMe); iOwe = r2(iOwe);
   const cards = r2(cardsList().reduce((s, c) => s + Math.max(0, cardUsed(c, false)), 0));
-  const nw = r2(cash + owedToMe - iOwe - cards);
+  const assets = assetsAt(todayStr());
+  const nw = r2(cash + assets + owedToMe - iOwe - cards);
   const now = new Date(), prevEnd = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
-  let change = 0;
+  let change = assets - assetsAt(prevEnd);
   tx.forEach(t => { if (t.date > prevEnd) { if (t.type === 'income') change += t.amount; else if (t.type === 'expense') change -= t.amount; } });
-  return { cash, owedToMe, iOwe, cards, nw, change: r2(change) };
+  return { cash, assets, owedToMe, iOwe, cards, nw, change: r2(change) };
 }
 /* net worth at the end of each of the last n months: today's figure minus all income − expenses dated after that month's end */
 function netWorthHistory(n) {
-  const nw = netWorthData().nw, now = new Date();
+  const nw = netWorthData().nw, now = new Date(), aNow = assetsAt(todayStr());
   return Array.from({ length: n }, (_, k) => {
     const d = new Date(now.getFullYear(), now.getMonth() - (n - 1) + k, 1), cur = k === n - 1;
     const end = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
     let after = 0;
     if (!cur) tx.forEach(t => { if (t.date > end) { if (t.type === 'income') after += t.amount; else if (t.type === 'expense') after -= t.amount; } });
-    return { d, cur, v: r2(nw - after) };
+    const a = cur ? aNow : assetsAt(end);
+    return { d, cur, a, v: r2(nw - after - (aNow - a)) };
   });
 }
 function netWorthSection() {
   const d = netWorthData(), th = curLang() === 'th';
   const rows = [{ type: 'row', title: 'Accounts & cash', value: baht(d.cash), vk: d.cash < 0 ? 'neg' : '' }];
+  if (d.assets) rows.push({ type: 'row', title: 'Other assets', value: baht(d.assets) });
   if (d.owedToMe) rows.push({ type: 'row', title: th ? 'เพื่อนค้างคุณ' : 'Friends owe you', value: baht(d.owedToMe) });
   if (d.iOwe) rows.push({ type: 'row', title: th ? 'คุณค้างเพื่อน' : 'You owe friends', value: baht(-d.iOwe), vk: 'neg' });
   if (d.cards) rows.push({ type: 'row', title: th ? 'ยอดค้างบัตรเครดิต' : 'Credit card balances', value: baht(-d.cards), vk: 'neg' });
@@ -4139,12 +4378,15 @@ function netWorthSection() {
   rows.push({ type: 'row', title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', sub: ch, value: baht(d.nw), vk: d.nw < 0 ? 'neg' : '' });
   if (tx.length) {
     const hs = netWorthHistory(6), full = m => F_M.format(m.d) + ' ' + m.d.getFullYear();
-    rows.push({ type: 'chart', legend: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, m.v), cur: m.cur,
+    if (d.assets) rows.push({ type: 'chart', stack: true, legend: th ? 'เงินและอื่นๆ' : 'Money & the rest', legend2: th ? 'ทรัพย์สินอื่น' : 'Other assets',   // assets stacked on the rest
+      buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, r2(m.v - m.a)), a: Math.max(0, m.a), cur: m.cur,
+        tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)} · ${th ? 'ทรัพย์สินอื่น ' : 'Other assets '}${baht(m.a)}` })) });
+    else rows.push({ type: 'chart', legend: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, m.v), cur: m.cur,
       tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)}` })) });
   }
-  return { header: { title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth' },
-    footer: th ? 'ความมั่งคั่งสุทธิ = เงินในบัญชีและเงินสด + เงินที่เพื่อนค้างคุณ − เงินที่คุณค้างเพื่อน − ยอดค้างบัตรเครดิต ส่วนเดือนก่อนๆ คำนวณย้อนจากตอนนี้ด้วยรายรับและรายจ่ายของคุณ'
-      : 'Net worth = accounts & cash + what friends owe you − what you owe friends − credit card balances. Past months are worked back from today’s figure using your income and expenses.', rows };
+  return { kind: 'nw', header: { title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth' },
+    footer: th ? 'ความมั่งคั่งสุทธิ = เงินในบัญชีและเงินสด + ทรัพย์สินอื่น + เงินที่เพื่อนค้างคุณ − เงินที่คุณค้างเพื่อน − ยอดค้างบัตรเครดิต ส่วนเดือนก่อนๆ คำนวณย้อนจากตอนนี้ด้วยรายรับและรายจ่ายของคุณ'
+      : 'Net worth = accounts & cash + other assets + what friends owe you − what you owe friends − credit card balances. Past months are worked back from today’s figure using your income and expenses.', rows };
 }
 function sevenDaySpend() {
   const th = curLang() === 'th', days = [], sums = [];
@@ -4232,6 +4474,7 @@ function balanceSections() {
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
       rows: list.map(r => ({ type: 'row', id: r.key, tap: true, logo: logoOf(r.name), title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
         value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) },
+    assetsSection(),
     netWorthSection()
   ];
 }
@@ -4504,6 +4747,7 @@ function editComplete() { return !!ed && parseAmount(ed.amount) > 0; }
 function formModel() {
   if (lf) return listForm();
   if (cf) return cardForm();
+  if (af) return assetForm();
   if (pf) return payForm();
   if (gf) return goalForm();
   if (ie) return itemForm();
@@ -4594,6 +4838,7 @@ function subForm() {
 function formAction(kind, v) {
   if (lf) { lfAction(kind, v); pushChrome(); return; }
   if (cf) { cfAction(kind, v); pushChrome(); return; }
+  if (af) { afAction(kind, v); pushChrome(); return; }
   if (pf) { pfAction(kind, v); pushChrome(); return; }
   if (gf) { gfAction(kind, v); pushChrome(); return; }
   if (ie) { ieAction(kind, v); pushChrome(); return; }
@@ -4663,8 +4908,8 @@ function addDraftItem(key, raw) {
 }
 
 function screenAction(kind, v) {
-  if (ui.page === 'txn' && !(lf || cf || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
-  if (lf || cf || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
+  if (ui.page === 'txn' && !(lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
+  if (lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
@@ -4676,6 +4921,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') openTxPage(v);
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
+    else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
     else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); }
     else if (ui.page === 'person') showItemDetail(String(v));
@@ -4736,6 +4982,7 @@ function screenAction(kind, v) {
   else if (kind === 'action') {
     if (ui.page === 'subs' && v === 'add') openSub('');
     else if (ui.page === 'subs' && v === 'addcard') openCardForm('');
+    else if (v === 'addasset' && (ui.page === 'balance' || ui.page === 'summary')) openAssetForm('');
     else if (ui.page === 'summary' && v === 'bud') $('#budEdit').click();
     else if (ui.page === 'debts' && v === 'add') openDebtForm('split');
     else if (ui.page === 'settings' && v === 'editlist') { ui.listEdit = ui.listEdit === ui.settingsSub ? '' : ui.settingsSub; pushChrome(); }
@@ -5360,7 +5607,10 @@ function showPage(name) {
   render();
 }
 function render() {
-  if ((settingsPulled || !hasBackend()) && postCardPlans() && hasBackend()) setTimeout(() => sync(), 0);
+  if (settingsPulled || !hasBackend()) {
+    const changed = postCardPlans() | refreshAssetValues();   // both run: card installments due, and today's asset prices
+    if (changed && hasBackend()) setTimeout(() => sync(), 0);
+  }
   if (ui.page === 'entry') renderEntry();
   else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();

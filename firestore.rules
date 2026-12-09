@@ -12,6 +12,19 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // asset prices, written once or twice a day by .github/workflows/prices.yml (a service account, not bound by these rules)
+    match /prices/{id} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // stock symbols someone has added to "Other assets", so the daily job knows what to price.
+    // The symbol is the document id and the only field is a: 1, so nothing says who holds it.
+    match /syms/{sym} {
+      allow create: if sym.matches('^[A-Z0-9][A-Z0-9.\\-]{0,14}$') && request.resource.data.keys().hasOnly(['a']) && request.resource.data.a == 1;
+      allow read, update, delete: if false;
+    }
+
     // split-bill links: anyone with the link can open one, nobody can list them all
     match /shares/{id} {
       allow get: if true;

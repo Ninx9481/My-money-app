@@ -685,6 +685,7 @@ html:not([data-skin]) body.webui { --bg: #FBF3DC; --card: #FFFFFF; --chip: #F6EB
 .w-tile .tn { font-size: 13px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-tile .tv { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .w-tile .tv.exp { color: var(--exp); }
+.w-tile .ts { font-size: 11px; color: var(--muted); }
 .w-nw { display: flex; flex-direction: column; gap: 10px; }
 .w-nwcard { background: var(--cap); color: #FFF6D6; border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .w-nwcard .k { font-size: 13px; opacity: .75; } .w-nwcard .v { font-size: 32px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; } .w-nwcard .v.neg { color: #FF9A86; }
@@ -1599,3 +1600,23 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-slipbusy .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #F2C230; transition: width .25s; }
 @keyframes wSlipBob { 50% { transform: translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) { .w-slipbusy .lm-wrap { animation: none; } }
+
+/* foreign currency on the Add page: the sign is a button, the baht figure and rate sit under the amount */
+.w-amount-row .wcur { background: none; border: 0; padding: 0 4px; color: inherit; font-family: inherit; line-height: inherit; letter-spacing: inherit; font-weight: 700; cursor: pointer; border-radius: 12px; }
+.w-amount-row .wcur:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.w-amount-row .wcur.fx { color: var(--trv); text-decoration: underline dotted; text-underline-offset: 8px; text-decoration-thickness: 2px; }
+.w-fx { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%; margin: -2px 0 8px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--chip); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; grid-column: 1 / -1; }
+.w-fx b { color: var(--text); font-size: 15px; }
+.w-fx svg { opacity: .6; }
+.w-picker .pi.cur { width: 40px; height: 40px; border-radius: 12px; background: var(--chip); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.w-picker .w-pick-note { margin: -4px 0 10px; font-size: 13px; color: var(--muted); }
+.w-fxbox { text-align: left; max-width: 340px; }
+.w-fx-row { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; font-weight: 600; }
+.w-fx-in { flex: 1; min-width: 0; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 18px; }
+.w-fx-src { display: block; margin-top: 12px; text-align: center; font-size: 11px; color: var(--muted); }
+/* net worth with other assets: one stacked bar a month */
+.w-plot .wbars.stk { flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; }
+.w-plot .wbars.stk i { width: 46%; max-width: 22px; border-radius: 0; }
+.w-plot .wbars.stk .wa, .w-plot .wbars.stk:not(.has-a) .wii { border-radius: 3px 3px 0 0; }
+.w-plot .wbars.stk .wa[style*="height:0%"] { display: none; }
+.w-plot .wbars .wa, .w-cleg i.wa { background: var(--s3); }

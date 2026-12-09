@@ -1,0 +1,37 @@
+name: Asset prices
+
+# ดึงราคาหุ้น/ETF และราคาทอง แล้วเขียนลง Firestore (prices/latest) ให้แอปใช้คำนวณมูลค่าทรัพย์สิน
+on:
+  schedule:
+    - cron: '30 22 * * *'   # 05:30 เวลาไทย หลังตลาดอเมริกาปิด
+    - cron: '0 10 * * *'    # 17:00 เวลาไทย ราคาทองช่วงบ่าย
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/prices.mjs'
+      - '.github/workflows/prices.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asset-prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: cd tools && npm init -y >/dev/null && npm i --no-audit --no-fund firebase-admin@13
+      - name: Fetch and save prices
+        env:
+          PRICE_BOT_SA: ${{ secrets.PRICE_BOT_SA }}
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+          SEED: ${{ github.event_name == 'pull_request' && 'AAPL' || '' }}
+        run: node tools/prices.mjs
