@@ -4279,7 +4279,7 @@ function assetForm() {
         : 'There is no automatic price for ' + sym + ' yet. Type the price of one share from your broker app (in ' + cur + ', not baht). The app multiplies it by your shares and converts it to baht. Once the next update (morning and evening) has a price, that is used instead.',
       rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.00' }] });
   }
-  if (av) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' }, footer: av.hand ? '' : 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
+  if (av) secs.push({ header: { title: th ? 'มูลค่าตอนนี้ (คำนวณให้)' : 'Worth now (worked out for you)' }, footer: av.hand ? '' : 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
   else if (!stock) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' },
     footer: gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
       : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
