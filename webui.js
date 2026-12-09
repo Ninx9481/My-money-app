@@ -572,10 +572,10 @@
       } else if (p === 'subs') {
         const subs = d.subs, mo = subs.reduce((a, x) => a + x.monthly, 0);
         add(card(L('Annual projection'), null, h('div', { class: 'w-big2', text: B(Math.round(mo * 12)) }), h('div', { class: 'w-rn', text: L('Based on your current plans') })));
-        const next = subs.filter(x => x.days >= 0 && x.days <= 30);
+        const next = subs.filter(x => !x.card && x.days >= 0 && x.days <= 30);
         add(card(L('Due in 30 days'), null, h('div', { class: 'w-sts two' }, stat(L('Payments'), String(next.length)), stat(L('Total'), B(next.reduce((a, x) => a + x.amt, 0)), 'exp')),
           next.length ? h('div', { class: 'w-rl' }, next.slice(0, 5).map(x => h('div', null, h('span', { text: x.name }), h('b', { text: x.days === 0 ? L('Today') : x.days + 'd' })))) : null));
-        const cats = {}; subs.forEach(x => { const k = x.cat || 'Other'; cats[k] = (cats[k] || 0) + x.monthly; });
+        const cats = {}; subs.filter(x => !x.stmt).forEach(x => { const k = x.cat || 'Other'; cats[k] = (cats[k] || 0) + x.monthly; });
         const top = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 5);
         if (top.length) add(card(L('By category'), null, share(top.map(([n, v]) => ({ n: tr(n), v })), v => B(Math.round(v)))));
       } else if (p === 'debts') {
@@ -1373,7 +1373,7 @@
     track.addEventListener('scroll', () => { const n = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (n !== spPage) { spPage = n; setDots(n); } }, { passive: true });
     requestAnimationFrame(() => { track.scrollLeft = spPage * track.clientWidth; });
     const budCard = h('div', { class: 'w-hc bud w-sw' }, track, dots);
-    const nx = (D.subs || [])[0];
+    const nx = (D.subs || []).filter(x => !x.card)[0];
     const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
     const dueCard = h('button', { class: 'w-hc due', onclick: () => goTab('subs') },
       h('span', { class: 'k', text: nx ? dueTxt(nx.days) : L('Bills') }), h('span', { class: 'n', text: nx ? nx.name : L('Nothing due soon') }), h('b', { text: nx ? B(nx.amt) : '—' }));
@@ -1394,7 +1394,7 @@
       listEl = h('div', { class: 'w-hlist' });
       todays.slice(0, max).forEach(t => {
         const col = t.type === 'income' ? 'var(--mint)' : t.type === 'transfer' ? 'var(--lav)' : t.travel ? 'var(--sky)' : pastel(t.title);
-        const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (t.account || L('Account'));
+        const way = t.type === 'transfer' ? L('Transfer') : t.method === 'cash' ? L('Cash') : (String(t.account || '').replace(/^card:/, '') || L('Account'));
         const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−';
         listEl.appendChild(h('button', { class: 'w-hrow', onclick: () => act('txn:' + t.id) },
           t.img ? h('span', { class: 'ti lg' }, h('img', { src: t.img, alt: '' })) : h('span', { class: 'ti', style: 'background:' + (t.tint || col), text: initialOf(t.title) }),
@@ -1688,7 +1688,7 @@
       const up = secs.flatMap(x => x.rows || []).find(r => r.type !== 'hero' && r.button && r.button.title);
       if (!up) return lemonCard(hero);
       const btn = h('button', { class: 'lc-btn', text: up.button.title, onclick: () => send('screen', 'button', up.button.id) });
-      return lemonCard({ small: up.caption || hero.small, name: up.title, big: up.value || '', sub: hero.small + ' ' + hero.big, mas: hero.mas }, { btn, cls: 'bill' });
+      return lemonCard({ small: up.payCap || up.caption || hero.small, name: up.title, big: up.pay || up.value || '', sub: hero.small + ' ' + hero.big, mas: hero.mas }, { btn, cls: 'bill' });
     }
     if (hero && pg === 'debts') {
       const owed = secs.flatMap(x => x.rows || []).filter(r => String(r.id || '').indexOf('p:') === 0 && r.vk === 'income');
