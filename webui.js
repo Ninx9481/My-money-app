@@ -250,6 +250,7 @@
   tabBar.append(h('span', { class: 'w-grow' }), sideQr, sideSet);
 
   let last = {}, lastPage = '', lastView = '', queued = null;
+  const scrollMem = {}, viewStack = [];   // each page's scroll position, and the pages walked through (to know a step back)
 
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -408,6 +409,7 @@
     sideSet.classList.toggle('on', m.page === 'profile' || String(m.page || '').indexOf('settings') === 0);
     try { renderDesk(m); } catch (e) { rail.textContent = ''; }
     // body
+    const prevScroll = main.scrollTop;   // where the page we are leaving was scrolled to
     main.dataset.page = onHome ? 'home' : (m.page || '');
     const pageChanged = m.page !== lastPage;
     const view = onHome ? 'home' : (m.page === 'settings' && m.screen && /^settings:./.test(m.screen.page || '')) ? m.screen.page : (m.page || ''), viewChanged = view !== lastView;   // Settings' own pages slide too   // Home and Add share app.js's 'entry' page
@@ -436,7 +438,13 @@
     } else if (last.kind) { last.kind = ''; main.textContent = ''; }
     last.kindPrev = last.kind;
     if (pageChanged) lastPage = m.page;
-    if (viewChanged) { main.scrollTop = 0; lastView = view; runTrans(trans); }
+    if (viewChanged) {
+      // going back to the page we came from: it opens where it was left (Settings → Tax → back keeps Settings' place)
+      scrollMem[lastView] = prevScroll;
+      const back = viewStack.length > 1 && viewStack[viewStack.length - 2] === view;
+      if (back) viewStack.pop(); else { viewStack.push(view); if (viewStack.length > 20) viewStack.shift(); }
+      main.scrollTop = back ? (scrollMem[view] || 0) : 0; lastView = view; runTrans(trans);
+    }
 
     // form sheet
     if (sheetOn) {
