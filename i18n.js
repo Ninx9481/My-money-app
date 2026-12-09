@@ -449,6 +449,7 @@ const TH = {
 "Tap a name to change its name or emoji. Drag ≡ to change the order, tap − to remove. Emoji in your Google Sheet lists are kept and shown next to entries, never in the pickers.": "แตะชื่อเพื่อแก้ชื่อหรืออีโมจิ ลาก ≡ เพื่อเรียงลำดับ แตะ − เพื่อลบ อีโมจิในรายการจาก Google Sheet ยังอยู่และแสดงข้าง ๆ รายการ แต่จะไม่แสดงในตัวเลือก",
 "Edit item": "แก้ไขรายการ",
 "Emoji": "อีโมจิ",
+"Picture": "รูปโปรไฟล์",
 "Pick one or type your own. Leave it empty for none.": "เลือกจากด้านล่างหรือพิมพ์เอง เว้นว่างไว้ถ้าไม่ต้องการ",
 "Past entries keep the old name. Stars, budgets and tax settings follow the new one.": "รายการที่บันทึกไปแล้วยังใช้ชื่อเดิม ส่วนดาว งบประมาณ และตั้งค่าภาษีจะเปลี่ยนตามชื่อใหม่",
 "Drag ≡ to change the order, tap − to remove. Emoji in your Google Sheet lists are kept and shown next to entries, never in the pickers.": "ลาก ≡ เพื่อเรียงลำดับ แตะ − เพื่อลบ อีโมจิในรายการจาก Google Sheet ยังอยู่และแสดงข้าง ๆ รายการ แต่จะไม่แสดงในตัวเลือก",

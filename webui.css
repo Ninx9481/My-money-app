@@ -1691,3 +1691,23 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-plot .wbars.sgn .z0 { left: 0; transform: none; width: 100%; max-width: none; height: 1px; background: color-mix(in srgb, var(--text) 25%, transparent); }
 .w-plot .wbars.sgn .wnet { width: 62%; max-width: 30px; height: 2.5px; border-radius: 2px; background: var(--text); }
 .w-cleg i.wnet { height: 3px !important; width: 12px !important; border-radius: 2px !important; background: var(--text); }
+
+/* person pictures (avatars.js): the face fills the circle */
+.p-av.has-av { overflow: hidden; padding: 0; border-radius: 50% !important; }
+.p-av.has-av svg { width: 100%; height: 100%; display: block; }
+#webui .w-row .ic.tile.owe.has-av { background: none; }
+.w-pcenter button.pav { border: 4px solid #FFFDFA; cursor: pointer; padding: 0; font: inherit; }
+/* picker: grown-up or kid, another face */
+.w-avpick-ov { position: fixed; inset: 0; z-index: 400; background: rgba(20, 20, 22, .35); display: flex; align-items: flex-end; justify-content: center; }
+.w-avpick { width: 100%; max-width: 440px; background: var(--bg, #F5F1EA); border-radius: 26px 26px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 12px; color: var(--text); }
+.w-avpick .hd { font-weight: 700; font-size: 16px; text-align: center; }
+.w-avpick .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.w-avpick .op { background: var(--card, #fff); border: 2px solid transparent; border-radius: 20px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; font: inherit; font-size: 14px; color: inherit; cursor: pointer; }
+.w-avpick .op.on { border-color: var(--lem, #F2C500); }
+.w-avpick .fc { width: 76px; height: 76px; border-radius: 50%; overflow: hidden; display: block; } .w-avpick .fc svg { width: 100%; height: 100%; display: block; }
+.w-avpick .w-btn { font-size: 15px; }
+.w-avpick .lk { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; padding: 4px; }
+/* Settings → People: the person's face and a button to change it */
+#webui .w-pavrow { display: flex; align-items: center; gap: 14px; padding: 10px 14px; cursor: pointer; }
+#webui .w-pavrow .fc { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; flex: none; overflow: hidden; }
+#webui .w-pavrow .w-btn { font-size: 14px; }
