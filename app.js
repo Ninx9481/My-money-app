@@ -4387,11 +4387,14 @@ function netWorthSection() {
   rows.push({ type: 'row', title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', sub: ch, value: baht(d.nw), vk: d.nw < 0 ? 'neg' : '' });
   if (tx.length) {
     const hs = netWorthHistory(6), full = m => F_M.format(m.d) + ' ' + m.d.getFullYear();
-    if (d.assets) rows.push({ type: 'chart', stack: true, legend: th ? 'เงินและอื่นๆ' : 'Money & the rest', legend2: th ? 'ทรัพย์สินอื่น' : 'Other assets',   // assets stacked on the rest
-      buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, r2(m.v - m.a)), a: Math.max(0, m.a), cur: m.cur,
-        tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)} · ${th ? 'ทรัพย์สินอื่น ' : 'Other assets '}${baht(m.a)}` })) });
-    else rows.push({ type: 'chart', legend: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', buckets: hs.map(m => ({ l: F_M.format(m.d), e: 0, i: Math.max(0, m.v), cur: m.cur,
-      tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)}` })) });
+    // one bar a month: other assets stacked on the rest above the zero line; whatever is below zero (card balances, what you owe) hangs under it,
+    // and a tick marks the net worth itself
+    const neg = hs.some(m => m.v - (d.assets ? m.a : 0) < 0);
+    rows.push({ type: 'chart', stack: true, signed: true, legend: d.assets ? (th ? 'เงินและอื่นๆ' : 'Money & the rest') : (th ? 'ความมั่งคั่งสุทธิ' : 'Net worth'),
+      legend2: d.assets ? (th ? 'ทรัพย์สินอื่น' : 'Other assets') : '', legendNeg: neg ? (th ? 'ติดลบ' : 'Below zero') : '', legendNet: neg && d.assets ? (th ? 'ยอดสุทธิ' : 'Net worth') : '',
+      buckets: hs.map(m => { const a = d.assets ? Math.max(0, m.a) : 0;
+        return { l: F_M.format(m.d), e: 0, i: IOSN ? Math.max(0, r2(m.v - a)) : r2(m.v - a), a, v: m.v, cur: m.cur,   // the older iPhone build draws bars from zero only
+          tip: `${full(m)} · ${th ? 'ความมั่งคั่งสุทธิ ' : 'Net worth '}${baht(m.v)}` + (d.assets ? ` · ${th ? 'ทรัพย์สินอื่น ' : 'Other assets '}${baht(m.a)}` : '') }; }) });
   }
   return { kind: 'nw', header: { title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth' },
     footer: th ? 'ความมั่งคั่งสุทธิ = เงินในบัญชีและเงินสด + ทรัพย์สินอื่น + เงินที่เพื่อนค้างคุณ − เงินที่คุณค้างเพื่อน − ยอดค้างบัตรเครดิต ส่วนเดือนก่อนๆ คำนวณย้อนจากตอนนี้ด้วยรายรับและรายจ่ายของคุณ'
