@@ -1077,9 +1077,10 @@ function fillFromTx(t) {
 /* quick chips on the Add page: the entries typed most often in the last 90 days, for the mode on screen (same category, note and amount, 2+ times) */
 function quickEntries() {
   if (ui.mode === 'transfer') return [];
-  const from = ymd(addDays(new Date(), -90)), seen = {};
+  // bills, subscriptions and installments already record themselves from Bills: never offer them here
+  const from = ymd(addDays(new Date(), -90)), seen = {}, subN = new Set(subsList().map(x => String(x.name || '').trim()).filter(Boolean));
   tx.forEach(t => {
-    if (t.date < from || isSplit(t)) return;
+    if (t.date < from || isSplit(t) || subN.has(String(t.note || '').trim())) return;
     const m = t.type === 'income' ? 'income' : t.type === 'expense' ? (t.travel ? 'travel' : 'expense') : ''; if (m !== ui.mode) return;
     const k = [t.category, t.sub || '', String(t.note || '').trim(), t.amount, t.method, t.account].join('|');
     const r = seen[k] || (seen[k] = { n: 0, t }); r.n++; if (t.date >= r.t.date) r.t = t;
