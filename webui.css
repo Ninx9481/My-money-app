@@ -1788,3 +1788,11 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-hc.bud .sw-pg .fwrap { flex: 1 1 34px; min-height: 34px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; }
 #webui .w-sw .sw-pg .k { padding-right: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #webui .w-sw .sw-dots { gap: 3px; } #webui .w-sw .sw-dots i { width: 5px; height: 5px; } #webui .w-sw .sw-dots i.on { width: 10px; }
+/* Recent: entry rows the same size as Home's and the calendar's lists */
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row { min-height: 60px; padding-top: 10px; padding-bottom: 10px; gap: 12px; }
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .ic.tile { width: 38px; height: 38px; border-radius: 13px; font-size: 19px; }
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .wmid .ti { font-size: 14px; font-weight: 600; }
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .wmid .su { font-size: 12px; }
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .va { font-size: 15px; font-weight: 700; }
+/* Calendar page: room between "Today · Spent that day" and the list under it */
+#webui .w-calbody > .w-sec-h { margin: 24px 6px 7px; padding: 0; align-items: center; }
