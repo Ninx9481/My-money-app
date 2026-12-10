@@ -1777,3 +1777,14 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 /* Home: payday / month-end countdown under the greeting */
 #webui .w-home-cd { margin: -4px 0 2px; font-size: 14px; font-weight: 600; color: var(--muted); }
 #webui .w-home-cd.neg { color: #D9628F; }
+/* Home budget card, page 3: the month's forecast as one bar (spent, forecast, budget line) */
+#webui .w-hc.bud .fmeter { position: relative; display: block; flex: none; height: 12px; margin: 0; border-radius: 6px; background: var(--chip); overflow: visible; }
+#webui .w-hc.bud .fmeter i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 6px; }
+#webui .w-hc.bud .fmeter .fc { background: color-mix(in srgb, var(--lem) 45%, var(--chip)); }
+#webui .w-hc.bud .fmeter .sp { background: var(--lem); }
+#webui .w-hc.bud .fmeter .bl { width: 2px; top: -4px; bottom: -4px; border-radius: 1px; background: var(--text); transform: translateX(-1px); }
+/* the swipe pages fill the card: the chart (or the forecast bar) takes the spare height, so nothing is left empty below */
+#webui .w-hc.bud .sw-pg .bars { flex: 1 1 34px; height: auto; min-height: 34px; }
+#webui .w-hc.bud .sw-pg .fwrap { flex: 1 1 34px; min-height: 34px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; }
+#webui .w-sw .sw-pg .k { padding-right: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#webui .w-sw .sw-dots { gap: 3px; } #webui .w-sw .sw-dots i { width: 5px; height: 5px; } #webui .w-sw .sw-dots i.on { width: 10px; }
