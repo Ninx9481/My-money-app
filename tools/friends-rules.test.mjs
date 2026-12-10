@@ -80,5 +80,21 @@ await t('alice cannot undo carol’s answer', assertFails(setDoc(doc(A, 'shared/
 await t('alice can still mark it paid', assertSucceeds(setDoc(doc(A, 'shared/it1'), item({ owed: 350, ed: 1, st: 'no', paid: 1, pdate: '2026-12-11' }))));
 await t('carol cannot delete it', assertFails(deleteDoc(doc(C, 'shared/it1'))));
 await t('alice deletes it', assertSucceeds(deleteDoc(doc(A, 'shared/it1'))));
+// part 3: carol says she paid (all or part); alice confirms or says not received
+await t('alice shares a loan', assertSucceeds(setDoc(doc(A, 'shared/ln1'), item({ kind: 'lend', owed: 1000, what: 'ยืม' }))));
+await t('a new item cannot carry a claim', assertFails(setDoc(doc(A, 'shared/ln2'), item({ cl: 'p', camt: 5, cdate: '2026-12-10' }))));
+await t('carol says she paid 400', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { cl: 'p', camt: 400, cdate: '2026-12-12' })));
+await t('carol cannot claim more than owed', assertFails(updateDoc(doc(C, 'shared/ln1'), { cl: 'p', camt: 2000, cdate: '2026-12-12' })));
+await t('carol cannot claim 0', assertFails(updateDoc(doc(C, 'shared/ln1'), { cl: 'p', camt: 0, cdate: '2026-12-12' })));
+await t('carol cannot mark it received herself', assertFails(updateDoc(doc(C, 'shared/ln1'), { cl: 'r' })));
+await t('carol cannot change the amount with a claim', assertFails(updateDoc(doc(C, 'shared/ln1'), { cl: 'p', camt: 400, owed: 600 })));
+await t('alice says not received', assertSucceeds(updateDoc(doc(A, 'shared/ln1'), { cl: 'r' })));
+await t('alice cannot rewrite the claim amount', assertFails(updateDoc(doc(A, 'shared/ln1'), { camt: 1 })));
+await t('alice cannot make a claim for carol', assertFails(updateDoc(doc(A, 'shared/ln1'), { cl: 'p' })));
+await t('carol claims again', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { cl: 'p', camt: 400, cdate: '2026-12-13' })));
+await t('alice takes in the part: owed down, pt up, claim cleared', assertSucceeds(updateDoc(doc(A, 'shared/ln1'), { owed: 600, pt: 400, cl: '' })));
+await t('alice adds the paid part', assertSucceeds(setDoc(doc(A, 'shared/ln1p'), item({ kind: 'lend', owed: 400, what: 'ยืม', paid: 1, pdate: '2026-12-13', of: 'ln1', pt: 0 }))));
+await t('carol cannot claim a paid item', assertFails(updateDoc(doc(C, 'shared/ln1p'), { cl: 'p', camt: 100, cdate: '2026-12-13' })));
+await t('carol can still say not mine after a claim', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { st: 'no' })));
 console.log(`\n${n - bad}/${n} passed`);
 await env.cleanup(); process.exit(bad ? 1 : 0);
