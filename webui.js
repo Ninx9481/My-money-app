@@ -23,7 +23,7 @@
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
-    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
+    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
@@ -1898,6 +1898,9 @@
       if (model.filters) {
         const row = h('div', { class: 'w-filters', role: 'toolbar', 'aria-label': L('Filters') });
         if (model.filterOn) row.appendChild(h('button', { class: 'w-fchip clr', 'aria-label': L('Clear filters'), onclick: () => send('screen', 'filter', { id: '__clear' }) }, svg('x', false, 14)));
+        // one-tap chips: big amounts, possible double entries, recurring payments (tap again to turn off)
+        if (model.quick) model.quick.items.forEach(q => row.appendChild(h('button', { class: 'w-fchip q' + (model.quick.sel === q.v ? ' on' : ''), 'aria-pressed': model.quick.sel === q.v ? 'true' : 'false',
+          onclick: () => send('screen', 'filter', { id: 'quick', v: model.quick.sel === q.v ? '' : q.v }) }, h('span', { text: { big: '💸 ', dup: '👯 ', rec: '🔁 ' }[q.v] + L(q.n) }))));
         model.filters.forEach(fl => {
           const cur = fl.items.find(x => x.v === fl.sel), on = !!cur && cur.v !== fl.items[0].v;
           row.appendChild(h('button', { class: 'w-fchip' + (on ? ' on' : ''), 'aria-haspopup': 'dialog', onclick: () => pickFilter(fl) },
