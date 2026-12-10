@@ -1345,8 +1345,10 @@
     // payday (or month end) countdown, and what can still go out each day until then
     const FC = typeof window.LMFORECAST === 'function' ? window.LMFORECAST() : null;
     let cdEl = null;
-    if (FC) {
-      const n = FC.payday ? FC.toNext : FC.toNext - 1;
+    // only in the last 7 days of the month (or before payday)
+    const cdN = FC ? (FC.payday ? FC.toNext : FC.toNext - 1) : 99;
+    if (FC && cdN <= 7) {
+      const n = cdN;
       const when = FC.payday ? (n <= 1 ? (th ? 'พรุ่งนี้เงินเดือนออก' : 'Payday tomorrow') : th ? 'อีก ' + n + ' วันเงินเดือนออก' : n + ' days to payday')
         : (n <= 0 ? (th ? 'วันนี้วันสุดท้ายของเดือน' : 'Last day of the month') : th ? 'อีก ' + n + ' วันสิ้นเดือน' : n + (n === 1 ? ' day' : ' days') + ' to month end');
       const pd = FC.perDay;
