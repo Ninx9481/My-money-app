@@ -63,6 +63,7 @@ const TH = {
 "Cancel": "ยกเลิก",
 "Save": "บันทึก",
 "Edit": "แก้ไข",
+"Record again": "จดซ้ำ",
 "Delete": "ลบ",
 "Reset": "รีเซ็ต",
 "Restore": "กู้คืน",
