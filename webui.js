@@ -1312,9 +1312,11 @@
       if (a - f > 0) byDay[t.date] = (byDay[t.date] || 0) + a - f; if (f > 0) fixDay[t.date] = (fixDay[t.date] || 0) + f; });
     const allDay = k => (byDay[k] || 0) + (fixDay[k] || 0);
     const now = new Date(); now.setHours(0, 0, 0, 0);
-    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const inMonth = (o, ym) => Object.keys(o).filter(k => k.slice(0, 7) === ym).reduce((a, k) => a + o[k], 0);
-    const fixPaid = inMonth(fixDay, today.slice(0, 7)), monthSpent = inMonth(byDay, today.slice(0, 7)) + fixPaid;
+    // this month = the current month cycle (from payday, if one is set in the budget)
+    const cyc = typeof window.LMCYCLE === 'function' ? window.LMCYCLE() : { s: today.slice(0, 8) + '01', e: ymdOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
+    const cycS = new Date(cyc.s + 'T00:00:00'), dim = Math.round((new Date(cyc.e + 'T00:00:00') - cycS) / 864e5) + 1;
+    const inCyc = o => Object.keys(o).filter(k => k >= cyc.s && k <= cyc.e).reduce((a, k) => a + o[k], 0);
+    const fixPaid = inCyc(fixDay), monthSpent = inCyc(byDay) + fixPaid;
     // the month's fixed costs: what the bills list expects, or what was really paid if that is more
     const fixMonth = Math.max(Number(D.fixedPlan) || 0, fixPaid);
     const dayBudget = D.budget > 0 ? Math.max(0, D.budget - fixMonth) / dim : 0;
@@ -1399,7 +1401,7 @@
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
       list.forEach(x => el.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' }))); return el; };
-    const mdays = []; for (let i = 1; i <= dim; i++) { const k = today.slice(0, 8) + String(i).padStart(2, '0'); mdays.push({ v: allDay(k), fut: k > today }); }
+    const mdays = []; for (let i = 0; i < dim; i++) { const d = new Date(cycS); d.setDate(cycS.getDate() + i); const k = ymdOf(d); mdays.push({ v: allDay(k), fut: k > today }); }
     const page = (k, bars, v, extra) => h('button', { class: 'sw-pg', onclick: () => goTab('summary') }, h('span', { class: 'k', text: k }), bars, h('b', { text: B(v) }), extra || null);
     const track = h('div', { class: 'sw-track' },
       page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent,
