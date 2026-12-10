@@ -23,7 +23,7 @@
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
-    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
+    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Forecast this cycle': 'คาดสิ้นรอบนี้', 'Forecast this month': 'คาดสิ้นเดือนนี้', 'Over budget by': 'เกินงบ', 'Under budget by': 'ต่ำกว่างบ', 'Spent so far': 'ใช้ไปแล้ว', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
@@ -1417,10 +1417,16 @@
       page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent,
         todayLeft === null ? null : h('span', { class: 'tl' + (todayLeft < 0 ? ' neg' : '') }, todayLeft >= 0 ? L('Today you can still spend') + ' ' + B(todayLeft) : L('Over today’s share by') + ' ' + B(-todayLeft))),
       page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent,
-        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null,
-        FC ? h('span', { class: 'tl' + (FC.budget > 0 && FC.forecast > FC.budget ? ' neg' : '') }, '📈 ' + (FC.budget > 0 && FC.forecast > FC.budget
-          ? (th ? 'คาดเกินงบ ~' : 'Heading over by ~') + B(FC.forecast - FC.budget) : (th ? (FC.payday ? 'คาดสิ้นรอบ ~' : 'คาดสิ้นเดือน ~') : 'By month end ~') + B(FC.forecast))) : null));
-    const dots = h('span', { class: 'sw-dots', 'aria-hidden': 'true' }, h('i'), h('i'));
+        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null),
+      // where the month is heading: spent so far (solid), the forecast (light), the budget (the line)
+      FC ? page(FC.payday ? L('Forecast this cycle') : L('Forecast this month'), (() => {
+        const top = Math.max(FC.forecast, FC.budget, 1), pc = v => Math.min(100, v / top * 100).toFixed(1) + '%';
+        return h('span', { class: 'fmeter', 'aria-hidden': 'true' }, h('i', { class: 'fc', style: 'width:' + pc(FC.forecast) }), h('i', { class: 'sp', style: 'width:' + pc(FC.spent) }),
+          FC.budget > 0 ? h('i', { class: 'bl', style: 'left:' + pc(FC.budget) }) : null);
+      })(), FC.forecast,
+        FC.budget > 0 ? h('span', { class: 'tl' + (FC.budget > 0 && FC.forecast > FC.budget ? ' neg' : '') }, FC.budget > 0 && FC.forecast > FC.budget ? L('Over budget by') + ' ~' + B(FC.forecast - FC.budget) : L('Under budget by') + ' ~' + B(FC.budget - FC.forecast))
+          : h('span', { class: 'tl' }, L('Spent so far') + ' ' + B(FC.spent))) : null);
+    const dots = h('span', { class: 'sw-dots', 'aria-hidden': 'true' }, h('i'), h('i'), FC ? h('i') : null);
     const setDots = n => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === n));
     setDots(spPage);
     track.addEventListener('scroll', () => { const n = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (n !== spPage) { spPage = n; setDots(n); } }, { passive: true });
