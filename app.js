@@ -760,7 +760,7 @@ function balances() {
     const r = side(t.method === 'cash', t.account);
     if (t.type === 'income') r.inc += t.amount; else r.exp += t.amount;
   });
-  debtsList().forEach(e => {   // money lent / borrowed / paid back moves an account too
+  debtsList().concat(shVirtual().filter(v => v.acct)).forEach(e => {   // money lent / borrowed / paid back moves an account too (and a friend's loan once recorded here)
     const o = Number(e.owed) || 0; if (!o) return;
     const nm = tn(e.acct) || 'Account';
     const r = e.acct === CASH_KEY ? row(CASH_KEY, 'Cash', true) : row(nm, nm, false);
@@ -1605,7 +1605,7 @@ async function fsRest(method, path, body) {
   const u = fb && fb.auth && fb.auth.currentUser;
   if (!u) throw new Error('signed-out');
   const tok = await u.getIdToken();
-  const r = await fetch(path === ':commit' ? fsBase().replace(/\/$/, '') + ':commit' : fsBase() + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(path.charAt(0) === ':' ? fsBase().replace(/\/$/, '') + path : fsBase() + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('firestore ' + r.status);
   return method === 'DELETE' ? true : r.json();
@@ -3837,12 +3837,13 @@ function saveDebts(arr) {
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
   saveQueue();
+  if (fbUser && typeof shSoon === 'function' && (frState.list.length || Object.keys(shMine).length)) shSoon();   // friends see the change
 }
 function peopleStat() {
   const m = new Map();
-  debtsList().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt).localeCompare(String(b.createdAt))).forEach(e => {
-    const k = pkey(e.person); if (!k) return;
-    if (!m.has(k)) m.set(k, { key: k, name: String(e.person).trim(), bal: 0, entries: [] });
+  debtsAll().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt).localeCompare(String(b.createdAt))).forEach(e => {
+    const k = e.fuid ? 'f:' + e.fuid : pkey(e.person); if (!k) return;   // a friend in the app: one person, whatever name the items carry
+    if (!m.has(k)) m.set(k, { key: k, name: (e.fuid && frName(e.fuid)) || String(e.person).trim(), fuid: e.fuid || '', bal: 0, entries: [] });
     const p = m.get(k); if (!e.paid) p.bal += Number(e.owed) || 0; p.entries.push(e);
   });
   m.forEach(p => { p.bal = r2(p.bal); });
@@ -3853,7 +3854,7 @@ function allPeople(extra) {
   const out = [];
   const add = n => { const t = String(n || '').trim(); if (t && !out.some(x => pkey(x) === pkey(t))) out.push(t); };
   (Array.isArray(settings.people) ? settings.people : []).forEach(add);
-  peopleStat().forEach(p => add(p.name));
+  peopleStat().forEach(p => { if (!p.fuid) add(p.name); });
   (extra || []).forEach(add);
   return out;
 }
@@ -3866,7 +3867,15 @@ function debtLabel(e) {
   return 'Entry';
 }
 const itemTitle = e => e.what || debtLabel(e);
-const itemSub = e => [e.what ? debtLabel(e) : '', e.with && e.with.length ? 'with ' + e.with.join(', ') : '', e.acct === CASH_KEY ? 'Cash' : tn(e.acct)].filter(Boolean).join(' · ');
+const itemSub = e => [e.what ? debtLabel(e) : '', e.with && e.with.length ? 'with ' + e.with.join(', ') : '', e.acct === CASH_KEY ? 'Cash' : tn(e.acct), shTag(e)].filter(Boolean).join(' · ');
+// where a friend item stands: sent / not sent / declined, or (sent to you) from whom
+function shTag(e) {
+  if (!e.fuid) return '';
+  const th = curLang() === 'th';
+  if (e.inbox) return (th ? '👥 จาก ' : '👥 from ') + (frName(e.fuid) || e.person) + (e.ed ? (th ? ' · แก้ไขแล้ว' : ' · edited') : '') + (e.rec ? (th ? ' · บันทึกแล้ว' : ' · recorded') : '');
+  if (!e.fs) return th ? 'ยังไม่ได้ส่งให้เพื่อน' : 'Not sent to friend';
+  return shMine[e.id] === 'no' ? (th ? '👥 เพื่อนปฏิเสธ' : '👥 friend declined') : (th ? '👥 ส่งให้เพื่อนแล้ว' : '👥 sent');
+}
 const isItem = e => e.kind !== 'pay';   // 'pay' rows only exist from the first version of Debts
 
 /* Debts: when the last open balance is paid off while you watch, the iPhone app throws confetti (the lemon already shows love). */
@@ -3887,8 +3896,8 @@ function debtsModel(colors) {
   const hero = { rows: [{ type: 'hero', mas: totOwe ? 'wonder' : (ppl.some(p => p.bal) ? 'smile' : 'love'), small: 'Owed to you', big: baht(totTo), sub: totOwe ? 'You owe ' + baht(totOwe) : (ppl.some(p => p.bal) ? '' : 'All settled') }] };
   const viewSeg = { rows: [{ type: 'seg', id: 'dview', plain: true, sel: ui.debtView, items: segItems([['person', 'By person'], ['item', 'By item']]) }] };
   if (ui.debtView === 'item') {
-    const all = debtsList().filter(isItem).slice().sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
-    const mk = e => ({ type: 'row', id: 'i:' + e.id, tap: true, title: pkeyName(e.person) + ' · ' + itemTitle(e), sub: itemSub(e), value: baht(Math.abs(e.owed)),
+    const all = debtsAll().filter(isItem).slice().sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
+    const mk = e => ({ type: 'row', id: 'i:' + e.id, tap: true, title: (e.fuid && frName(e.fuid) || pkeyName(e.person)) + ' · ' + itemTitle(e), sub: itemSub(e), value: baht(Math.abs(e.owed)),
       vk: e.paid ? 'muted' : e.owed > 0 ? 'income' : 'expense', caption: e.paid ? 'Paid' + (e.paidDate ? ' · ' + F_DM.format(parseYmd(e.paidDate)) : '') : '' });
     const group = list => { const days = []; list.forEach(e => { let g = days[days.length - 1]; if (!g || g.date !== e.date) { g = { date: e.date, items: [] }; days.push(g); } g.items.push(e); }); return days; };
     const isec = [hero, viewSeg, { header: { title: 'Items', action: { id: 'add', title: '+ Add' } }, rows: [] }];
@@ -4048,8 +4057,8 @@ function personModel(colors) {
   cleanPayLinks();
   debtOpen.all = peopleStat().some(x => x.bal);   // keep the Debts page in step, so going back does not cheer twice
   const unpaid = p.entries.filter(e => !e.paid && isItem(e));
-  const secs = [{ rows: [{ type: 'hero', mas: p.bal === 0 ? 'love' : (p.bal < 0 ? 'wonder' : 'smile'), small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items') : '' }] }];
-  if (unpaid.length) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }].concat(NATIVE && p.bal > 0 ? [{ type: 'button', id: 'paylink', title: curLang() === 'th' ? 'ส่งให้จ่ายเงิน' : 'Ask to pay', glass: true }] : []),
+  const secs = [{ rows: [{ type: 'hero', mas: p.bal === 0 ? 'love' : (p.bal < 0 ? 'wonder' : 'smile'), small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? (curLang() === 'th' ? 'ค้าง ' + unpaid.length + ' รายการ' : unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items')) : '' }] }];
+  if (unpaid.some(e => !e.inbox)) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }].concat(NATIVE && p.bal > 0 ? [{ type: 'button', id: 'paylink', title: curLang() === 'th' ? 'ส่งให้จ่ายเงิน' : 'Ask to pay', glass: true }] : []),
     footer: NATIVE && p.bal > 0 ? (curLang() === 'th' ? 'ส่งยอดที่ ' + p.name + ' ค้าง พร้อม QR พร้อมเพย์ เป็นลิงก์ (ใช้ได้ 30 วัน ลบเองเมื่อจ่ายครบ) หรือเป็นรูปภาพ' : 'Sends what ' + p.name + ' owes with your PromptPay QR, as a link (works for 30 days, removed once paid) or a picture.') : '' });
   const days = [];
   p.entries.slice().reverse().forEach(e => {
@@ -4066,16 +4075,21 @@ function personModel(colors) {
 function personName() { const p = peopleStat().find(x => x.key === ui.person); return p ? p.name : 'Person'; }
 function openPersonPage(key) { ui.person = key; showPage('person'); }
 async function showItemDetail(id) {
+  if (String(id).indexOf('s:') === 0) { const v = shVirtual().find(x => x.id === id); if (v) shItemDetail(v); return; }
   const e = debtsList().find(x => x.id === id); if (!e) return;
-  const lines = [pkeyName(e.person) + (e.owed > 0 ? ' owes you ' : ' — you owe ') + baht(Math.abs(e.owed)), F_FULL.format(parseYmd(e.date))];
+  const nm = e.fuid && frName(e.fuid) || pkeyName(e.person), thL = curLang() === 'th';
+  const lines = [nm + (e.owed > 0 ? (thL ? ' ค้างคุณ ' : ' owes you ') : (thL ? ' — คุณค้างเขา ' : ' — you owe ')) + baht(Math.abs(e.owed)), F_FULL.format(parseYmd(e.date))];
   if (e.with && e.with.length) lines.push('Shared with ' + e.with.join(', '));
   lines.push((e.owed > 0 ? 'Paid from ' : 'Received in ') + (e.acct === CASH_KEY ? 'Cash' : tn(e.acct) || 'Account'));
   if (e.paid) lines.push('Paid' + (e.paidDate ? ' on ' + F_DM.format(parseYmd(e.paidDate)) : '') + (e.paidAcct ? ' · ' + (e.paidAcct === CASH_KEY ? 'Cash' : tn(e.paidAcct)) : ''));
   const btns = [];
   if (isItem(e)) btns.push(e.paid ? { id: 'unpaid', title: 'Mark unpaid', style: 'default' } : { id: 'paid', title: 'Paid', style: 'default' });
+  if (e.fuid) lines.push(shTag(e));
+  if (e.fuid && !e.fs && isItem(e)) btns.push({ id: 'send', title: curLang() === 'th' ? 'ส่งให้เพื่อนเห็น' : 'Send to friend', style: 'default' });
   btns.push({ id: 'edit', title: 'Edit', style: 'default' }, { id: 'close', title: 'Cancel', style: 'cancel' });
   const r = await askAlert(itemTitle(e), lines.join('\n'), btns);
-  if (r === 'paid') openPayForm([id]);
+  if (r === 'send') shSendLater(id);
+  else if (r === 'paid') openPayForm([id]);
   else if (r === 'unpaid') { saveDebts(debtsList().map(x => x.id === id ? Object.assign({}, x, { paid: false, paidAcct: '', paidDate: '' }) : x)); render(); sync(); toast('Marked unpaid'); }
   else if (r === 'edit') openItemEdit(id);
 }
@@ -4158,7 +4172,7 @@ const DF_HELP = { split: 'You paid the whole bill. Your friends owe you their sh
   lend: 'You gave someone money.', borrow: 'Someone gave you money.' };
 function dfDefaultAcct() { const n = accountNames(); return n.includes(ui.account) ? ui.account : (n[0] || CASH_KEY); }
 function newDf(mode) {
-  return { mode, person: '', extra: [], amount: '', parts: [], shares: {}, manual: false, me: true, cat: '', acct: dfDefaultAcct(), date: todayStr(), note: '', paidBack: false, items: [], net: 0 };
+  return { mode, person: '', extra: [], amount: '', parts: [], shares: {}, manual: false, me: true, cat: '', acct: dfDefaultAcct(), date: todayStr(), note: '', paidBack: false, items: [], net: 0, share: true };
 }
 function openDebtForm(mode) { df = newDf(mode); formSession++; pushChrome(); }
 function openPayForm(ids) {
@@ -4168,6 +4182,11 @@ function openPayForm(ids) {
   formSession++; pushChrome();
 }
 const dfPerson = () => String(df.person || '').trim();
+// a friend in the app is picked as 'f:{uid}'; everyone else by name
+const isFv = v => String(v || '').indexOf('f:') === 0;
+const dfName = v => isFv(v) ? (frName(String(v).slice(2)) || 'Friend') : String(v || '');
+const dfFriendIn = () => isFv(dfPerson()) || df.parts.some(isFv);
+const frChips = () => fbUser ? frState.list.map(f => ({ v: 'f:' + f.uid, n: '👥 ' + (f.name || '?') })) : [];
 const dfPayer = () => df.mode === 'fsplit' ? dfPerson() : '';
 // everyone except you who shares the bill (a friend-paid bill: the payer is always one of them)
 function dfOthers() {
@@ -4196,10 +4215,10 @@ function dfTitle() { return df.mode === 'pay' ? 'Mark as paid' : 'Add debt'; }
 function dfSummary() {
   if (df.mode === 'pay') return df.items.length + (df.items.length === 1 ? ' item' : ' items') + ' · ' + baht(Math.abs(df.net));
   const amt = baht(parseAmount(df.amount));
-  if (df.mode === 'split') return amt + ' split with ' + df.parts.concat(df.me ? ['you'] : []).join(', ');
-  if (df.mode === 'fsplit') return amt + ' paid by ' + dfPerson() + ' · your share ' + baht(dfMine());
-  if (df.mode === 'lend') return 'Lend ' + amt + ' to ' + dfPerson();
-  return 'Borrow ' + amt + ' from ' + dfPerson();
+  if (df.mode === 'split') return amt + ' split with ' + df.parts.map(dfName).concat(df.me ? ['you'] : []).join(', ');
+  if (df.mode === 'fsplit') return amt + ' paid by ' + dfName(dfPerson()) + ' · your share ' + baht(dfMine());
+  if (df.mode === 'lend') return 'Lend ' + amt + ' to ' + dfName(dfPerson());
+  return 'Borrow ' + amt + ' from ' + dfName(dfPerson());
 }
 function debtForm() {
   const m = df.mode, names = accountNames(), sharing = m === 'split' || m === 'fsplit';
@@ -4218,13 +4237,13 @@ function debtForm() {
   secs.push({ header: { title: sharing ? 'Total bill' : 'Amount' }, rows: [{ type: 'field', id: 'damt', big: true, kbd: 'decimal', value: df.amount, placeholder: '0.00' }] });
   if (m === 'fsplit' || m === 'lend' || m === 'borrow') {
     secs.push({ header: { title: m === 'fsplit' ? 'Who paid?' : 'Person' }, footer: people.length ? 'Manage your list in Settings › People.' : 'Add a name below, or keep a list in Settings › People.',
-      rows: (people.length ? [{ type: 'chips', id: 'dperson', sel: df.person, items: chipItems(people.map(n => ({ v: n, n }))) }] : [])
+      rows: (people.length || frChips().length ? [{ type: 'chips', id: 'dperson', sel: df.person, items: frChips().concat(chipItems(people.map(n => ({ v: n, n })))) }] : [])
         .concat([{ type: 'field', id: 'dnew', commit: true, title: 'Add', kbd: 'text', value: '', placeholder: 'New person, press Done' }]) });
   }
   if (sharing) {
     const payer = dfPayer(), isP = n => pkey(n) === pkey(payer);
     const list = people.filter(n => !isP(n));
-    const items = (m === 'split' ? [{ v: ME, n: 'Me' }] : []).concat(list.map(n => ({ v: n, n })));
+    const items = (m === 'split' ? [{ v: ME, n: 'Me' }] : []).concat(frChips().filter(c => !isP(c.v)), list.map(n => ({ v: n, n })));
     const sels = (m === 'split' && df.me ? [ME] : []).concat(df.parts.filter(n => !isP(n)));
     secs.push({ header: { title: m === 'fsplit' ? 'Also shared with' : 'Split with' },
       footer: m === 'fsplit' ? 'Besides you and the person who paid. Leave empty if it was just the two of you.' : 'Switch “Me” off if you only paid for your friends and are not sharing the bill.',
@@ -4235,7 +4254,7 @@ function debtForm() {
       const mine = dfMine();
       secs.push({ header: { title: m === 'fsplit' ? 'Each person’s share' : 'Each friend pays' },
         footer: mine < 0 ? 'The shares add up to more than the bill.' : (m === 'fsplit' || df.me || mine > 0) ? 'Your share: ' + baht(mine) : 'You are not sharing this bill.',
-        rows: others.map(n => ({ type: 'field', id: 'ds:' + n, title: isP(n) ? n + ' (paid)' : n, kbd: 'decimal', value: df.shares[n] || '', placeholder: '0.00' }))
+        rows: others.map(n => ({ type: 'field', id: 'ds:' + n, title: isP(n) ? dfName(n) + ' (paid)' : dfName(n), kbd: 'decimal', value: df.shares[n] || '', placeholder: '0.00' }))
           .concat([{ type: 'button', id: 'deq', title: 'Split equally' }]) });
     }
     const cats = settings.expense.map(x => parseItem(x).name);
@@ -4252,6 +4271,10 @@ function debtForm() {
   }
   secs.push({ header: { title: 'Note' }, rows: [{ type: 'field', id: 'dnote', kbd: 'text', value: df.note, placeholder: sharing ? 'What was it? e.g. Karaoke' : 'Note (optional)' }] });
   secs.push({ rows: [{ type: 'date', id: 'ddate', title: 'Date', value: df.date }] });
+  if (dfFriendIn() && !(m === 'fsplit' && df.paidBack)) { const th = curLang() === 'th';
+    secs.push({ footer: df.share ? (th ? 'เพื่อนที่มี 👥 จะเห็นยอดส่วนของเขา โน้ต หมวด และวันที่ ในหน้าหนี้ของเขา ไม่เห็นยอดรวมทั้งบิลหรือคนอื่นที่หารด้วย' : 'Friends marked 👥 see their own amount, the note, the category and the date in their Debts. Never the whole bill or who else shared it.')
+      : (th ? 'ปิดอยู่: บันทึกไว้ในแอปคุณอย่างเดียว ส่งทีหลังได้จากหน้ารายการ' : 'Off: kept in your app only. You can send it later from the item.'),
+      rows: [{ type: 'switch', id: 'dshare', title: th ? 'ส่งให้เพื่อนเห็น' : 'Send to friends', on: !!df.share }] }); }
   return { page: 'form-debt-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
 }
 function dfAction(kind, v) {
@@ -4283,6 +4306,7 @@ function dfAction(kind, v) {
     if (o.id === 'dnew') { const c = addPerson(o.v); if (c) { df.person = c; recalc(); } }
     else if (o.id === 'addp') { const c = addPerson(o.v); if (c && pkey(c) !== pkey(dfPayer()) && !df.parts.some(p => pkey(p) === pkey(c))) { df.parts.push(c); recalc(); } }
   } else if (kind === 'toggle' && o.id === 'dpaid') df.paidBack = !!o.on;
+  else if (kind === 'toggle' && o.id === 'dshare') df.share = !!o.on;
   else if (kind === 'button' && v === 'deq') { df.manual = false; dfEqual(); }
 }
 function saveDebtForm() {
@@ -4294,27 +4318,28 @@ function saveDebtForm() {
   }
   const amt = parseAmount(df.amount), date = df.date || todayStr(), note = df.note.trim(), acct = df.acct, cash = acct === CASH_KEY, now = new Date().toISOString();
   const what = note || df.cat || '';
-  const entry = (person, owed, kind, link, withNames) => ({ id: uid(), date, person: canonName(person), owed, acct, kind, note, what, with: withNames || [], cat: df.cat || '', link: link || '', createdAt: now });
+  const entry = (person, owed, kind, link, withNames) => Object.assign({ id: uid(), date, person: isFv(person) ? dfName(person) : canonName(person), owed, acct, kind, note, what, with: (withNames || []).map(dfName), cat: df.cat || '', link: link || '', createdAt: now },
+    isFv(person) ? { fuid: String(person).slice(2), fs: df.share ? 1 : 0 } : {});
   const mkTx = (share, text) => ({ id: uid(), date, type: 'expense', amount: share, method: cash ? 'cash' : 'account', account: cash ? '' : acct,
     category: df.cat || NONE, sub: '', note: text, travel: 0, createdAt: now });
   const entries = []; let t = null, msg = 'Saved';
   if (df.mode === 'split') {
     const sh = dfShares(), mine = dfMine();
     let link = 'g' + uid();
-    if (mine > 0) { t = mkTx(mine, note || 'Split with ' + sh.map(x => x.name).join(', ')); link = t.id; }
+    if (mine > 0) { t = mkTx(mine, note || 'Split with ' + sh.map(x => dfName(x.name)).join(', ')); link = t.id; }
     sh.forEach(x => entries.push(entry(x.name, x.v, 'split', link, sh.filter(y => y !== x).map(y => y.name))));
     msg = 'Split saved · ' + sh.length + (sh.length === 1 ? ' person owes' : ' people owe') + ' you';
   } else if (df.mode === 'fsplit') {
-    const who = canonName(dfPerson()), mine = dfMine();
-    const withNames = dfOthers().filter(n => pkey(n) !== pkey(who)).map(canonName);
-    t = mkTx(mine, note || 'Paid by ' + who + (withNames.length ? ', split with ' + withNames.join(', ') : ''));
+    const who = isFv(dfPerson()) ? dfPerson() : canonName(dfPerson()), mine = dfMine();
+    const withNames = dfOthers().filter(n => pkey(n) !== pkey(who)).map(n => isFv(n) ? dfName(n) : canonName(n));
+    t = mkTx(mine, note || 'Paid by ' + dfName(who) + (withNames.length ? ', split with ' + withNames.join(', ') : ''));
     if (df.paidBack) msg = 'Saved · your share ' + baht(mine) + ' paid';
-    else { entries.push(entry(who, -mine, 'split', t.id, withNames)); msg = 'Saved · you owe ' + who + ' ' + baht(mine); }
-  } else if (df.mode === 'lend') { entries.push(entry(dfPerson(), amt, 'lend')); msg = 'Lent ' + baht(amt) + ' to ' + canonName(dfPerson()); }
-  else { entries.push(entry(dfPerson(), -amt, 'borrow')); msg = 'Borrowed ' + baht(amt) + ' from ' + canonName(dfPerson()); }
+    else { entries.push(entry(who, -mine, 'split', t.id, withNames)); msg = 'Saved · you owe ' + dfName(who) + ' ' + baht(mine); }
+  } else if (df.mode === 'lend') { entries.push(entry(dfPerson(), amt, 'lend')); msg = 'Lent ' + baht(amt) + ' to ' + dfName(isFv(dfPerson()) ? dfPerson() : canonName(dfPerson())); }
+  else { entries.push(entry(dfPerson(), -amt, 'borrow')); msg = 'Borrowed ' + baht(amt) + ' from ' + dfName(isFv(dfPerson()) ? dfPerson() : canonName(dfPerson())); }
   if (t) { tx.push(t); queue.push({ op: 'add', tx: t }); saveTx(); statAdd('split'); }
   // anyone new joins the saved list (Settings › People)
-  const used = entries.map(e => e.person).concat(df.mode === 'fsplit' ? [dfPerson()] : []);
+  const used = entries.filter(e => !e.fuid).map(e => e.person).concat(df.mode === 'fsplit' && !isFv(dfPerson()) ? [dfPerson()] : []);
   const saved = Array.isArray(settings.people) ? settings.people.slice() : [];
   used.forEach(n => { const c = canonName(n); if (c && !saved.some(x => pkey(x) === pkey(c))) saved.push(c); });
   settings = Object.assign({}, settings, { people: saved });
@@ -5150,7 +5175,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
     else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
-    else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e)).map(e => e.id)); } }
+    else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e) && !e.inbox).map(e => e.id)); } }
     else if (ui.page === 'settings') {
       const fm = String(v).match(/^fav:(\w+):(\d+)$/);
       if (v === 'cadd') openCardForm('');
@@ -5276,7 +5301,7 @@ const frSave = () => { LS.set('fr', frState); LS.set('frOut', frOut); };
 const frMine = () => String((settings.profile && settings.profile.fcode) || '');
 const frFmt = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
 const frClean = c => String(c || '').toUpperCase().replace(/^.*#F=/, '').replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const frBadge = () => frState.reqs.length;
+const frBadge = () => frState.reqs.length + (typeof shUnseen === 'function' ? shUnseen().length : 0);
 const fsDocPath = p => 'projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/' + p;
 function fsFields(o) {
   const f = {};
@@ -5361,6 +5386,8 @@ async function frRefresh(force) {
     frOut = keep;
     frState = { list, reqs, got: Date.now() };
     frSave();
+    await shPull().catch(() => {});
+    await shSync();
     if (LS.get('fPend', '') && FR_PAGES[ui.page] !== 1) { frCodeIn = frFmt(LS.get('fPend', '')); LS.set('fPend', ''); showPage('fadd'); return; }
     render();
   } catch (e) { /* offline: keep the copy we have */ }
@@ -5475,9 +5502,17 @@ function friendModel(colors) {
 function notifsModel(colors) {
   const th = curLang() === 'th';
   if (!fbUser) return { page: 'notifs', colors, sections: frSignIn(th) };
-  if (!frState.reqs.length) return { page: 'notifs', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ยังไม่มีแจ้งเตือน' : 'Nothing new', mascot: 'sleepy' }] }] };
-  return { page: 'notifs', colors, sections: [{ header: { title: th ? 'คำขอเป็นเพื่อน' : 'Friend requests' }, footer: th ? 'แตะที่ชื่อเพื่อปฏิเสธ' : 'Tap a name to decline.',
-    rows: frState.reqs.map(x => frRow(x, { id: 'fr:' + x.uid, tap: true, sub: th ? 'อยากเป็นเพื่อนกับคุณ' : 'wants to be your friend', button: { id: 'fa:' + x.uid, title: th ? 'ยอมรับ' : 'Accept' } })) }] };
+  const secs = [];
+  if (frState.reqs.length) secs.push({ header: { title: th ? 'คำขอเป็นเพื่อน' : 'Friend requests' }, footer: th ? 'แตะที่ชื่อเพื่อปฏิเสธ' : 'Tap a name to decline.',
+    rows: frState.reqs.map(x => frRow(x, { id: 'fr:' + x.uid, tap: true, sub: th ? 'อยากเป็นเพื่อนกับคุณ' : 'wants to be your friend', button: { id: 'fa:' + x.uid, title: th ? 'ยอมรับ' : 'Accept' } })) });
+  // items friends sent: the newest first; the ones not seen yet carry a dot
+  const unseen = new Set(shUnseen().map(d => d.id));
+  const items = shInbox.slice().sort((a, b) => (unseen.has(b.id) - unseen.has(a.id)) || b.at - a.at).slice(0, 30);
+  if (items.length) secs.push({ header: { title: th ? 'หนี้กับเพื่อน' : 'Debts with friends' }, footer: th ? 'แตะเพื่อบันทึกเป็นรายจ่าย บันทึกเงินเข้า หรือกดว่าไม่ใช่ของคุณ' : 'Tap one to record it as an expense, record the money, or say it isn’t yours.',
+    rows: items.map(d => { const f = frState.list.find(x => x.uid === d.from) || { name: d.fname };
+      return frRow(f, { id: 'sh:' + d.id, tap: true, title: (unseen.has(d.id) ? '• ' : '') + shLine(d, th), sub: (d.date ? F_DM.format(parseYmd(d.date)) : '') + (d.ed ? (th ? ' · แก้ไขแล้ว' : ' · edited') : '') }); }) });
+  if (!secs.length) secs.push({ rows: [{ type: 'empty', text: th ? 'ยังไม่มีแจ้งเตือน' : 'Nothing new', mascot: 'sleepy' }] });
+  return { page: 'notifs', colors, sections: secs };
 }
 function friendsScreen(colors) {
   if (ui.page === 'friends') return friendsModel(colors);
@@ -5504,6 +5539,7 @@ async function friendsAction(kind, v) {
   }
   if (kind === 'row') {
     if (s.indexOf('f:') === 0) { frSel = s.slice(2); showPage('friend'); return; }
+    if (s.indexOf('sh:') === 0) { const v = shVirtual().find(x => x.sid === s.slice(3)); if (v) shItemDetail(v); return; }
     if (s.indexOf('fr:') === 0) {
       const uid = s.slice(3), x = frState.reqs.find(r => r.uid === uid) || {}, th = curLang() === 'th';
       const r = await askAlert(x.name || (th ? 'คำขอเป็นเพื่อน' : 'Friend request'), th ? 'อยากเป็นเพื่อนกับคุณ' : 'wants to be your friend',
@@ -5511,6 +5547,115 @@ async function friendsAction(kind, v) {
       if (r === 'ok') frAccept(uid); else if (r === 'no') frDecline(uid);
     }
   }
+}
+
+/* ---------- debts shared with friends (Friends, part 2) ----------
+   A debt item with a friend (e.fuid) and sharing on (e.fs) is mirrored to shared/{item id}:
+     { from, to, fname, kind, owed, what, cat, date, paid, pdate, at, ed, st }
+   owed is from the sender's side (> 0: the friend owes the sender). Only the two of them can read it; only the sender changes it,
+   except st, which the friend sets to 'no' ("not mine"). The friend's app shows it as an item of its own (shVirtual), never saved
+   into their settings. What is sent: their amount, the note, the category and the date; never the whole bill, the others who
+   shared it, or the account it was paid from. */
+const SH_KIND_FLIP = { lend: 'borrow', borrow: 'lend', split: 'split' };
+let shInbox = LS.get('shIn', []), shMine = LS.get('shMine', {}), shBusy = false, shTimer = 0;
+const shMeta = () => LS.get('shMeta', {});   // what this person did with an item sent to them: { id: { acct, rec } }
+function shMetaSet(id, o) { const m = shMeta(); m[id] = Object.assign({}, m[id] || {}, o); LS.set('shMeta', m); }
+const frName = uid => { const f = frState.list.find(x => x.uid === uid); return f && f.name ? f.name : ''; };
+const shDocOf = e => ({ from: fbUser.uid, to: e.fuid, fname: profileName() || '', kind: e.kind, owed: r2(Number(e.owed) || 0), what: String(e.what || e.note || '').slice(0, 80),
+  cat: String(e.cat || '').slice(0, 40), date: String(e.date || ''), paid: e.paid ? 1 : 0, pdate: String(e.paidDate || ''), at: Date.parse(e.createdAt) || Date.now() });
+async function fsQuery(field, val) {
+  const r = await fsRest('POST', ':runQuery', { structuredQuery: { from: [{ collectionId: 'shared' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: val } } } } });
+  return (Array.isArray(r) ? r : []).filter(x => x.document).map(x => fsPlain(x.document));
+}
+// send what changed: new and edited items go up, deleted ones come down; read which ones the friend said are not theirs
+async function shSync() {
+  if (!fbUser || !settingsPulled || shBusy) return;
+  shBusy = true;
+  try {
+    const remote = {}; (await fsQuery('from', fbUser.uid)).forEach(d => { remote[d._id] = d; });
+    const local = debtsList().filter(e => e.fuid && e.fs && isItem(e));
+    const keys = ['to', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate'];
+    for (const e of local) {
+      const want = shDocOf(e), have = remote[e.id];
+      if (have && keys.every(k => String(have[k]) === String(want[k]))) continue;
+      want.ed = have && (have.owed !== want.owed || have.date !== want.date) ? 1 : (have ? have.ed || 0 : 0);
+      want.st = have ? have.st || 'open' : 'open';
+      try { await fsRest('PATCH', 'shared/' + e.id, { fields: fsFields(want) }); } catch (err) { /* not friends any more: it stays on this device only */ }
+    }
+    const ids = new Set(local.map(e => e.id));
+    for (const id of Object.keys(remote)) if (!ids.has(id)) await fsRest('DELETE', 'shared/' + id).catch(() => {});
+    const mine = {}; Object.keys(remote).forEach(id => { if (ids.has(id)) mine[id] = remote[id].st || 'open'; });
+    shMine = mine; LS.set('shMine', shMine);
+  } catch (e) { /* offline */ }
+  finally { shBusy = false; }
+}
+const shSoon = () => { clearTimeout(shTimer); shTimer = setTimeout(() => shSync().then(() => render()), 1200); };
+async function shPull() {
+  if (!fbUser) return;
+  const list = (await fsQuery('to', fbUser.uid)).filter(d => d.st !== 'no');
+  shInbox = list.map(d => ({ id: d._id, from: d.from, fname: d.fname || '', kind: d.kind, owed: Number(d.owed) || 0, what: d.what || '', cat: d.cat || '', date: d.date || '',
+    paid: !!d.paid, pdate: d.pdate || '', at: Number(d.at) || 0, ed: !!d.ed }));
+  LS.set('shIn', shInbox);
+}
+// an item a friend sent, as this person's own debt item (the friend's side flipped)
+function shVirtual() {
+  const meta = shMeta();
+  return shInbox.map(d => ({ id: 's:' + d.id, sid: d.id, person: frName(d.from) || d.fname || '?', fuid: d.from, owed: -d.owed, kind: SH_KIND_FLIP[d.kind] || 'split', what: d.what, note: d.what,
+    cat: d.cat, date: d.date, paid: d.paid, paidDate: d.pdate, createdAt: new Date(d.at).toISOString(), with: [], acct: (meta[d.id] || {}).acct || '', inbox: 1, ed: d.ed, rec: !!(meta[d.id] || {}).rec }));
+}
+const debtsAll = () => debtsList().concat(shVirtual());
+// new or changed items count on the bell until Notifications is opened
+const shKey = d => d.id + '|' + d.owed + '|' + d.date + (d.paid ? '|p' : '');
+const shUnseen = () => { const seen = new Set(LS.get('shSeen', [])); return shInbox.filter(d => !seen.has(shKey(d))); };
+const shMarkSeen = () => LS.set('shSeen', shInbox.map(shKey));
+function shLine(d, th) {
+  const who = frName(d.from) || d.fname || (th ? 'เพื่อน' : 'A friend'), a = baht(Math.abs(d.owed)), w = d.what ? ' · ' + d.what : '';
+  if (d.paid) return th ? who + ' บันทึกว่าจ่ายครบแล้ว ' + a + w : who + ' marked ' + a + ' as paid' + w;
+  if (d.kind === 'lend') return (th ? who + ' ให้คุณยืม ' : who + ' lent you ') + a + w;
+  if (d.kind === 'borrow') return (th ? 'คุณให้ ' + who + ' ยืม ' : 'You lent ' + who + ' ') + a + w;
+  if (d.owed > 0) return (th ? who + ' หารบิลกับคุณ ส่วนของคุณ ' : who + ' split a bill with you, your share ') + a + w;
+  return (th ? who + ' บันทึกว่าค้างคุณ ' : who + ' owes you ') + a + w;
+}
+// "Record as expense": the Add page filled in with the amount, the note and the category (if this person has it)
+function shRecordExpense(v) {
+  const cats = settings.expense.map(x => parseItem(x).name), cat = cats.includes(v.cat) ? v.cat : '';
+  shMetaSet(v.sid, { rec: 1 });
+  fillFromTx({ type: 'expense', amount: Math.abs(v.owed), category: cat || NONE, note: v.what || '', method: 'account', account: ui.account });
+  showPage('entry'); renderEntry();
+}
+async function shRecordMoney(v) {
+  const th = curLang() === 'th', names = accountNames();
+  const opts = names.slice(0, 6).map(n => ({ id: 'a:' + n, title: n })).concat([{ id: 'a:' + CASH_KEY, title: th ? 'เงินสด' : 'Cash' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  const out = v.owed > 0;   // you lent: money left your account
+  const r = await askAlert(out ? (th ? 'เงินออกจากบัญชีไหน' : 'Money out from') : (th ? 'เงินเข้าบัญชีไหน' : 'Money in to'), baht(Math.abs(v.owed)) + (v.what ? ' · ' + v.what : ''), opts);
+  if (!r || r === 'x') return;
+  shMetaSet(v.sid, { acct: r.slice(2), rec: 1 }); render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Recorded');
+}
+async function shNotMine(v) {
+  const th = curLang() === 'th';
+  const r = await askAlert(th ? 'ไม่ใช่ของคุณ?' : 'Not yours?', th ? 'รายการนี้จะหายจากหน้าหนี้ของคุณ และ ' + v.person + ' จะเห็นว่าคุณปฏิเสธ' : 'It leaves your Debts, and ' + v.person + ' sees that you declined it.',
+    [{ id: 'no', title: th ? 'ไม่ใช่ของฉัน' : 'Not mine', style: 'destructive' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (r !== 'no') return;
+  try { await fsRest('PATCH', 'shared/' + v.sid + '?updateMask.fieldPaths=st', { fields: { st: { stringValue: 'no' } } }); }
+  catch (e) { toast(th ? 'ไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t do that. Try again.'); return; }
+  shInbox = shInbox.filter(d => d.id !== v.sid); LS.set('shIn', shInbox); render();
+}
+async function shItemDetail(v) {
+  const th = curLang() === 'th';
+  const lines = [shLine(shInbox.find(d => d.id === v.sid) || { from: v.fuid, owed: -v.owed, kind: SH_KIND_FLIP[v.kind], what: v.what, paid: v.paid }, th), F_FULL.format(parseYmd(v.date))];
+  if (v.ed) lines.push(th ? 'แก้ไขแล้ว' : 'Edited');
+  if (v.acct) lines.push((v.owed < 0 ? (th ? 'เงินเข้า ' : 'Money in to ') : (th ? 'เงินออกจาก ' : 'Money out from ')) + (v.acct === CASH_KEY ? (th ? 'เงินสด' : 'Cash') : v.acct));
+  lines.push(th ? 'รายการนี้ ' + v.person + ' เป็นคนบันทึก แก้ได้เฉพาะ ' + v.person : v.person + ' added this item; only they can change it.');
+  const btns = [];
+  if (!v.paid && v.kind === 'split' && v.owed < 0) btns.push({ id: 'exp', title: v.rec ? (th ? 'บันทึกเป็นรายจ่ายอีกครั้ง' : 'Record as expense again') : (th ? 'บันทึกเป็นรายจ่าย' : 'Record as expense') });
+  if (!v.paid && v.kind !== 'split' && !v.acct) btns.push({ id: 'money', title: v.owed < 0 ? (th ? 'บันทึกเงินเข้า' : 'Record money in') : (th ? 'บันทึกเงินออก' : 'Record money out') });
+  btns.push({ id: 'no', title: th ? 'ไม่ใช่ของฉัน' : 'Not mine', style: 'destructive' }, { id: 'x', title: th ? 'ปิด' : 'Close', style: 'cancel' });
+  const r = await askAlert(v.what || (th ? 'จาก ' : 'From ') + v.person, lines.join('\n'), btns);
+  if (r === 'exp') shRecordExpense(v); else if (r === 'money') shRecordMoney(v); else if (r === 'no') shNotMine(v);
+}
+async function shSendLater(id) {
+  saveDebts(debtsList().map(x => x.id === id ? Object.assign({}, x, { fs: 1 }) : x)); render(); sync(); shSoon();
+  toast(curLang() === 'th' ? '✓ ส่งให้เพื่อนแล้ว' : '✓ Sent to your friend');
 }
 
 const alertWaiters = {};
@@ -6033,6 +6178,7 @@ const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notif
 const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
+  if (prevPage === 'notifs' && name !== 'notifs' && typeof shMarkSeen === 'function') shMarkSeen();   // leaving Notifications: what was there has been seen
   if (prevPage === 'import' && name !== 'import') { meowUI = null; meowPending = null; }      // leaving the import review = cancel
   if (name !== 'settings' && name !== 'profile') ui.viaProfile = false;
   if (SUBPAGE[name] && !SUBPAGE[ui.page]) ui.backTo = ui.page || 'entry';

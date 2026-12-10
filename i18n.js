@@ -270,6 +270,8 @@ const TH = {
 "Shared with": "หารกับ",
 "Total bill": "ยอดบิลรวม",
 "Split bill": "หารบิล",
+"you paid": "คุณจ่ายให้",
+"they paid": "เขาจ่ายให้",
 "Split bill · they paid": "หารบิล · เขาจ่ายให้",
 "Split bill · you paid": "หารบิล · คุณจ่ายให้",
 "Split equally": "หารเท่ากัน",
