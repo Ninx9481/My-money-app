@@ -27,7 +27,7 @@
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
-    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Fixed costs': 'ค่าใช้จ่ายคงที่', 'Bills & fixed costs': 'บิล/ค่าคงที่', 'Weekdays (Mon–Fri) per day': 'จ.–ศ. เฉลี่ย/วัน', 'Weekends (Sat–Sun) per day': 'ส.–อา. เฉลี่ย/วัน', 'Faces and averages count everyday spending only. Bills, subscriptions and the Fixed group are left out.': 'หน้ายิ้มและค่าเฉลี่ยนับเฉพาะรายจ่ายประจำวัน ไม่รวมบิล subscription และหมวดกลุ่มคงที่', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
@@ -1306,13 +1306,20 @@
     if (!D) return;
     const th = isTh(), B = v => D.baht(Math.round(v)), today = D.today;
     const short = v => v >= 10000 ? '฿' + Math.round(v / 1000) + 'k' : B(v);
-    const byDay = {};
-    D.tx.forEach(t => { if (t.type === 'expense') byDay[t.date] = (byDay[t.date] || 0) + (Number(t.amount) || 0); });
+    // byDay = everyday spending only; bills, subscriptions and the Fixed category group go to fixDay, so a bill day doesn't look like a splurge
+    const byDay = {}, fixDay = {};
+    D.tx.forEach(t => { if (t.type !== 'expense') return; const a = Number(t.amount) || 0, f = Math.min(a, Number(t.fx) || 0);
+      if (a - f > 0) byDay[t.date] = (byDay[t.date] || 0) + a - f; if (f > 0) fixDay[t.date] = (fixDay[t.date] || 0) + f; });
+    const allDay = k => (byDay[k] || 0) + (fixDay[k] || 0);
     const now = new Date(); now.setHours(0, 0, 0, 0);
     const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const monthSpent = Object.keys(byDay).filter(k => k.slice(0, 7) === today.slice(0, 7)).reduce((a, k) => a + byDay[k], 0);
-    // a normal day: the budget per day, or else the average spending day of the last 30 days
-    let ref = D.budget > 0 ? D.budget / dim : 0;
+    const inMonth = (o, ym) => Object.keys(o).filter(k => k.slice(0, 7) === ym).reduce((a, k) => a + o[k], 0);
+    const fixPaid = inMonth(fixDay, today.slice(0, 7)), monthSpent = inMonth(byDay, today.slice(0, 7)) + fixPaid;
+    // the month's fixed costs: what the bills list expects, or what was really paid if that is more
+    const fixMonth = Math.max(Number(D.fixedPlan) || 0, fixPaid);
+    const dayBudget = D.budget > 0 ? Math.max(0, D.budget - fixMonth) / dim : 0;
+    // a normal day: the everyday budget per day, or else the average spending day of the last 30 days
+    let ref = dayBudget;
     if (!ref) { let sum = 0, n = 0; for (let i = 1; i <= 30; i++) { const d = new Date(now); d.setDate(d.getDate() - i); const v = byDay[ymdOf(d)]; if (v) { sum += v; n++; } } ref = n ? sum / n : 0; }
     const start = new Date(now); start.setDate(now.getDate() - ((now.getDay() - D.weekStart + 7) % 7));
     const days = []; let weekSpent = 0;
@@ -1322,7 +1329,7 @@
       if (k <= today) weekSpent += v;
       days.push({ d, k, v, fut: k > today, today: k === today });
     }
-    const todaySpent = byDay[today] || 0, weekBudget = D.weekBudget > 0 ? D.weekBudget : D.budget > 0 ? D.budget * 7 / dim : 0, left = weekBudget - weekSpent;
+    const todaySpent = byDay[today] || 0, weekBudget = D.weekBudget > 0 ? D.weekBudget : dayBudget * 7, left = weekBudget - weekSpent;
     // what is left for today: the rest of the week's budget shared evenly over the days left (today included), minus what today already took
     const daysLeft = days.filter(x => x.k >= today).length;
     const todayLeft = weekBudget > 0 && daysLeft ? (weekBudget - (weekSpent - todaySpent)) / daysLeft - todaySpent : null;
@@ -1344,7 +1351,7 @@
     days.forEach(x => {
       const mood = x.fut ? '' : (!ref || x.v <= ref) ? 'good' : x.v <= ref * 1.5 ? 'ok' : 'over';
       strip.appendChild(h('div', { class: 'wd' + (x.today ? ' today' : '') + (x.fut ? ' fut' : ''), role: 'listitem', 'aria-label': wdF.format(x.d) + ' ' + (x.fut ? '' : B(x.v)) },
-        h('span', { class: 'wf', html: faceSVG(mood) }), h('b', { text: wdF.format(x.d) }), h('small', { text: x.fut ? '—' : short(x.v) })));
+        h('span', { class: 'wf', html: faceSVG(mood) }, !x.fut && fixDay[x.k] ? h('i', { class: 'fx', text: '🧾' }) : null), h('b', { text: wdF.format(x.d) }), h('small', { text: x.fut ? '—' : short(x.v) })));
     });
     strip.appendChild(h('span', { class: 'grab', 'aria-hidden': 'true' }, h('i')));
 
@@ -1362,18 +1369,26 @@
           h('button', { 'aria-label': L('Next month'), disabled: calYM >= today.slice(0, 7) ? '' : null, onclick: () => shift(1) }, svg('right', false, 16)))));
       for (let i = 0; i < 7; i++) el.appendChild(h('span', { class: 'wk', text: nf.format(new Date(2024, 0, 7 + ((D.weekStart + i) % 7))) }));
       for (let i = 0; i < lead; i++) el.appendChild(h('span'));
-      let spent = 0, zero = 0, over = 0;
+      let spent = 0, zero = 0, over = 0, fixed = 0;
+      const avg = { wd: [0, 0], we: [0, 0] };   // [spent, days] on weekdays (Mon–Fri) and weekends (Sat–Sun)
       for (let d = 1; d <= n; d++) {
-        const k = calYM + '-' + String(d).padStart(2, '0'), v = byDay[k] || 0, md = moodOf(k);
-        spent += v; if (md === 'none') zero++; if (md === 'over') over++;
+        const k = calYM + '-' + String(d).padStart(2, '0'), v = byDay[k] || 0, md = moodOf(k), fx = fixDay[k] || 0;
+        spent += v + fx; fixed += fx; if (md === 'none') zero++; if (md === 'over') over++;
+        if (md) { const dw = new Date(y, m, d).getDay(), a = dw === 0 || dw === 6 ? avg.we : avg.wd; a[0] += v; a[1]++; }
         el.appendChild(h('button', { class: 'wd' + (k === today ? ' today' : '') + (k === calSel && k !== today ? ' sel' : ''), 'aria-label': d + ' · ' + (k > today ? '' : B(v)), 'aria-pressed': k === calSel ? 'true' : 'false',
           onclick: () => { calSel = k; renderHome(); } },
-          h('span', { class: 'wf', html: md === 'none' ? STAR : faceSVG(md === 'none' ? '' : md) }), h('b', { text: String(d) }), h('small', { text: k > today ? '—' : v ? short(v) : md === 'none' ? L('none') : '—' })));
+          h('span', { class: 'wf', html: md === 'none' ? STAR : faceSVG(md === 'none' ? '' : md) }, fx ? h('i', { class: 'fx', title: L('Fixed costs') + ' ' + B(fx), text: '🧾' }) : null), h('b', { text: String(d) }), h('small', { text: k > today ? '—' : v ? short(v) : md === 'none' ? L('none') : '—' })));
       }
       el.appendChild(h('div', { class: 'cs' },
         h('span', null, h('b', { text: B(spent) }), h('small', { text: L(calYM === today.slice(0, 7) ? 'Spent this month' : 'Spent that month') })),
         h('span', null, h('b', { text: '⭐ ' + zero }), h('small', { text: L('No-spend days') })),
         h('span', null, h('b', { text: String(over) }), h('small', { text: L('Days well over') }))));
+      const per = a => a[1] ? B(a[0] / a[1]) : '—';
+      el.appendChild(h('div', { class: 'cs avg' },
+        h('span', null, h('b', { text: per(avg.wd) }), h('small', { text: L('Weekdays (Mon–Fri) per day') })),
+        h('span', null, h('b', { text: per(avg.we) }), h('small', { text: L('Weekends (Sat–Sun) per day') })),
+        h('span', null, h('b', { text: '🧾 ' + B(fixed) }), h('small', { text: L('Fixed costs') }))));
+      el.appendChild(h('p', { class: 'cn', text: L('Faces and averages count everyday spending only. Bills, subscriptions and the Fixed group are left out.') }));
       return el;
     }
 
@@ -1385,12 +1400,13 @@
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
       list.forEach(x => el.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' }))); return el; };
-    const mdays = []; for (let i = 1; i <= dim; i++) { const k = today.slice(0, 8) + String(i).padStart(2, '0'); mdays.push({ v: byDay[k] || 0, fut: k > today }); }
+    const mdays = []; for (let i = 1; i <= dim; i++) { const k = today.slice(0, 8) + String(i).padStart(2, '0'); mdays.push({ v: allDay(k), fut: k > today }); }
     const page = (k, bars, v, extra) => h('button', { class: 'sw-pg', onclick: () => goTab('summary') }, h('span', { class: 'k', text: k }), bars, h('b', { text: B(v) }), extra || null);
     const track = h('div', { class: 'sw-track' },
       page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent,
         todayLeft === null ? null : h('span', { class: 'tl' + (todayLeft < 0 ? ' neg' : '') }, todayLeft >= 0 ? L('Today you can still spend') + ' ' + B(todayLeft) : L('Over today’s share by') + ' ' + B(-todayLeft))),
-      page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent));
+      page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent,
+        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null));
     const dots = h('span', { class: 'sw-dots', 'aria-hidden': 'true' }, h('i'), h('i'));
     const setDots = n => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === n));
     setDots(spPage);
@@ -1441,7 +1457,7 @@
       const close = () => { if (history.state && history.state.lmCal) history.back(); else shut(); };
       const dayF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
       const head = !calSel ? L('Pick a day') : calSel === today ? L('Today') : dayF.format(new Date(calSel + 'T00:00:00'));
-      const body = h('div', { class: 'w-calbody' }, monthCal(), h('div', { class: 'w-sec-h' }, h('span', { text: head }), calSel && byDay[calSel] ? h('span', { class: 'sum', text: L('Spent that day') + ' ' + B(byDay[calSel]) }) : null),
+      const body = h('div', { class: 'w-calbody' }, monthCal(), h('div', { class: 'w-sec-h' }, h('span', { text: head }), calSel && allDay(calSel) ? h('span', { class: 'sum', text: L('Spent that day') + ' ' + B(allDay(calSel)) }) : null),
         calSel ? dayList(calSel, 50) : h('div', { class: 'w-hempty' }, h('span', { text: L('Pick a day to see its entries.') })));
       const wrap = h('div', { class: 'w-imp w-calpage' + (old ? ' still' : ''), role: 'dialog', 'aria-label': L('Calendar') },
         h('div', { class: 'w-imp-top' }, h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: close }, svg('back', false, 20)), h('h2', { text: L('Calendar') }), h('span', { class: 'sp' })), body);

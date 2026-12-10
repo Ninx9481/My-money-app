@@ -136,11 +136,16 @@ function dueList() {
 // read-only snapshot for the web dashboard widgets (webui.js)
 window.LMDATA = () => {
   const mp = maps();
+  // fixed costs (bills, subscriptions, the Fixed category group) are kept apart from everyday spending on Home
+  const subNames = new Set(subsList().filter(x => !isInc(x)).map(x => String(x.name || '').trim()).filter(Boolean));
+  const fixedOf = t => t.type !== 'expense' ? 0 : subNames.has(String(t.note || '').trim()) ? (Number(t.amount) || 0)
+    : xp([t]).reduce((s, p) => s + ((p.travel ? groupOf(TRAVEL) : groupOf(tn(p.category))) === 'fixed' ? (Number(p.amount) || 0) : 0), 0);
+  const fixedPlan = subsList().filter(x => !isInc(x)).reduce((s, x) => s + (Number(isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)) || 0), 0);
   return {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
-      travel: t.travel ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
-    subs: dueList(),
+      travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
+    subs: dueList(), fixedPlan,
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
     budget: budgets().total, weekBudget: budgets().week, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
