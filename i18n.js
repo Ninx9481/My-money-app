@@ -226,6 +226,7 @@ const TH = {
 "Weekly total (all spending)": "รวมต่อสัปดาห์ (ใช้จ่ายทั้งหมด)",
 "Limits in baht. Leave a field empty for no limit. The weekly limit is for all spending, and Home shows how much you can still spend today. Month starts on day: set your payday (e.g. 25) and each month runs 25 → 24, named after the month it ends in.": "หน่วยเป็นบาท เว้นว่างไว้ถ้าไม่จำกัด งบรายสัปดาห์คิดจากการใช้จ่ายทั้งหมด และหน้าแรกจะบอกว่าวันนี้ยังใช้ได้อีกเท่าไร · เริ่มนับเดือนวันที่: ใส่วันเงินเดือนออก (เช่น 25) แต่ละเดือนจะนับ 25 → 24 และตั้งชื่อตามเดือนที่รอบสิ้นสุด",
 "Month starts on day": "เริ่มนับเดือนวันที่",
+"Forecast at the end of this month": "คาดการณ์ถึงสิ้นเดือน",
 "Tap “Set budget” to add a weekly limit for all spending.": "แตะ “ตั้งงบ” เพื่อตั้งงบรายสัปดาห์สำหรับการใช้จ่ายทั้งหมด",
 "Budget set": "ตั้งงบเรียบร้อย",
 "No budget yet — set one to keep on track": "ยังไม่ได้ตั้งงบ ตั้งไว้จะได้คุมง่ายขึ้น",
