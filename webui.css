@@ -1796,3 +1796,8 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-main[data-page="recent"] .w-sec.mini .w-row .va { font-size: 15px; font-weight: 700; }
 /* Calendar page: room between "Today · Spent that day" and the list under it */
 #webui .w-calbody > .w-sec-h { margin: 24px 6px 7px; padding: 0; align-items: center; }
+/* payday / month-end countdown inside the balance card */
+#webui .w-hc.bal .w-bal-cd { display: flex; flex-direction: column; gap: 1px; max-width: 100%; margin-top: 8px; font-size: 12px; font-weight: 600; line-height: 1.35; position: relative; z-index: 1; }
+#webui .w-hc.bal .w-bal-cd > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#webui .w-hc.bal .w-bal-cd .pd { font-weight: 500; opacity: .75; }
+#webui .w-hc.bal .w-bal-cd.neg .pd { color: #D9628F; opacity: 1; }
