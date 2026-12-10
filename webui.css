@@ -1493,7 +1493,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 .w-setup-foot .w-big { width: 100%; }
 #webui .w-setup-body .w-chip { background: var(--chip); }
 #webui .w-setup-body .w-chip.on { background: var(--text); color: var(--bg); }
-#webui .w-setup-body .w-chip.on::before { content: '✓'; margin-right: 6px; }
 
 /* bank logos (user supplied) and settings icons */
 #webui .tav.lg, #webui .pi.lg, #webui .ic.tile.lg { background: #fff !important; padding: 0; overflow: hidden; box-sizing: border-box; }
