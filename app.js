@@ -175,7 +175,7 @@ const ui = {
   anchor: new Date(),
   entriesOpen: LS.get('entriesOpen', false),
   from: '', to: '',
-  recentN: 50, q: '', f: { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '' }, billTab: 'all', cmpMode: 'same', topMode: 'total', budEdit: false, budDraft: {}, settingsSub: '',
+  recentN: 50, q: '', f: { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '', quick: '' }, billTab: 'all', cmpMode: 'same', topMode: 'total', budEdit: false, budDraft: {}, settingsSub: '',
   balEdit: false,
   accOpen: false, catOpen: false,   // Add page: show every account / category, or only the starred ones
   debtView: 'person',   // Debts tab: By person | By item
@@ -590,8 +590,8 @@ function tagList() {      // every tag used, the most used first (ties: the most
   return Object.keys(n).sort((a, b) => n[b] - n[a] || String(last[b]).localeCompare(String(last[a])));
 }
 /* ---- search filters on the entries page (ui.f) ---- */
-const F_EMPTY = { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '' };
-const filterOn = () => Object.keys(F_EMPTY).some(k => ui.f[k] !== F_EMPTY[k]);
+const F_EMPTY = { range: 'all', type: '', cat: '', acc: '', amt: '', tag: '', quick: '' };   // quick: big | dup | rec (the one-tap chips)
+const filterOn = () => Object.keys(F_EMPTY).some(k => (ui.f[k] === undefined ? F_EMPTY[k] : ui.f[k]) !== F_EMPTY[k]);
 function rangeBounds(r) {
   const now = new Date(), t = todayStr();
   if (r === 'week' || r === 'month') { const p = periodOf(r, now); return [p.s, p.e]; }
@@ -609,7 +609,57 @@ function passFilters(t) {
   if (f.acc && wayOf(t) !== f.acc && !(t.type === 'transfer' && (t.sub === TO_CASH ? CASH_KEY : acctLabel(t.sub)) === f.acc)) return false;
   if (f.amt && AMT_F[f.amt]) { const a = Number(t.amount) || 0; if (a < AMT_F[f.amt][0] || a >= AMT_F[f.amt][1]) return false; }
   if (f.tag && !tagsOf(t.note).includes(f.tag)) return false;
+  if (f.quick === 'big' && !(t.type !== 'transfer' && (Number(t.amount) || 0) >= 1000)) return false;
+  if (f.quick === 'dup' && !dupIds().has(t.id)) return false;
+  if (f.quick === 'rec' && !recurring().ids.has(t.id)) return false;
   return true;
+}
+/* Possible double entries: same day, same type, same category and same amount, 2+ times */
+function dupIds() {
+  const g = {}, out = new Set();
+  tx.forEach(t => { if (t.type === 'transfer') return; const k = [t.date, t.type, t.travel ? 1 : 0, isSplit(t) ? '' : t.category, t.amount].join('|'); (g[k] = g[k] || []).push(t.id); });
+  Object.values(g).forEach(l => { if (l.length > 1) l.forEach(id => out.add(id)); });
+  return out;
+}
+/* Recurring spending, found from history: the same note (or category, with no note) at about the same amount,
+   in 3+ different months of the last ~13, and not much more than once a month (so a daily coffee is not "recurring"). */
+let recCache = { key: '', v: null };
+function recurring() {
+  const key = tx.length + ':' + (tx.length ? tx[tx.length - 1].id : '') + ':' + todayStr();
+  if (recCache.key === key) return recCache.v;
+  const from = ymd(addDays(new Date(), -400)), groups = {};
+  tx.forEach(t => {
+    if (t.type !== 'expense' || isSplit(t) || t.date < from) return;
+    const nt = String(t.note || '').trim().toLowerCase();
+    const k = nt ? 'n|' + nt + '|' + catKey(t) : 'c|' + catKey(t) + '|' + Math.round(Number(t.amount) || 0);
+    (groups[k] = groups[k] || []).push(t);
+  });
+  const ids = new Set(), list = [];
+  Object.keys(groups).forEach(k => {
+    const g = groups[k]; if (g.length < 3) return;
+    const amts = g.map(t => Number(t.amount) || 0).sort((a, b) => a - b), mid = amts[Math.floor(amts.length / 2)];
+    const near = g.filter(t => Math.abs((Number(t.amount) || 0) - mid) <= Math.max(mid * 0.15, 20));
+    const months = new Set(near.map(t => t.date.slice(0, 7)));
+    if (months.size < 3 || near.length > months.size * 1.5) return;
+    near.forEach(t => ids.add(t.id));
+    const last = near.reduce((a, t) => t.date > a.date ? t : a, near[0]);
+    list.push({ key: k, last, amount: Number(last.amount) || 0, name: String(last.note || '').trim() || T(tn(last.category) || NONE), months: months.size });
+  });
+  recCache = { key, v: { ids, list } };
+  return recCache.v;
+}
+/* a recurring payment not yet in Bills: suggest adding it (one at a time; "Not now" hides it on this device) */
+function recSuggestion() {
+  const names = new Set(subsList().map(x => String(x.name || '').trim().toLowerCase()));
+  const no = LS.get('recNo', []), soon = ymd(addDays(new Date(), -45));
+  return recurring().list.filter(r => r.last.date >= soon && !no.includes(r.key) && !names.has(String(r.last.note || '').trim().toLowerCase()))
+    .sort((a, b) => b.months - a.months || b.amount - a.amount)[0] || null;
+}
+function addRecAsSub(r) {
+  openSub('');
+  const d = parseYmd(r.last.date), nx = addMonthsDom(d, 1, d.getDate());
+  Object.assign(sb, { kind: 'sub', name: r.name, amount: String(r.amount), cycle: 'month', next: ymd(nx), acc: r.last.method === 'cash' ? CASH_KEY : (r.last.account || sb.acc), cat: tn(r.last.category) && r.last.category !== NONE ? tn(r.last.category) : '' });
+  renderSubEditor(); pushChrome();
 }
 function filterModel() {
   const f = ui.f, it = (v, n) => ({ v, n });
@@ -3224,7 +3274,7 @@ function txRow(t, mp) {
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
-  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.rc ? '📎 ' : '') + [t.fc ? fxMoney(t.fc, t.fa) : '', isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
+  return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.type === 'expense' && recurring().ids.has(t.id) ? '🔁 ' : '') + (t.rc ? '📎 ' : '') + [t.fc ? fxMoney(t.fc, t.fa) : '', isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
     value: sign + money(t.amount), vk: t.type };
 }
 // transactions grouped under one header per day (Recent and the Summary entries list)
@@ -4788,13 +4838,18 @@ function screenModel() {
       if (byCat.length > 1) { const tot = sum(xp(exp)); rows.push({ type: 'stack', parts: compParts(byCat, tot).map(p => ({ n: p.name, v: baht(p.v), pct: p.pct, c: p.other ? -1 : p.ci, f: p.v })) }); }
       if (rows.length) secs.push({ header: { title: 'Found', trailing: sorted.length + (sorted.length === 1 ? ' entry' : ' entries') }, rows });
     }
+    const sg = !narrowed ? recSuggestion() : null;
+    if (sg) secs.push({ header: { title: 'Looks like a monthly payment', action: { id: 'recno', title: 'Not now' } },
+      rows: [{ type: 'row', id: 'recadd', tap: true, icon: itemInfo(sg.last, mp).icon, tint: itemInfo(sg.last, mp).tint, logo: itemInfo(sg.last, mp).img, title: sg.name,
+        sub: (curLang() === 'th' ? 'จ่ายแล้ว ' + sg.months + ' เดือนติด' : 'Paid in ' + sg.months + ' months'), value: baht(sg.amount), button: { id: 'recadd', title: 'Add to Bills' } }] });
     if (!shown.length) secs.push({ rows: [{ type: 'empty', text: narrowed ? 'Couldn’t find that' : 'Nothing here yet. Add your first one!', mascot: narrowed ? 'wonder' : 'smile' }] });
     else {
       secs = secs.concat(daySections(shown, sorted));
       if (narrowed) secs.forEach(sc => { if (sc.header && sc.header.title !== 'Found') sc.header.trailing = ''; });
       if (sorted.length > shown.length) secs.push({ rows: [{ type: 'button', id: 'more', title: 'Show more' }] });
     }
-    return { page: 'recent', colors, search: ui.q, filters: filterModel(), filterOn: fon, sections: secs };
+    return { page: 'recent', colors, search: ui.q, filters: filterModel(), filterOn: fon, sections: secs,
+      quick: { sel: ui.f.quick, items: [{ v: 'big', n: '≥ ฿1,000' }, { v: 'dup', n: 'Possible duplicates' }, { v: 'rec', n: 'Recurring' }] } };
   }
   if (ui.page === 'summary') {
     const m = ui.sumView === 'balance' ? { page: 'summary-balance', colors, nonce: screenNonce, sections: balanceSections() } : ui.sumView === 'goals' ? goalsModel(colors) : summaryModel(colors);
@@ -4984,7 +5039,7 @@ function screenAction(kind, v) {
     if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
     if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
-    else if (ui.page === 'recent') openTxPage(v);
+    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
@@ -5014,7 +5069,7 @@ function screenAction(kind, v) {
       else if (v === 'gdelp') deleteGoal(ui.goal);
     }
     else if (ui.page === 'subs') { if (String(v).startsWith('pc:')) payCard(String(v).slice(3)); else if (v === 'addplan') { ui.billTab = 'card'; openSub(''); } else payTap(v); }
-    else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } }
+    else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
     else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
@@ -5051,6 +5106,7 @@ function screenAction(kind, v) {
     else if (v === 'addasset' && (ui.page === 'balance' || ui.page === 'summary')) openAssetForm('');
     else if (ui.page === 'summary' && v === 'bud') $('#budEdit').click();
     else if (ui.page === 'debts' && v === 'add') openDebtForm('split');
+    else if (ui.page === 'recent' && v === 'recno') { const r = recSuggestion(); if (r) LS.set('recNo', LS.get('recNo', []).concat(r.key).slice(-200)); pushChrome(); }
     else if (ui.page === 'settings' && v === 'editlist') { ui.listEdit = ui.listEdit === ui.settingsSub ? '' : ui.settingsSub; pushChrome(); }
   }
   else if (kind === 'search') { ui.q = String(v); ui.recentN = 50; renderRecent(); }
