@@ -271,6 +271,7 @@ const TH = {
 "Total bill": "ยอดบิลรวม",
 "Split bill": "หารบิล",
 "I paid": "ฉันจ่ายแล้ว",
+"Pay": "จ่ายเงิน",
 "I got the money": "ฉันได้รับเงินแล้ว",
 "they pay you back": "เขาจ่ายคืนคุณ",
 "you pay them back": "คุณจ่ายคืนเขา",

@@ -4064,6 +4064,8 @@ function personModel(colors) {
   debtOpen.all = peopleStat().some(x => x.bal);   // keep the Debts page in step, so going back does not cheer twice
   const unpaid = p.entries.filter(e => !e.paid && isItem(e));
   const secs = [{ rows: [{ type: 'hero', mas: p.bal === 0 ? 'love' : (p.bal < 0 ? 'wonder' : 'smile'), small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? (curLang() === 'th' ? 'ค้าง ' + unpaid.length + ' รายการ' : unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items')) : '' }] }];
+  const toPay = p.fuid && p.bal < 0 && frPP(p.fuid) && unpaid.some(e => e.owed < 0 && !(e.inbox && e.cl === 'p'));   // not when all of it is waiting for them to confirm
+  if (toPay) secs.push({ rows: [{ type: 'button', id: 'fpayall', title: curLang() === 'th' ? 'จ่ายด้วยพร้อมเพย์ ' + baht(-p.bal) : 'Pay ' + baht(-p.bal) + ' with PromptPay', glass: true }] });
   if (unpaid.some(e => !e.inbox)) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }].concat(NATIVE && p.bal > 0 ? [{ type: 'button', id: 'paylink', title: curLang() === 'th' ? 'ส่งให้จ่ายเงิน' : 'Ask to pay', glass: true }] : []),
     footer: NATIVE && p.bal > 0 ? (curLang() === 'th' ? 'ส่งยอดที่ ' + p.name + ' ค้าง พร้อม QR พร้อมเพย์ เป็นลิงก์ (ใช้ได้ 30 วัน ลบเองเมื่อจ่ายครบ) หรือเป็นรูปภาพ' : 'Sends what ' + p.name + ' owes with your PromptPay QR, as a link (works for 30 days, removed once paid) or a picture.') : '' });
   const days = [];
@@ -5224,6 +5226,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
+    else if (ui.page === 'person' && v === 'fpayall') { const p = peopleStat().find(x => x.key === ui.person); if (p && p.fuid) openFriendPay(p.fuid, p.bal, ''); }
     else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
     else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e) && !e.inbox).map(e => e.id)); } }
     else if (ui.page === 'settings') {
@@ -5342,7 +5345,7 @@ function screenAction(kind, v) {
      fr/{uid}/f/{fid}      { at }                   uid's friend list; a pair is written together when a request is accepted
    Nothing else about the account (entries, balances, settings) is shared. This device keeps a copy in LS 'fr', and the requests
    it sent in LS 'frOut', so the pages open at once and refresh in the background. */
-const FR_PAGES = { friends: 1, fadd: 1, friend: 1, notifs: 1 };
+const FR_PAGES = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1 };
 const FR_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const FR_LINK = 'https://lemoney-72d41.web.app/#f=';
 let frState = Object.assign({ list: [], reqs: [], got: 0 }, LS.get('fr', {}));
@@ -5541,13 +5544,57 @@ function faddModel(colors) {
 function friendModel(colors) {
   const th = curLang() === 'th', f = frState.list.find(x => x.uid === frSel);
   if (!f) return { page: 'friend', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ไม่พบเพื่อนคนนี้' : 'Friend not found' }] }] };
-  const secs = [{ rows: [{ type: 'avatar', id: 'favatar', photo: f.pic || '', name: f.name || '' }] }];
+  const secs = [{ rows: [{ type: 'avatar', id: 'favatar', photo: f.pic || '', av: f.name || '', name: f.name || '' }] }];
   const pl = f.pp ? ppPayload(f.pp) : '';
   if (pl) secs.push({ header: { title: th ? 'พร้อมเพย์' : 'PromptPay' }, footer: th ? 'สแกนจากแอปธนาคารเพื่อโอนให้เพื่อน' : 'Scan it from a banking app to pay your friend.',
     rows: [{ type: 'photo', id: 'fpp', photo: frQR(pl), fit: true }, { type: 'row', title: th ? 'เบอร์พร้อมเพย์' : 'PromptPay number', value: '•••' + String(f.pp).slice(-4), vk: 'muted', light: true }] });
   else secs.push({ rows: [{ type: 'note', text: th ? 'เพื่อนยังไม่ได้ใส่เบอร์พร้อมเพย์' : 'Your friend hasn’t added a PromptPay number yet.' }] });
   secs.push({ rows: [{ type: 'button', id: 'fdel', title: th ? 'ลบเพื่อน' : 'Remove friend', style: 'danger', glass: true }] });
   return { page: 'friend', colors, sections: secs };
+}
+/* ---- pay a friend: their PromptPay QR with the amount in it, the number to copy, then "I paid" ---- */
+let fpay = null;   // { uid, amt, sid (one item, or '' for everything owed to them), from, person }
+const frPP = uid => { const f = frState.list.find(x => x.uid === uid); return f && f.pp && ppPayload(f.pp, 1) ? String(f.pp) : ''; };
+function openFriendPay(uid, amt, sid) { fpay = { uid, amt: r2(Math.abs(amt)), sid: sid || '', from: ui.page, person: ui.person }; showPage('fpay'); }
+const ppFmt = n => { n = String(n).replace(/\D/g, ''); return n.length === 10 ? n.slice(0, 3) + '-' + n.slice(3, 6) + '-' + n.slice(6) : n.length === 13 ? n[0] + '-' + n.slice(1, 5) + '-' + n.slice(5, 10) + '-' + n.slice(10, 12) + '-' + n[12] : n; };
+function fpayModel(colors) {
+  const th = curLang() === 'th', f = fpay && frState.list.find(x => x.uid === fpay.uid);
+  if (!f) return { page: 'fpay', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ไม่พบเพื่อนคนนี้' : 'Friend not found' }] }] };
+  const who = f.name || (th ? 'เพื่อน' : 'your friend'), pp = frPP(f.uid);
+  const secs = [{ rows: [{ type: 'avatar', id: 'fpavatar', photo: f.pic || '', av: f.name || '', name: (th ? 'จ่ายให้ ' : 'Pay ') + who + ' ' + baht(fpay.amt) }] }];
+  if (!pp) { secs.push({ rows: [{ type: 'note', text: th ? who + ' ยังไม่ได้ใส่เบอร์พร้อมเพย์ในโปรไฟล์ ทักไปขอเลขบัญชีได้เลย' : who + ' hasn’t added a PromptPay number yet. Ask them for their account.' }] }); }
+  else secs.push({ header: { title: th ? 'สแกนจ่าย' : 'Scan to pay' }, footer: th ? 'สแกนจากแอปธนาคาร ยอดจะใส่ไว้ให้แล้ว หรือคัดลอกเบอร์ไปโอนเอง' : 'Scan it from a banking app, the amount is already in it. Or copy the number and transfer.',
+    rows: [{ type: 'photo', id: 'fpqr', photo: frQR(ppPayload(pp, fpay.amt)), fit: true },
+      { type: 'row', id: 'fpnum', title: th ? 'เบอร์พร้อมเพย์' : 'PromptPay number', sub: ppFmt(pp), button: { id: 'fpcopy', title: th ? 'คัดลอก' : 'Copy' } },
+      { type: 'row', id: 'fpamt', title: th ? 'ยอด' : 'Amount', sub: baht(fpay.amt), button: { id: 'fpcamt', title: th ? 'คัดลอก' : 'Copy' } }] });
+  secs.push({ footer: th ? 'โอนแล้วกด "ฉันจ่ายแล้ว" ' + who + ' จะได้แจ้งเตือนให้ยืนยัน' : 'Once you’ve paid, tap “I paid”. ' + who + ' gets a notification to confirm it.',
+    rows: [{ type: 'button', id: 'fpdone', title: th ? 'ฉันจ่ายแล้ว' : 'I paid', glass: true }] });
+  return { page: 'fpay', colors, sections: secs };
+}
+async function fpayCopy(text, what) {
+  const th = curLang() === 'th';
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    try { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { /* shown below */ }
+  }
+  toast(ok ? (th ? '✓ คัดลอก' + what + 'แล้ว' : '✓ ' + what + ' copied') : text);
+}
+async function fpayDone() {
+  const th = curLang() === 'th'; if (!fpay) return;
+  if (fpay.sid) { const v = shVirtual().find(x => x.sid === fpay.sid); if (v) openClaimForm(v); return; }
+  // everything owed to this friend: items they sent are claimed in full (they confirm); items I added I mark paid myself
+  const sent = shVirtual().filter(v => v.fuid === fpay.uid && !v.paid && !v.of && v.owed < 0 && v.cl !== 'p');
+  const mine = debtsList().filter(e => e.fuid === fpay.uid && !e.paid && isItem(e) && e.owed < 0);
+  if (sent.length) {
+    const tot = r2(sent.reduce((a, v) => a - v.owed, 0)), who = frName(fpay.uid) || sent[0].person;
+    const r = await askAlert(th ? 'แจ้ง ' + who + ' ว่าจ่ายแล้ว?' : 'Tell ' + who + ' you paid?', (th ? sent.length + ' รายการ · ' : sent.length + (sent.length === 1 ? ' item · ' : ' items · ')) + baht(tot),
+      [{ id: 'ok', title: th ? 'แจ้ง' : 'Tell them', style: 'default' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+    if (r !== 'ok') return;
+    for (const v of sent) await shClaim({ sid: v.sid, person: v.person, amount: String(Math.abs(v.owed)), date: todayStr(), acct: v.acct || '' }, true);
+    render(); toast(th ? '✓ แจ้ง ' + who + ' แล้ว รอยืนยัน' : '✓ Sent. Waiting for ' + who + ' to confirm');
+  }
+  if (mine.length) openPayForm(mine.map(e => e.id));
+  else if (sent.length) goBack();
 }
 function notifsModel(colors) {
   const th = curLang() === 'th';
@@ -5579,6 +5626,7 @@ function friendsScreen(colors) {
   if (ui.page === 'friends') return friendsModel(colors);
   if (ui.page === 'fadd') return faddModel(colors);
   if (ui.page === 'friend') return friendModel(colors);
+  if (ui.page === 'fpay') return fpayModel(colors);
   return notifsModel(colors);
 }
 function openFriendsPage(name) {
@@ -5595,6 +5643,9 @@ async function friendsAction(kind, v) {
     if (s === 'fsend') { frSend(); return; }
     if (s === 'fshare') { frShare(); return; }
     if (s === 'fdel') { frRemove(frSel); return; }
+    if (s === 'fpcopy') { fpayCopy(frPP(fpay && fpay.uid), curLang() === 'th' ? 'เบอร์' : 'Number'); return; }
+    if (s === 'fpcamt') { fpayCopy(String(fpay ? fpay.amt : ''), curLang() === 'th' ? 'ยอด' : 'Amount'); return; }
+    if (s === 'fpdone') { fpayDone(); return; }
     if (s.indexOf('fa:') === 0) { frAccept(s.slice(3)); return; }
     if (s.indexOf('fx:') === 0) { frCancel(s.slice(3)); return; }
   }
@@ -5734,21 +5785,23 @@ async function shItemDetail(v) {
     if (v.pt) lines.push(th ? 'จ่ายแล้ว ' + baht(v.pt) + ' จาก ' + baht(v.pt + Math.abs(v.owed)) : baht(v.pt) + ' of ' + baht(v.pt + Math.abs(v.owed)) + ' paid');
     if (v.cl === 'p') lines.push(th ? 'รอ ' + v.person + ' ยืนยันว่าได้รับ ' + baht(v.camt) : 'Waiting for ' + v.person + ' to confirm ' + baht(v.camt));
     else if (v.cl === 'r') lines.push(th ? v.person + ' บอกว่ายังไม่ได้รับ ' + baht(v.camt) : v.person + ' says they haven’t got ' + baht(v.camt));
+    if (v.cl !== 'p' && v.owed < 0 && frPP(v.fuid)) btns.push({ id: 'pp', title: th ? 'จ่ายด้วยพร้อมเพย์' : 'Pay with PromptPay', style: 'default' });
     if (v.cl !== 'p') btns.push({ id: 'claim', title: v.owed < 0 ? (th ? 'ฉันจ่ายแล้ว' : 'I paid') : (th ? 'ฉันได้รับเงินแล้ว' : 'I got the money') });
   }
   if (!v.of) btns.push({ id: 'no', title: th ? 'ไม่ใช่ของฉัน' : 'Not mine', style: 'destructive' });
   btns.push({ id: 'x', title: th ? 'ปิด' : 'Close', style: 'cancel' });
   const r = await askAlert(v.what || (th ? 'จาก ' : 'From ') + v.person, lines.join('\n'), btns);
-  if (r === 'exp') shRecordExpense(v); else if (r === 'money') shRecordMoney(v); else if (r === 'no') shNotMine(v); else if (r === 'claim') openClaimForm(v);
+  if (r === 'exp') shRecordExpense(v); else if (r === 'money') shRecordMoney(v); else if (r === 'no') shNotMine(v); else if (r === 'claim') openClaimForm(v); else if (r === 'pp') openFriendPay(v.fuid, v.owed, v.sid);
 }
 // "I paid" / "I got the money": the friend who added it confirms
-async function shClaim(f) {
+async function shClaim(f, quiet) {
   const th = curLang() === 'th', a = r2(parseAmount(f.amount)), date = f.date || todayStr();
   try { await fsRest('PATCH', 'shared/' + f.sid + shMask(['cl', 'camt', 'cdate']), { fields: fsFields({ cl: 'p', camt: a, cdate: date }) }); }
   catch (e) { toast(th ? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t send it. Try again.'); return; }
   if (f.acct) shMetaSet(f.sid, { pacct: f.acct });
   shInbox = shInbox.map(d => d.id === f.sid ? Object.assign({}, d, { cl: 'p', camt: a, cdate: date }) : d); LS.set('shIn', shInbox);
-  render(); toast(th ? '✓ ส่งให้ ' + dfName(f.person) + ' ยืนยันแล้ว' : '✓ Sent to ' + dfName(f.person) + ' to confirm');
+  if (quiet) return;
+  if (ui.page === 'fpay') goBack(); else render(); toast(th ? '✓ ส่งให้ ' + dfName(f.person) + ' ยืนยันแล้ว' : '✓ Sent to ' + dfName(f.person) + ' to confirm');
 }
 // on my side: a friend says they paid
 async function shConfirmClaim(id) {
@@ -6287,8 +6340,8 @@ window.__chrome = {
 };
 
 /* ================= navigation / render ================= */
-const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
+const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', fpay: 'Pay', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
+const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
   if (prevPage === 'notifs' && name !== 'notifs' && typeof shMarkSeen === 'function') shMarkSeen();   // leaving Notifications: what was there has been seen
@@ -6433,6 +6486,7 @@ const goBack = () => {
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   if (ui.page === 'import') { meowAction('button', 'mj:cancel'); return; }
   if (ui.page === 'fadd' || ui.page === 'friend') { showPage('friends'); return; }
+  if (ui.page === 'fpay') { const f = fpay || {}; if (f.person) ui.person = f.person; showPage(f.from && f.from !== 'fpay' ? f.from : 'debts'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOSN ? 'home' : 'entry'));
 };

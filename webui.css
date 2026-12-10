@@ -1804,7 +1804,7 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-ib.w-bell { position: relative; }
 #webui .w-ib.w-bell .w-bdot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #E0603A; box-shadow: 0 0 0 2px var(--bg, #F5F1E8); }
 /* QR codes on the friend pages */
-body[data-page="fadd"] #webui .w-photo, body[data-page="friend"] #webui .w-photo { display: flex; justify-content: center; padding: 18px 0 14px; background: transparent !important; min-height: 0; }
-body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-photo img { width: 190px; height: 190px; image-rendering: pixelated; border-radius: 0; object-fit: contain; }
+body[data-page="fadd"] #webui .w-photo, body[data-page="friend"] #webui .w-photo, body[data-page="fpay"] #webui .w-photo { display: flex; justify-content: center; padding: 18px 0 14px; background: transparent !important; min-height: 0; }
+body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-photo img, body[data-page="fpay"] #webui .w-photo img { width: 190px; height: 190px; image-rendering: pixelated; border-radius: 0; object-fit: contain; }
 /* the balance card is pressed and held to hide amounts: no iOS callout or text selection */
 #webui .w-hc.bal { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
