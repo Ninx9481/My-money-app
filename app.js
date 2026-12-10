@@ -11,8 +11,11 @@ const LS = {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const NF = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const money = n => NF.format(n);
-const baht = n => (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
+// hide amounts (the eye button): every amount on screen shows as ••• until it is switched off; kept on this device only
+window.LMHIDE = LS.get('hideAmt', false) === true;
+const money = n => window.LMHIDE ? '•••' : NF.format(n);
+const baht = n => window.LMHIDE ? '฿•••' : (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
+window.LMSETHIDE = v => { window.LMHIDE = !!v; LS.set('hideAmt', !!v); try { render(); } catch (e) { /* not ready yet */ } };
 
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -940,7 +943,7 @@ function txPageModel(colors) {
     const img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : '';
     secs.push({ header: { title: 'Receipt' }, rows: [{ type: 'photo', id: 'rcview', tap: !!img, fit: true, photo: img, symbol: 'doc.text.image', title: img ? '' : 'Loading…' }] });
   }
-  secs.push({ rows: [{ type: 'button', id: 'txdel', title: 'Delete', style: 'danger', glass: true }].concat(window.WEBUI ? [{ type: 'button', id: 'txedit', title: 'Edit' }] : []) });
+  secs.push({ rows: [{ type: 'button', id: 'txdel', title: 'Delete', style: 'danger', glass: true }].concat(window.WEBUI ? [{ type: 'button', id: 'txedit', title: 'Edit' }, { type: 'button', id: 'txdup', title: 'Record again' }] : []) });
   return { page: 'txn', colors, sections: secs, web: window.WEBUI ? { type: t.travel ? 'travel' : t.type, icon: info.icon || '', title: info.title, note: t.note || '', splits: isSplit(t) ? t.splits.map(p => ({ n: tn(p.c) || NONE, a: Number(p.a) || 0, v: baht(p.a) })) : null } : undefined };
 }
 function txAction(kind, v) {
@@ -948,11 +951,16 @@ function txAction(kind, v) {
   if (kind === 'row' && v === 'rcview') { const h = chromeH(), img = ui.txRc && ui.txRc.id === t.id ? ui.txRc.d : ''; if (h && img) h.postMessage({ viewImage: img }); }
   else if (kind === 'button' && v === 'txdel') removeTx(t.id);
   else if (kind === 'button' && v === 'txedit') openEdit(t.id);
+  else if (kind === 'button' && v === 'txdup') dupTx(t.id);
   else if (kind === 'delete') removeTx(String(v));
 }
 /* the web's Duplicate button: the Add page filled in like this entry, dated today */
 function dupTx(id) {
   const t = txById(id); if (!t) return;
+  fillFromTx(t); showPage('entry'); renderEntry();
+}
+/* the Add page filled in like an earlier entry (amount, category, account, note), dated today */
+function fillFromTx(t) {
   ui.mode = t.type === 'transfer' ? 'transfer' : t.type === 'income' ? 'income' : t.travel ? 'travel' : 'expense';
   if (ui.mode === 'transfer') { ui.from = t.method === 'cash' ? CASH_KEY : t.account; ui.to = t.sub === TO_CASH ? CASH_KEY : t.sub; }
   else {
@@ -966,7 +974,20 @@ function dupTx(id) {
   ui.merchant = ''; ui.merOpen = false; ui.catOpen = false; ui.date = todayStr();
   entryClear++; entryFill = String(t.amount); entryNote = t.note || '';
   $('#amount').value = entryFill; $('#note').value = entryNote; sizeAmount();
-  showPage('entry'); renderEntry();
+}
+/* quick chips on the Add page: the entries typed most often in the last 90 days, for the mode on screen (same category, note and amount, 2+ times) */
+function quickEntries() {
+  if (ui.mode === 'transfer') return [];
+  const from = ymd(addDays(new Date(), -90)), seen = {};
+  tx.forEach(t => {
+    if (t.date < from || isSplit(t)) return;
+    const m = t.type === 'income' ? 'income' : t.type === 'expense' ? (t.travel ? 'travel' : 'expense') : ''; if (m !== ui.mode) return;
+    const k = [t.category, t.sub || '', String(t.note || '').trim(), t.amount, t.method, t.account].join('|');
+    const r = seen[k] || (seen[k] = { n: 0, t }); r.n++; if (t.date >= r.t.date) r.t = t;
+  });
+  const mp = maps();
+  return Object.values(seen).filter(r => r.n >= 2).sort((a, b) => b.n - a.n || b.t.date.localeCompare(a.t.date)).slice(0, 4)
+    .map(r => { const i = itemInfo(r.t, mp), nt = String(r.t.note || '').trim(); return { id: r.t.id, title: nt || T(i.title), amt: baht(r.t.amount), icon: i.icon, img: i.img, tint: i.tint }; });
 }
 /* ---- one goal's own page ---- */
 const goalById = id => goalsList().find(x => x.id === id);
@@ -3133,6 +3154,7 @@ function entryState() {
     date: ui.date, saveTitle: $('#saveBtn').textContent,
     due: ui.page === 'entry' ? dueLabel(NATIVE) : '',   // computed here, not read from the DOM: the DOM banner is refreshed a moment after a page change
     ...(ui.page === 'entry' ? todayModel() : {}),
+    quick: ui.page === 'entry' ? quickEntries() : [],
     receipt: !!entryReceipt, setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
     colors, accent: colors[ui.mode]
   };
@@ -3156,6 +3178,7 @@ function entryAction(kind, v) {
       break;
     }
     case 'sub': ui.sub = ui.sub === v ? '' : v; renderEntry(); break;
+    case 'quick': { const t = txById(String(v)); if (t) { fillFromTx(t); renderEntry(); } break; }
     case 'mode': ui.mode = v; ui.category = ''; ui.sub = ''; ui.catOpen = false; renderEntry(); break;
     case 'method': ui.method = v; renderEntry(); break;
     case 'card': ui.card = unT(v); renderEntry(); break;

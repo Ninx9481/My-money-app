@@ -23,7 +23,7 @@
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
-    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
+    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
@@ -242,7 +242,6 @@
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menuEl.hidden) closeMenu(); });
   root.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON') { e.preventDefault(); t.click(); } });
-  const txnEdit = () => h('button', { class: 'w-ib', 'aria-label': L('Duplicate entry'), title: L('Duplicate entry'), onclick: () => { homeOn = false; backHome = false; act('txn-dup'); } }, svg('copy', false, 20));
   const goalMenu = () => h('button', { class: 'w-ib w-more', 'aria-label': L('Goal options'), onclick: ev => openMenu(ev.currentTarget, [
     { title: L('Edit goal'), icon: 'pencil', run: () => act('goal-edit') },
     { title: L('Delete goal'), icon: 'trash', bad: true, run: () => act('goal-delete') }]) }, svg('more', false, 22));
@@ -392,7 +391,7 @@
     const sheetOn = !!(m.form && m.sheet);
     if (m.page !== lastPage) closeMenu();
     lastSync = m.sync || '';
-    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome]);
+    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome, !!window.LMHIDE]);
     if (barKey !== last.bar) { last.bar = barKey; renderTop(m); }
     // tab bar
     tabBar.classList.toggle('off', !m.tabs);
@@ -417,7 +416,7 @@
     if (onHome) {
       // redraw only when what Home shows has changed, so taps are never lost to a re-render
       const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
-      const hk = JSON.stringify([D, m.lang, new Date().getHours()]);
+      const hk = JSON.stringify([D, m.lang, new Date().getHours(), !!window.LMHIDE]);
       if (last.kind !== 'home' || hk !== last.homeKey) {
         const st = last.kind === 'home' ? main.scrollTop : 0;
         last.kind = 'home'; last.homeKey = hk; renderHome(); main.scrollTop = st;
@@ -515,11 +514,13 @@
       right.appendChild(pill);
     }
     if (!sub) {
+      const hid = !!window.LMHIDE;
+      right.appendChild(h('button', { class: 'w-ib' + (hid ? ' on' : ''), 'aria-label': L(hid ? 'Show amounts' : 'Hide amounts'), title: L(hid ? 'Show amounts' : 'Hide amounts'), 'aria-pressed': hid ? 'true' : 'false',
+        onclick: () => { window.LMSETHIDE(!window.LMHIDE); if (lastModel) apply(lastModel); } }, svg(hid ? 'eyeoff' : 'eye')));
       right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Recent entries'), onclick: () => act('recent') }, svg('clock')));
       right.appendChild(avatarBtn());
     }
     if (m.page === 'goal') right.appendChild(goalMenu());
-    if (m.page === 'txn') right.appendChild(txnEdit());
     const srch = h('label', { class: 'w-dsearch' }, svg('search', false, 18), h('input', { type: 'search', placeholder: L('Quick search records…'), 'aria-label': L('Search'),
       onkeydown: e => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value.trim(); e.target.value = ''; e.target.blur(); act('recent'); setTimeout(() => send('screen', 'search', q), 60); } } }));
     topBar.append(left, srch, right);
@@ -527,7 +528,6 @@
     if (sub) pageHead.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Back'), onclick: () => act('back') }, svg('back')));
     pageHead.appendChild(h('div', { class: 'wph-t' }, h('div', { class: 'eb', text: eyebrow(m) }), h('h1', { text: m.page === 'entry' ? L('New entry') : (m.title || 'Lemoney') })));
     if (m.page === 'goal') pageHead.appendChild(goalMenu());
-    if (m.page === 'txn') pageHead.appendChild(txnEdit());
   }
   function eyebrow(m) {
     const p = String(m.page || '');
@@ -1305,7 +1305,7 @@
     const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
     if (!D) return;
     const th = isTh(), B = v => D.baht(Math.round(v)), today = D.today;
-    const short = v => v >= 10000 ? '฿' + Math.round(v / 1000) + 'k' : B(v);
+    const short = v => v >= 10000 && !window.LMHIDE ? '฿' + Math.round(v / 1000) + 'k' : B(v);
     // byDay = everyday spending only; bills, subscriptions and the Fixed category group go to fixDay, so a bill day doesn't look like a splurge
     const byDay = {}, fixDay = {};
     D.tx.forEach(t => { if (t.type !== 'expense') return; const a = Number(t.amount) || 0, f = Math.min(a, Number(t.fx) || 0);
@@ -1632,6 +1632,11 @@
     // the currency sign is a button: another currency for a trip abroad; the amount is saved in baht at the day's rate
     const curEl = e.curOn ? h('button', { type: 'button', class: 'wbaht wcur' + (e.cur ? ' fx' : ''), text: e.curSym || '฿', title: L('Currency'), 'aria-label': L('Currency'), onclick: () => openCurPicker(e) })
       : h('span', { class: 'wbaht', text: '฿' });
+    // quick chips: the entries typed most often lately; one tap fills the whole form
+    if ((e.quick || []).length) card.appendChild(h('div', { class: 'w-quick', role: 'group', 'aria-label': L('Frequent entries') }, e.quick.map(q =>
+      h('button', { type: 'button', class: 'w-qchip', onclick: () => send('entry', 'quick', q.id) },
+        q.img ? h('span', { class: 'qi' }, h('img', { src: q.img, alt: '' })) : isSym(q.icon) ? icTile(q.icon, 'qi', q.tint, 13) : h('span', { class: 'qi', style: 'background:' + (q.tint || pastel(q.title)), text: initialOf(q.title) }),
+        h('span', { class: 'qt', text: q.title }), h('b', { text: q.amt })))));
     card.appendChild(h('div', { class: 'w-amount-row', 'data-l': L('Amount') }, curEl, amt, addLm));
     if (e.cur) {
       const fxLine = h('button', { type: 'button', class: 'w-fx', onclick: () => openFxRate(e) });
@@ -1756,8 +1761,8 @@
           h('div', { class: 'lg' }, sp.map(x => h('span', {}, h('i', { style: 'background:' + dcol(x.n) }), x.n + ' ' + x.v)))));
     }
     if (pg === 'txn' && rows.some(r => r.id === 'txdel')) {
-      const del = rows.find(r => r.id === 'txdel'), ed = rows.find(r => r.id === 'txedit');
-      return h('section', { class: 'w-sec' }, h('div', { class: 'w-twin txb' },
+      const del = rows.find(r => r.id === 'txdel'), ed = rows.find(r => r.id === 'txedit'), dup = rows.find(r => r.id === 'txdup');
+      return h('section', { class: 'w-sec' }, dup ? h('button', { class: 'w-redo', onclick: () => { homeOn = false; backHome = false; send('screen', 'button', 'txdup'); } }, svg('copy', false, 18), h('span', { text: dup.title })) : null, h('div', { class: 'w-twin txb' },
         h('button', { class: 'tw del', text: del.title, onclick: () => send('screen', 'button', 'txdel') }),
         ed ? h('button', { class: 'tw y', onclick: () => send('screen', 'button', 'txedit') }, svg('pencil', false, 18), h('span', { text: ed.title })) : null));
     }
