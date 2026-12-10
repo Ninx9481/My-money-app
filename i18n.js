@@ -332,7 +332,7 @@ const TH = {
 "Owed now": "ยอดค้างตอนนี้",
 "No exchange rate yet. Connect to the internet, or tap the rate to set it.": "ยังไม่มีเรตแลกเงิน ต่อเน็ต หรือแตะที่เรตเพื่อตั้งเอง",
 "Other assets": "ทรัพย์สินอื่น",
-"Stocks & ETFs": "หุ้นและ ETF", "Gold bar": "ทองแท่ง", "Gold jewellery": "ทองรูปพรรณ", "Symbol": "ชื่อย่อ", "Shares": "จำนวนหุ้น", "Weight (baht of gold)": "น้ำหนัก (บาททอง)", "Weight": "น้ำหนัก", "Baht": "บาท", "Gram": "กรัม", "Ounce": "ออนซ์",
+"Stocks & ETFs": "หุ้นและ ETF", "Gold bar": "ทองแท่ง", "Gold jewellery": "ทองรูปพรรณ", "Symbol": "ชื่อย่อ", "Shares": "จำนวนหุ้น", "Weight (baht of gold)": "น้ำหนัก (บาททอง)", "Weight": "น้ำหนัก", "Friends": "เพื่อน", "Add friend": "แอดเพื่อน", "Friend": "เพื่อน", "Notifications": "แจ้งเตือน", "Baht": "บาท", "Gram": "กรัม", "Ounce": "ออนซ์",
 "The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.": "ชื่อย่อหุ้น เช่น NVDA, VOO หรือ AAPL หุ้นและ ETF อเมริกาแอปจะดึงราคาให้เอง",
 "Leave it empty to type the value yourself instead.": "เว้นว่างไว้ถ้าจะใส่มูลค่าเอง",
 "Worked out from the latest price, once or twice a day.": "คำนวณจากราคาล่าสุด อัปเดตวันละ 1–2 ครั้ง",
