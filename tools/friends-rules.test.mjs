@@ -95,6 +95,15 @@ await t('carol claims again', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { c
 await t('alice takes in the part: owed down, pt up, claim cleared', assertSucceeds(updateDoc(doc(A, 'shared/ln1'), { owed: 600, pt: 400, cl: '' })));
 await t('alice adds the paid part', assertSucceeds(setDoc(doc(A, 'shared/ln1p'), item({ kind: 'lend', owed: 400, what: 'ยืม', paid: 1, pdate: '2026-12-13', of: 'ln1', pt: 0 }))));
 await t('carol cannot claim a paid item', assertFails(updateDoc(doc(C, 'shared/ln1p'), { cl: 'p', camt: 100, cdate: '2026-12-13' })));
+// part 4: cancelling out
+await t('alice shares another loan', assertSucceeds(setDoc(doc(A, 'shared/ln3'), item({ kind: 'lend', owed: 500, what: 'x' }))));
+await t('carol asks to cancel out 200', assertSucceeds(updateDoc(doc(C, 'shared/ln3'), { cl: 'p', camt: 200, cdate: '2026-12-14', cx: 1 })));
+await t('carol cannot flip it to a payment', assertFails(updateDoc(doc(C, 'shared/ln3'), { cx: 0 })));
+await t('cx must be 0 or 1', assertFails(updateDoc(doc(C, 'shared/ln3'), { cl: 'p', camt: 200, cdate: '2026-12-15', cx: 2 })));
+await t('alice cannot change cx', assertFails(updateDoc(doc(A, 'shared/ln3'), { cx: 0 })));
+await t('alice accepts: part cancelled out', assertSucceeds(updateDoc(doc(A, 'shared/ln3'), { owed: 300, pt: 200, cl: '' })));
+await t('alice adds the cancelled-out part', assertSucceeds(setDoc(doc(A, 'shared/ln3x'), item({ kind: 'lend', owed: 200, what: 'x', paid: 1, pdate: '2026-12-14', of: 'ln3', ox: 1 }))));
+await t('ox must be 0 or 1', assertFails(setDoc(doc(A, 'shared/ln3y'), item({ ox: 5 }))));
 await t('carol can still say not mine after a claim', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { st: 'no' })));
 console.log(`\n${n - bad}/${n} passed`);
 await env.cleanup(); process.exit(bad ? 1 : 0);
