@@ -2,7 +2,7 @@
 //   cd tools && npm i firebase-tools@13 @firebase/rules-unit-testing@3 firebase@10
 //   npx firebase emulators:exec --only firestore --project demo-lemoney "node friends-rules.test.mjs"
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, writeBatch, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc, writeBatch, collection, getDocs, query, where } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-lemoney', firestore: { rules: fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } });
 const A = env.authenticatedContext('alice').firestore(), B = env.authenticatedContext('bob').firestore(), C = env.authenticatedContext('carol').firestore(), anon = env.unauthenticatedContext().firestore();
@@ -56,5 +56,29 @@ await t('after removal bob cannot re-add himself', assertFails(setDoc(doc(B, 'fr
 await t('carol sends alice a request', assertSucceeds(setDoc(doc(C, 'reqs/alice/in/carol'), { name: 'Carol', pic: '', code: 'AAAA2222', at: 1 })));
 await t('bob cannot delete carol’s request', assertFails(deleteDoc(doc(B, 'reqs/alice/in/carol'))));
 await t('alice declines', assertSucceeds(deleteDoc(doc(A, 'reqs/alice/in/carol'))));
+// shared debt items (part 2): alice and carol become friends
+await t('carol asks alice again', assertSucceeds(setDoc(doc(C, 'reqs/alice/in/carol'), { name: 'Carol', pic: '', code: 'AAAA2222', at: 2 })));
+{ const b = writeBatch(A); b.set(doc(A, 'fr/alice/f/carol'), { at: 3 }); b.set(doc(A, 'fr/carol/f/alice'), { at: 3 }); b.delete(doc(A, 'reqs/alice/in/carol'));
+  await t('alice accepts carol', assertSucceeds(b.commit())); }
+const item = (o) => Object.assign({ from: 'alice', to: 'carol', fname: 'Alice', kind: 'split', owed: 300, what: 'หมูกระทะ', cat: 'Food', date: '2026-12-10', paid: 0, pdate: '', at: 1, ed: 0, st: 'open' }, o);
+await t('alice shares an item with carol', assertSucceeds(setDoc(doc(A, 'shared/it1'), item())));
+await t('alice cannot share with bob (not friends)', assertFails(setDoc(doc(A, 'shared/it2'), item({ to: 'bob' }))));
+await t('carol cannot forge an item from alice', assertFails(setDoc(doc(C, 'shared/it3'), item({ to: 'alice', from: 'alice' }))));
+await t('extra field refused', assertFails(setDoc(doc(A, 'shared/it4'), item({ acct: 'KBank' }))));
+await t('a new item cannot start as declined', assertFails(setDoc(doc(A, 'shared/it5'), item({ st: 'no' }))));
+await t('carol reads it', assertSucceeds(getDoc(doc(C, 'shared/it1'))));
+await t('bob cannot read it', assertFails(getDoc(doc(B, 'shared/it1'))));
+await t('carol lists items sent to her', assertSucceeds(getDocs(query(collection(C, 'shared'), where('to', '==', 'carol')))));
+await t('bob cannot list items sent to carol', assertFails(getDocs(query(collection(B, 'shared'), where('to', '==', 'carol')))));
+await t('nobody lists every item', assertFails(getDocs(collection(C, 'shared'))));
+await t('carol cannot change the amount', assertFails(updateDoc(doc(C, 'shared/it1'), { owed: 1 })));
+await t('carol cannot mark it paid', assertFails(updateDoc(doc(C, 'shared/it1'), { paid: 1 })));
+await t('alice edits the amount', assertSucceeds(setDoc(doc(A, 'shared/it1'), item({ owed: 350, ed: 1 }))));
+await t('alice cannot move it to bob', assertFails(setDoc(doc(A, 'shared/it1'), item({ to: 'bob' }))));
+await t('carol says not mine', assertSucceeds(updateDoc(doc(C, 'shared/it1'), { st: 'no' })));
+await t('alice cannot undo carol’s answer', assertFails(setDoc(doc(A, 'shared/it1'), item({ owed: 350, ed: 1, st: 'open' }))));
+await t('alice can still mark it paid', assertSucceeds(setDoc(doc(A, 'shared/it1'), item({ owed: 350, ed: 1, st: 'no', paid: 1, pdate: '2026-12-11' }))));
+await t('carol cannot delete it', assertFails(deleteDoc(doc(C, 'shared/it1'))));
+await t('alice deletes it', assertSucceeds(deleteDoc(doc(A, 'shared/it1'))));
 console.log(`\n${n - bad}/${n} passed`);
 await env.cleanup(); process.exit(bad ? 1 : 0);

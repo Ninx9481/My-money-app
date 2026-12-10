@@ -86,6 +86,27 @@ service cloud.firestore {
       allow delete: if signedIn() && (me() == uid || me() == fid);
     }
 
+    // a debt item shared with a friend: their amount, the note, the category and the date. Only the two of them can read it.
+    // The sender writes it (a new one only to a friend); the friend can only mark it "not mine" (st: 'no').
+    function shItem(d) {
+      return d.keys().hasOnly(['from', 'to', 'fname', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'at', 'ed', 'st'])
+        && d.from is string && d.to is string && d.from != d.to
+        && d.kind in ['split', 'lend', 'borrow'] && d.owed is number
+        && d.fname is string && d.fname.size() <= 60 && d.what is string && d.what.size() <= 80 && d.cat is string && d.cat.size() <= 40
+        && d.date is string && d.date.size() <= 10 && d.pdate is string && d.pdate.size() <= 10
+        && d.st in ['open', 'no'];
+    }
+    match /shared/{id} {
+      allow read: if signedIn() && (resource == null || resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn() && request.resource.data.from == me() && shItem(request.resource.data)
+        && request.resource.data.st == 'open' && exists(frDoc(me(), request.resource.data.to));
+      allow update: if signedIn() && (
+          (resource.data.from == me() && request.resource.data.from == me() && request.resource.data.to == resource.data.to
+            && request.resource.data.st == resource.data.st && shItem(request.resource.data))
+        || (resource.data.to == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st']) && request.resource.data.st == 'no'));
+      allow delete: if signedIn() && resource.data.from == me();
+    }
+
     // usage, one document per person: counts and dates only (no amounts, notes or names)
     // the person writes their own; only the admin reads them
     match /act/{uid} {
