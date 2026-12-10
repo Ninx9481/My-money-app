@@ -23,7 +23,7 @@
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
-    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Forecast · cycle': 'คาดสิ้นรอบ', 'Forecast · month': 'คาดสิ้นเดือน', 'Same as last week': 'เท่ากับสัปดาห์ก่อน', 'No spending yet this week': 'สัปดาห์นี้ยังไม่ได้ใช้เงิน', 'Average per day': 'เฉลี่ยวันละ', 'Over budget by': 'เกินงบ', 'Under budget by': 'ต่ำกว่างบ', 'Spent so far': 'ใช้ไปแล้ว', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
+    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Forecast · cycle': 'คาดสิ้นรอบ', 'Forecast · month': 'คาดสิ้นเดือน', 'Same as last week': 'เท่ากับสัปดาห์ก่อน', 'No spending yet this week': 'สัปดาห์นี้ยังไม่ได้ใช้เงิน', 'Average per day': 'เฉลี่ยวันละ', 'Over budget by': 'เกินงบ', 'Under budget by': 'ต่ำกว่างบ', 'Spent so far': 'ใช้ไปแล้ว', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Friends': 'เพื่อน', 'Notifications': 'แจ้งเตือน', 'Amounts hidden': 'ซ่อนยอดเงินแล้ว', 'Amounts shown': 'แสดงยอดเงินแล้ว', 'On': 'เปิด', 'Off': 'ปิด', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
@@ -254,7 +254,7 @@
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const wide = () => !!(window.matchMedia && matchMedia('(min-width: 900px)').matches);
-  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
+  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, friends: 1, notifs: 1, fadd: 2, friend: 2, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   let skipNext = false;
   // copy what is on screen now, so it can slide away while the new page is drawn underneath
@@ -391,7 +391,7 @@
     const sheetOn = !!(m.form && m.sheet);
     if (m.page !== lastPage) closeMenu();
     lastSync = m.sync || '';
-    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome, !!window.LMHIDE]);
+    const barKey = JSON.stringify([m.title, m.back, m.page, m.sync, m.syncText, tabsShown(m), m.lang, onHome, !!window.LMHIDE, m.fnote || 0]);
     if (barKey !== last.bar) { last.bar = barKey; renderTop(m); }
     // tab bar
     tabBar.classList.toggle('off', !m.tabs);
@@ -514,9 +514,10 @@
       right.appendChild(pill);
     }
     if (!sub) {
-      const hid = !!window.LMHIDE;
-      right.appendChild(h('button', { class: 'w-ib' + (hid ? ' on' : ''), 'aria-label': L(hid ? 'Show amounts' : 'Hide amounts'), title: L(hid ? 'Show amounts' : 'Hide amounts'), 'aria-pressed': hid ? 'true' : 'false',
-        onclick: () => { window.LMSETHIDE(!window.LMHIDE); if (lastModel) apply(lastModel); } }, svg(hid ? 'eyeoff' : 'eye')));
+      // friends and notifications (hiding amounts moved to a long press on the balance card, and to Profile)
+      right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Friends'), onclick: () => act('friends') }, svg('people')));
+      const nn = Number(m.fnote) || 0;
+      right.appendChild(h('button', { class: 'w-ib w-bell', 'aria-label': L('Notifications') + (nn ? ' (' + nn + ')' : ''), onclick: () => act('notifs') }, svg('bell'), nn ? h('i', { class: 'w-bdot' }) : null));
       right.appendChild(h('button', { class: 'w-ib', 'aria-label': L('Recent entries'), onclick: () => act('recent') }, svg('clock')));
       right.appendChild(avatarBtn());
     }
@@ -1409,7 +1410,12 @@
 
     // three cards: balance, budget, next bill
     const total = D.bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
-    const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') }, deco(),
+    // tap: Summary · press and hold: hide or show amounts
+    let lpT = 0, lpDone = false;
+    const lpEnd = () => clearTimeout(lpT);
+    const balCard = h('button', { class: 'w-hc bal', onclick: () => { if (lpDone) { lpDone = false; return; } goTab('summary'); }, oncontextmenu: e => e.preventDefault(),
+      onpointerdown: () => { lpDone = false; clearTimeout(lpT); lpT = setTimeout(() => { lpDone = true; window.LMSETHIDE(!window.LMHIDE); if (navigator.vibrate) navigator.vibrate(12); showToast(L(window.LMHIDE ? 'Amounts hidden' : 'Amounts shown'), null, null, 'ok'); }, 550); },
+      onpointerup: lpEnd, onpointerleave: lpEnd, onpointercancel: lpEnd }, deco(),
       h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
       h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), cdEl, h('span', { class: 'mas' }, lemon('sparkle', 96)));
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
@@ -1906,6 +1912,7 @@
       tool('How to use', '#C3B4FA', () => send('screen', 'row', 'help'), '', 'ik_help')));
     wrap.append(h('div', { class: 'w-sec-h' }, h('span', { text: L('Account') })), h('div', { class: 'w-tcard' },
       tool('Settings', '#F6A6C8', () => send('screen', 'row', 'settings'), '', 'ik_gear'),
+      tool('Hide amounts', '#B8B2A8', () => { window.LMSETHIDE(!window.LMHIDE); if (lastModel) apply(lastModel); showToast(L(window.LMHIDE ? 'Amounts hidden' : 'Amounts shown'), null, null, 'ok'); }, L(W.hide ? 'On' : 'Off'), 'eye', false),
       tool('Sync now', W.syncBad ? '#FF8F8F' : '#7ED9A6', () => send('screen', 'row', 'psync'), W.sync, 'ik_sync', false)));
     wrap.appendChild(h('button', { class: 'w-pout', text: L(W.signedIn ? 'Account & sign out' : 'Sign in or create account'), onclick: () => send('screen', 'row', 'account') }));
     main.appendChild(wrap);

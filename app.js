@@ -1861,7 +1861,8 @@ function fbInit() {
       fbUser = u ? { uid: u.uid, email: u.email || '' } : null;
       fbReady = true;
       LS.set('fbWas', !!fbUser);
-      if (fbUser && !was) { if (cfg.url) { cfg.sheetUrl = cfg.url; cfg.url = ''; saveCfg(); } sync(); }
+      if (fbUser && !was) { if (cfg.url) { cfg.sheetUrl = cfg.url; cfg.url = ''; saveCfg(); } sync(); setTimeout(() => frRefresh(true), 1500); }
+      if (!fbUser && was) { frState = { list: [], reqs: [], got: 0 }; frOut = []; frSave(); LS.set('frPub', ''); }
       render();
     });
   } catch (e) { fb = null; fbReady = true; }
@@ -3118,6 +3119,7 @@ function setProfile(p) {
   queue.push({ op: 'saveSettings', settings });
   saveQueue();
   sync();
+  if (!('fcode' in p) && typeof frPublish === 'function') setTimeout(() => frPublish().catch(() => {}), 0);   // friends see the new name, photo or PromptPay number
 }
 function profileName() {
   const n = String((settings.profile && settings.profile.name) || '').trim();
@@ -3163,7 +3165,7 @@ function profileModel(colors) {
     const first = dates.length ? dates[0] : '', days = first ? Math.max(1, Math.round((todayDate() - parseYmd(first)) / 86400000) + 1) : 0;
     web = { name: profileName(), email: fbUser ? fbUser.email || '' : '', photo: pr.photo || '', sync: chromeSync.text || '', syncBad: chromeSync.state === 'err', signedIn: !!fbUser,
       stats: [[tx.length, 'entries'], [streak, streak === 1 ? 'day streak' : 'day streak'], [days, days === 1 ? 'day tracking' : 'days tracking']].map(([v, l]) => ({ v: Number(v).toLocaleString('en-US'), l })),
-      pp: !!pr.pp, fare: fareSummary() };
+      pp: !!pr.pp, fare: fareSummary(), hide: !!window.LMHIDE };
   }
   return { page: 'profile', colors, sections: secs, web };
 }
@@ -3209,7 +3211,7 @@ function pushChrome() {
         auth: authGate() ? { step: acct.step, msg: acct.msg, bad: acct.bad, busy: acct.busy, email: acct.email } : null,
         modal: !!document.querySelector('.sheet:not([hidden]):not(#subSheet):not(#editSheet)'),
         sheet,
-        sync: chromeSync.state, syncText: chromeSync.text, theme: cfg.theme, bg, avatar: avatarOut()
+        sync: chromeSync.state, syncText: chromeSync.text, theme: cfg.theme, bg, avatar: avatarOut(), fnote: frBadge()
       }));
     }
   } catch (e) { /* ignore */ }
@@ -3612,7 +3614,7 @@ const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categorie
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
   income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
-const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
+const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'friend') ? ((frState.list.find(x => x.uid === frSel) || {}).name || 'Friend') : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
   const t = ['mrt', 'bts', 'arl'].map(userFareType);
@@ -4845,6 +4847,7 @@ function screenModel() {
   if (ui.page === 'person') return personModel(colors);
   if (ui.page === 'profile') return profileModel(colors);
   if (ui.page === 'goal') return goalPageModel(colors);
+  if (FR_PAGES[ui.page]) return friendsScreen(colors);
   if (ui.page === 'txn') return txPageModel(colors);
   if (ui.page === 'subs') {
     const all = sortedSubs(), tab = ui.billTab;
@@ -5108,6 +5111,7 @@ function screenAction(kind, v) {
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
   if (ui.page === 'import') { meowAction(kind, v); return; }
+  if (FR_PAGES[ui.page]) { friendsAction(kind, v); return; }
   if (kind === 'row') {
     if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
     if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
@@ -5253,6 +5257,260 @@ function screenAction(kind, v) {
     }
   }
   pushChrome();
+}
+
+/* ================= friends =================
+   Friends are other Lemoney accounts. Firestore (rules in firestore.rules) holds:
+     codes/{CODE}          { uid, name, pic }       a person's friend code: anyone signed in who has the code can open it, nobody can list them
+     profiles/{uid}        { name, pic, pp, at }    what a friend sees: name, photo and PromptPay number, readable only by that person's friends
+     reqs/{to}/in/{from}   { name, pic, code, at }  a friend request; only the two people can see it
+     fr/{uid}/f/{fid}      { at }                   uid's friend list; a pair is written together when a request is accepted
+   Nothing else about the account (entries, balances, settings) is shared. This device keeps a copy in LS 'fr', and the requests
+   it sent in LS 'frOut', so the pages open at once and refresh in the background. */
+const FR_PAGES = { friends: 1, fadd: 1, friend: 1, notifs: 1 };
+const FR_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const FR_LINK = 'https://lemoney-72d41.web.app/#f=';
+let frState = Object.assign({ list: [], reqs: [], got: 0 }, LS.get('fr', {}));
+let frOut = LS.get('frOut', []), frBusy = false, frCodeIn = '', frSel = '';
+const frSave = () => { LS.set('fr', frState); LS.set('frOut', frOut); };
+const frMine = () => String((settings.profile && settings.profile.fcode) || '');
+const frFmt = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
+const frClean = c => String(c || '').toUpperCase().replace(/^.*#F=/, '').replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const frBadge = () => frState.reqs.length;
+const fsDocPath = p => 'projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/' + p;
+function fsFields(o) {
+  const f = {};
+  Object.keys(o).forEach(k => { const v = o[k]; if (v == null) return; f[k] = typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: String(v) }; });
+  return f;
+}
+function fsPlain(d) {
+  const o = {}, f = (d && d.fields) || {};
+  Object.keys(f).forEach(k => { const v = f[k]; o[k] = v.stringValue != null ? v.stringValue : v.integerValue != null ? Number(v.integerValue) : v.doubleValue != null ? v.doubleValue : null; });
+  if (d && d.name) o._id = d.name.split('/').pop();
+  return o;
+}
+async function fsList(path) { const r = await fsRest('GET', path + '?pageSize=300'); return ((r && r.documents) || []).map(fsPlain); }
+// a small square photo (96 px JPEG, a few KB) for friends to see
+let frPicSrc = null, frPicOut = '';
+function frPic() {
+  const src = (settings.profile && settings.profile.photo) || '';
+  if (!src) return Promise.resolve('');
+  if (src === frPicSrc) return Promise.resolve(frPicOut);
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const s = Math.min(im.naturalWidth, im.naturalHeight), cv = document.createElement('canvas'); cv.width = cv.height = 96;
+        cv.getContext('2d').drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, 96, 96);
+        frPicSrc = src; frPicOut = cv.toDataURL('image/jpeg', 0.8); res(frPicOut);
+      } catch (e) { res(''); }
+    };
+    im.onerror = () => res('');
+    im.src = src;
+  });
+}
+// what friends see of me; written when it changes (and only once this person uses friends: they have a code)
+async function frPublish(force) {
+  if (!fbUser || !frMine()) return;
+  const card = { name: profileName() || (curLang() === 'th' ? 'เพื่อน' : 'Friend'), pic: await frPic(), pp: String((settings.profile && settings.profile.pp) || '') };
+  const sig = fbUser.uid + '|' + frMine() + '|' + card.name + '|' + card.pp + '|' + card.pic.length + card.pic.slice(-40);
+  if (!force && LS.get('frPub', '') === sig) return;
+  await fsRest('PATCH', 'profiles/' + fbUser.uid, { fields: fsFields(Object.assign({ at: Date.now() }, card)) });
+  await fsRest('PATCH', 'codes/' + frMine(), { fields: fsFields({ uid: fbUser.uid, name: card.name, pic: card.pic }) });
+  LS.set('frPub', sig);
+}
+// my friend code: made once, kept in the account's settings
+async function frEnsureCode() {
+  if (!fbUser) return '';
+  if (frMine()) { frPublish().catch(() => {}); return frMine(); }
+  for (let i = 0; i < 5; i++) {
+    const a = new Uint8Array(8); crypto.getRandomValues(a);
+    const c = Array.from(a, b => FR_ALPHA[b % 32]).join('');
+    try {
+      await fsRest('POST', ':commit', { writes: [{ update: { name: fsDocPath('codes/' + c), fields: fsFields({ uid: fbUser.uid, name: profileName() || '', pic: '' }) }, currentDocument: { exists: false } }] });
+      setProfile({ fcode: c });
+      await frPublish(true);
+      return c;
+    } catch (e) { if (!/firestore (400|409)/.test(String(e.message))) throw e; }   // that code is taken: try another
+  }
+  throw new Error('code');
+}
+async function frRefresh(force) {
+  if (!fbUser || frBusy || (!force && Date.now() - frState.got < 60000)) return;
+  frBusy = true;
+  try {
+    const me = fbUser.uid, old = {}; frState.list.forEach(x => { old[x.uid] = x; });
+    const ids = (await fsList('fr/' + me + '/f')).map(x => x._id);
+    const list = [];
+    await Promise.all(ids.map(async uid => {
+      try {
+        const p = await fsRest('GET', 'profiles/' + uid);
+        list.push(Object.assign({ uid, name: '', pic: '', pp: '' }, old[uid] || {}, p ? fsPlain(p) : {}, { uid }));
+      } catch (e) {
+        if (/firestore 403/.test(String(e.message))) fsRest('DELETE', 'fr/' + me + '/f/' + uid).catch(() => {});   // they removed me: drop them on my side too
+        else if (old[uid]) list.push(old[uid]);
+      }
+    }));
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
+    const reqs = (await fsList('reqs/' + me + '/in')).map(x => ({ uid: x._id, name: x.name || '', pic: x.pic || '', at: x.at || 0 })).filter(x => !ids.includes(x.uid)).sort((a, b) => b.at - a.at);
+    const keep = [];
+    for (const o of frOut) {
+      if (ids.includes(o.uid)) continue;
+      try { if (await fsRest('GET', 'reqs/' + o.uid + '/in/' + me)) keep.push(o); } catch (e) { keep.push(o); }
+    }
+    frOut = keep;
+    frState = { list, reqs, got: Date.now() };
+    frSave();
+    if (LS.get('fPend', '') && FR_PAGES[ui.page] !== 1) { frCodeIn = frFmt(LS.get('fPend', '')); LS.set('fPend', ''); showPage('fadd'); return; }
+    render();
+  } catch (e) { /* offline: keep the copy we have */ }
+  finally { frBusy = false; }
+}
+setInterval(() => { if (fbUser && !document.hidden) frRefresh(FR_PAGES[ui.page] === 1); }, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) frRefresh(); });
+// a friend's link (…/#f=CODE) opened this app: remember the code, and open Add friend once signed in
+{ const m = String(location.hash || '').match(/#f=([A-Za-z0-9-]{8,9})/); if (m) { LS.set('fPend', frClean(m[1])); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
+async function frSend() {
+  const th = curLang() === 'th', c = frClean(frCodeIn);
+  if (c.length !== 8) { toast(th ? 'ใส่โค้ดเพื่อน 8 ตัว' : 'Type your friend’s 8-character code'); return; }
+  if (c === frMine()) { toast(th ? 'นี่คือโค้ดของคุณเอง' : 'That’s your own code'); return; }
+  try {
+    const d = await fsRest('GET', 'codes/' + c);
+    if (!d) { toast(th ? 'ไม่พบโค้ดนี้' : 'No one has this code'); return; }
+    const who = fsPlain(d);
+    if (who.uid === fbUser.uid) { toast(th ? 'นี่คือโค้ดของคุณเอง' : 'That’s your own code'); return; }
+    if (frState.list.some(x => x.uid === who.uid)) { toast(th ? 'เป็นเพื่อนกันอยู่แล้ว' : 'You’re already friends'); return; }
+    const nm = who.name || (th ? 'เพื่อน' : 'this person');
+    const r = await askAlert(th ? 'แอด ' + nm + ' เป็นเพื่อน?' : 'Add ' + nm + ' as a friend?', th ? 'เมื่อเขากดยอมรับ คุณทั้งสองจะเห็นชื่อ รูป และเบอร์พร้อมเพย์ของกันและกัน' : 'Once they accept, you both see each other’s name, photo and PromptPay number.',
+      [{ id: 'ok', title: th ? 'ส่งคำขอ' : 'Send request' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+    if (r !== 'ok') return;
+    await frEnsureCode();
+    if (frState.reqs.some(x => x.uid === who.uid)) { await frAccept(who.uid); frCodeIn = ''; return; }   // they asked me already
+    try {
+      await fsRest('POST', ':commit', { writes: [{ update: { name: fsDocPath('reqs/' + who.uid + '/in/' + fbUser.uid), fields: fsFields({ name: profileName() || '', pic: await frPic(), code: c, at: Date.now() }) }, currentDocument: { exists: false } }] });
+    } catch (e) { if (!/firestore (400|403|409)/.test(String(e.message))) throw e; }   // sent before: it is still waiting
+    frOut = frOut.filter(x => x.uid !== who.uid).concat([{ uid: who.uid, name: who.name || '', pic: who.pic || '', at: Date.now() }]);
+    frCodeIn = ''; frSave(); toast(th ? '✓ ส่งคำขอแล้ว' : '✓ Request sent'); showPage('friends');
+  } catch (e) { toast(th ? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t send. Try again.'); }
+}
+async function frAccept(uid) {
+  const th = curLang() === 'th', me = fbUser.uid, at = Date.now();
+  try {
+    await frEnsureCode();
+    await fsRest('POST', ':commit', { writes: [
+      { update: { name: fsDocPath('fr/' + me + '/f/' + uid), fields: fsFields({ at }) } },
+      { update: { name: fsDocPath('fr/' + uid + '/f/' + me), fields: fsFields({ at }) } },
+      { delete: fsDocPath('reqs/' + me + '/in/' + uid) }] });
+    if (frOut.some(x => x.uid === uid)) fsRest('DELETE', 'reqs/' + uid + '/in/' + me).catch(() => {});
+    const r = frState.reqs.find(x => x.uid === uid) || { uid };
+    frState.reqs = frState.reqs.filter(x => x.uid !== uid);
+    frOut = frOut.filter(x => x.uid !== uid);
+    frState.list = frState.list.concat([{ uid, name: r.name || '', pic: r.pic || '', pp: '' }]);
+    frSave(); toast(th ? '✓ เป็นเพื่อนกันแล้ว' : '✓ You’re now friends'); render();
+    frRefresh(true);
+  } catch (e) { toast(th ? 'ยอมรับไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t accept. Try again.'); }
+}
+async function frDecline(uid) {
+  try { await fsRest('DELETE', 'reqs/' + fbUser.uid + '/in/' + uid); } catch (e) { toast(curLang() === 'th' ? 'ลบไม่สำเร็จ' : 'Couldn’t remove it'); return; }
+  frState.reqs = frState.reqs.filter(x => x.uid !== uid); frSave(); render();
+}
+async function frCancel(uid) {
+  try { await fsRest('DELETE', 'reqs/' + uid + '/in/' + fbUser.uid); } catch (e) { toast(curLang() === 'th' ? 'ยกเลิกไม่สำเร็จ' : 'Couldn’t cancel'); return; }
+  frOut = frOut.filter(x => x.uid !== uid); frSave(); render();
+}
+async function frRemove(uid) {
+  const th = curLang() === 'th', f = frState.list.find(x => x.uid === uid) || {};
+  const r = await askAlert(th ? 'ลบ ' + (f.name || 'เพื่อน') + ' ออกจากเพื่อน?' : 'Remove ' + (f.name || 'this friend') + '?', th ? 'คุณทั้งสองจะไม่เห็นข้อมูลของกันและกันอีก' : 'You will no longer see each other’s details.',
+    [{ id: 'del', title: th ? 'ลบ' : 'Remove', style: 'destructive' }, { id: 'no', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (r !== 'del') return;
+  try {
+    await fsRest('POST', ':commit', { writes: [{ delete: fsDocPath('fr/' + fbUser.uid + '/f/' + uid) }, { delete: fsDocPath('fr/' + uid + '/f/' + fbUser.uid) }] });
+  } catch (e) { toast(th ? 'ลบไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t remove. Try again.'); return; }
+  frState.list = frState.list.filter(x => x.uid !== uid); frSave(); showPage('friends');
+}
+async function frShare() {
+  const th = curLang() === 'th', c = frMine(); if (!c) return;
+  const text = (th ? 'แอดเพื่อนกับฉันใน Lemoney ด้วยโค้ด ' : 'Add me as a friend on Lemoney with the code ') + frFmt(c);
+  try { if (navigator.share) { await navigator.share({ text, url: FR_LINK + c }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + ' ' + FR_LINK + c); toast(th ? '✓ คัดลอกลิงก์แล้ว' : '✓ Link copied'); } catch (e) { toast(frFmt(c)); }
+}
+const frQR = data => { try { if (typeof window.qrcode !== 'function') return ''; const q = window.qrcode(0, 'M'); q.addData(data, 'Byte'); q.make(); return q.createDataURL(8, 2); } catch (e) { return ''; } };
+const frRow = (x, extra) => Object.assign({ type: 'row', title: x.name || (curLang() === 'th' ? 'ไม่มีชื่อ' : 'No name') }, x.pic ? { logo: x.pic } : { icon: String(x.name || '?').trim().slice(0, 1).toUpperCase() || '?' }, extra || {});
+const frSignIn = th => [{ rows: [{ type: 'empty', text: th ? 'เข้าสู่ระบบก่อน ถึงจะแอดเพื่อนได้' : 'Sign in to add friends', mascot: 'wonder' }, { type: 'button', id: 'fsignin', title: th ? 'เข้าสู่ระบบ' : 'Sign in', glass: true }] }];
+function friendsModel(colors) {
+  const th = curLang() === 'th';
+  if (!fbUser) return { page: 'friends', colors, sections: frSignIn(th) };
+  const secs = [];
+  secs.push({ header: { title: th ? 'เพื่อน' : 'Friends', action: { id: 'fadd', title: th ? '+ แอดเพื่อน' : '+ Add' } },
+    footer: frState.list.length ? (th ? 'เพื่อนเห็นแค่ชื่อ รูป และเบอร์พร้อมเพย์ของคุณ' : 'Friends see only your name, photo and PromptPay number.') : '',
+    rows: frState.list.length ? frState.list.map(x => frRow(x, { id: 'f:' + x.uid, tap: true, sub: x.pp ? (th ? 'พร้อมเพย์ ' : 'PromptPay ') + '•••' + String(x.pp).slice(-4) : '', chevron: 'right' }))
+      : [{ type: 'empty', text: th ? 'ยังไม่มีเพื่อน กด + แอดเพื่อน แล้วส่งโค้ดของคุณให้เพื่อน' : 'No friends yet. Tap + Add and send your code to a friend.', mascot: 'wave' }] });
+  if (frOut.length) secs.push({ header: { title: th ? 'รอเพื่อนตอบรับ' : 'Waiting for a reply' },
+    rows: frOut.map(x => frRow(x, { id: 'fo:' + x.uid, sub: th ? 'ส่งคำขอแล้ว' : 'Request sent', button: { id: 'fx:' + x.uid, title: th ? 'ยกเลิก' : 'Cancel' } })) });
+  return { page: 'friends', colors, sections: secs };
+}
+function faddModel(colors) {
+  const th = curLang() === 'th';
+  if (!fbUser) return { page: 'fadd', colors, sections: frSignIn(th) };
+  const c = frMine(), secs = [];
+  if (c) secs.push({ header: { title: th ? 'โค้ดของคุณ' : 'Your code' }, footer: th ? 'ให้เพื่อนสแกน QR ด้วยกล้องมือถือ หรือพิมพ์โค้ดนี้ในหน้าแอดเพื่อน' : 'Your friend scans the QR with their phone camera, or types this code on their Add friend page.',
+    rows: [{ type: 'photo', id: 'fqr', photo: frQR(FR_LINK + c), fit: true }, { type: 'row', id: 'fcode', title: frFmt(c), button: { id: 'fshare', title: th ? 'แชร์' : 'Share' } }] });
+  else secs.push({ rows: [{ type: 'empty', text: th ? 'กำลังสร้างโค้ดของคุณ…' : 'Making your code…', mascot: 'wonder' }] });
+  secs.push({ header: { title: th ? 'แอดเพื่อนด้วยโค้ด' : 'Add with a code' }, rows: [{ type: 'field', id: 'fcodein', left: true, kbd: 'text', value: frCodeIn, placeholder: th ? 'เช่น ABCD-2345' : 'e.g. ABCD-2345' }] });
+  secs.push({ footer: th ? 'เมื่อเพื่อนกดยอมรับ คุณทั้งสองจะเห็นชื่อ รูป และเบอร์พร้อมเพย์ของกันและกัน ไม่เห็นรายการหรือยอดเงินของกัน' : 'Once they accept, you both see each other’s name, photo and PromptPay number. Never your entries or balances.',
+    rows: [{ type: 'button', id: 'fsend', title: th ? 'ส่งคำขอเป็นเพื่อน' : 'Send friend request', glass: true }] });
+  return { page: 'fadd', colors, sections: secs };
+}
+function friendModel(colors) {
+  const th = curLang() === 'th', f = frState.list.find(x => x.uid === frSel);
+  if (!f) return { page: 'friend', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ไม่พบเพื่อนคนนี้' : 'Friend not found' }] }] };
+  const secs = [{ rows: [{ type: 'avatar', id: 'favatar', photo: f.pic || '', name: f.name || '' }] }];
+  const pl = f.pp ? ppPayload(f.pp) : '';
+  if (pl) secs.push({ header: { title: th ? 'พร้อมเพย์' : 'PromptPay' }, footer: th ? 'สแกนจากแอปธนาคารเพื่อโอนให้เพื่อน' : 'Scan it from a banking app to pay your friend.',
+    rows: [{ type: 'photo', id: 'fpp', photo: frQR(pl), fit: true }, { type: 'row', title: th ? 'เบอร์พร้อมเพย์' : 'PromptPay number', value: '•••' + String(f.pp).slice(-4), vk: 'muted', light: true }] });
+  else secs.push({ rows: [{ type: 'note', text: th ? 'เพื่อนยังไม่ได้ใส่เบอร์พร้อมเพย์' : 'Your friend hasn’t added a PromptPay number yet.' }] });
+  secs.push({ rows: [{ type: 'button', id: 'fdel', title: th ? 'ลบเพื่อน' : 'Remove friend', style: 'danger', glass: true }] });
+  return { page: 'friend', colors, sections: secs };
+}
+function notifsModel(colors) {
+  const th = curLang() === 'th';
+  if (!fbUser) return { page: 'notifs', colors, sections: frSignIn(th) };
+  if (!frState.reqs.length) return { page: 'notifs', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ยังไม่มีแจ้งเตือน' : 'Nothing new', mascot: 'sleepy' }] }] };
+  return { page: 'notifs', colors, sections: [{ header: { title: th ? 'คำขอเป็นเพื่อน' : 'Friend requests' }, footer: th ? 'แตะที่ชื่อเพื่อปฏิเสธ' : 'Tap a name to decline.',
+    rows: frState.reqs.map(x => frRow(x, { id: 'fr:' + x.uid, tap: true, sub: th ? 'อยากเป็นเพื่อนกับคุณ' : 'wants to be your friend', button: { id: 'fa:' + x.uid, title: th ? 'ยอมรับ' : 'Accept' } })) }] };
+}
+function friendsScreen(colors) {
+  if (ui.page === 'friends') return friendsModel(colors);
+  if (ui.page === 'fadd') return faddModel(colors);
+  if (ui.page === 'friend') return friendModel(colors);
+  return notifsModel(colors);
+}
+function openFriendsPage(name) {
+  if (name === 'fadd' && fbUser && !frMine()) frEnsureCode().then(() => render()).catch(() => toast(curLang() === 'th' ? 'สร้างโค้ดไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t make your code. Try again.'));
+  if (fbUser) { frRefresh(true); frPublish().catch(() => {}); }
+  showPage(name);
+}
+async function friendsAction(kind, v) {
+  const o = (v && typeof v === 'object') ? v : {}, s = String(typeof v === 'string' ? v : o.id || '');
+  if (kind === 'field' && o.id === 'fcodein') { frCodeIn = String(o.v || ''); return; }
+  if (kind === 'action' && v === 'fadd') { openFriendsPage('fadd'); return; }
+  if (kind === 'button') {
+    if (s === 'fsignin') { openSettings('account'); return; }
+    if (s === 'fsend') { frSend(); return; }
+    if (s === 'fshare') { frShare(); return; }
+    if (s === 'fdel') { frRemove(frSel); return; }
+    if (s.indexOf('fa:') === 0) { frAccept(s.slice(3)); return; }
+    if (s.indexOf('fx:') === 0) { frCancel(s.slice(3)); return; }
+  }
+  if (kind === 'row') {
+    if (s.indexOf('f:') === 0) { frSel = s.slice(2); showPage('friend'); return; }
+    if (s.indexOf('fr:') === 0) {
+      const uid = s.slice(3), x = frState.reqs.find(r => r.uid === uid) || {}, th = curLang() === 'th';
+      const r = await askAlert(x.name || (th ? 'คำขอเป็นเพื่อน' : 'Friend request'), th ? 'อยากเป็นเพื่อนกับคุณ' : 'wants to be your friend',
+        [{ id: 'ok', title: th ? 'ยอมรับ' : 'Accept' }, { id: 'no', title: th ? 'ปฏิเสธ' : 'Decline', style: 'destructive' }, { id: 'x', title: th ? 'ไว้ก่อน' : 'Not now', style: 'cancel' }]);
+      if (r === 'ok') frAccept(uid); else if (r === 'no') frDecline(uid);
+    }
+  }
 }
 
 const alertWaiters = {};
@@ -5701,6 +5959,7 @@ window.__chrome = {
   alertResult(token, id) { const r = alertWaiters[token]; delete alertWaiters[token]; if (r) r(id); },
   act(name) {
     if (name === 'recent') ui.page === 'recent' ? goBack() : showPage('recent');
+    else if (name === 'friends' || name === 'notifs') ui.page === name ? goBack() : openFriendsPage(name);
     else if (name === 'back') goBack();
     else if (name === 'settings') $('#settingsBtn').click();
     else if (name === 'sheet') sheetAction();
@@ -5770,8 +6029,8 @@ window.__chrome = {
 };
 
 /* ================= navigation / render ================= */
-const TITLES = { home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
+const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
+const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
   if (prevPage === 'import' && name !== 'import') { meowUI = null; meowPending = null; }      // leaving the import review = cancel
@@ -5816,6 +6075,7 @@ function render() {
   else if (ui.page === 'txn') { if (!txById(ui.txn)) { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; } }
   else if (ui.page === 'person') { if (!peopleStat().some(x => x.key === ui.person)) { showPage('debts'); return; } }
   else if (ui.page === 'settings') { /* static form, filled by openSettings */ }
+  else if (FR_PAGES[ui.page]) { /* drawn by webui.js from friendsScreen() */ }
   else renderSummary();
   renderDue();
   if (!hasBackend()) setSync('unset');
@@ -5913,6 +6173,7 @@ const goBack = () => {
   if (ui.page === 'settings' && ui.viaProfile) { ui.viaProfile = false; showPage('profile'); return; }
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   if (ui.page === 'import') { meowAction('button', 'mj:cancel'); return; }
+  if (ui.page === 'fadd' || ui.page === 'friend') { showPage('friends'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOSN ? 'home' : 'entry'));
 };

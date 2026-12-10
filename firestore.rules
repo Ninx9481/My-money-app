@@ -33,6 +33,59 @@ service cloud.firestore {
       allow update, delete: if request.auth != null && resource.data.owner == request.auth.uid;
     }
 
+    // ---------- friends ----------
+    // Only a name, a small photo and a PromptPay number are ever shared, and only with friends. Entries, balances and
+    // settings stay in users/{uid}, which only the owner can open.
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function frDoc(a, b) { return /databases/$(database)/documents/fr/$(a)/f/$(b); }
+    function reqDoc(to, from) { return /databases/$(database)/documents/reqs/$(to)/in/$(from); }
+    function card(d) {
+      return d.name is string && d.name.size() <= 60
+        && (!('pic' in d) || (d.pic is string && d.pic.size() <= 40000))
+        && (!('pp' in d) || (d.pp is string && d.pp.size() <= 20));
+    }
+
+    // a friend code: anyone signed in who has the code can open it (to send a request); nobody can list them
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && code.matches('^[A-Z2-9]{8}$')
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'pic']) && request.resource.data.uid == me() && card(request.resource.data);
+      allow update: if signedIn() && resource.data.uid == me()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'pic']) && request.resource.data.uid == me() && card(request.resource.data);
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // what friends see of a person: readable by the person and by their friends only
+    match /profiles/{uid} {
+      allow get: if signedIn() && (me() == uid || exists(frDoc(uid, me())));
+      allow list: if false;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['name', 'pic', 'pp', 'at']) && card(request.resource.data);
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // a friend request from {from} to {to}: only the two of them can see or remove it. Sending one needs the other
+    // person's code (so a request can't be sent to someone whose code you don't have)
+    match /reqs/{to}/in/{from} {
+      allow read, delete: if signedIn() && (me() == to || me() == from);
+      allow create: if signedIn() && me() == from && from != to
+        && request.resource.data.keys().hasOnly(['name', 'pic', 'code', 'at']) && card(request.resource.data)
+        && request.resource.data.code is string && request.resource.data.code.matches('^[A-Z2-9]{8}$')
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == to;
+    }
+
+    // {uid}'s friend list. A pair (fr/A/f/B and fr/B/f/A) is written by the one accepting a request, so a friendship
+    // needs a request from the other side; either friend can end it (both documents go)
+    match /fr/{uid}/f/{fid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['at'])
+        && ((me() == uid && exists(reqDoc(uid, fid)))
+          || (me() == fid && exists(reqDoc(fid, uid))));
+      allow delete: if signedIn() && (me() == uid || me() == fid);
+    }
+
     // usage, one document per person: counts and dates only (no amounts, notes or names)
     // the person writes their own; only the admin reads them
     match /act/{uid} {
