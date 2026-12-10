@@ -798,8 +798,8 @@ function periodOf(range, anchor) {
     return { s: ymd(start), e: ymd(addDays(start, 6)), start };
   }
   if (range === 'month') {
-    const y = anchor.getFullYear(), m = anchor.getMonth();
-    return { s: ymd(new Date(y, m, 1)), e: ymd(new Date(y, m + 1, 0)), y, m };
+    const k = cycKey(ymd(anchor)), r = cycRange(k);
+    return { s: r.s, e: r.e, y: Number(k.slice(0, 4)), m: Number(k.slice(5, 7)) - 1 };
   }
   const y = anchor.getFullYear();
   return { s: `${y}-01-01`, e: `${y}-12-31`, y };
@@ -812,7 +812,11 @@ function periodLabel(range, p) {
     const left = a.getMonth() === b.getMonth() ? String(a.getDate()) : F_DM.format(a);
     return `${left} – ${F_DM.format(b)} ${F_Y.format(b)}`;
   }
-  if (range === 'month') return F_MONTH.format(new Date(p.y, p.m, 1));
+  if (range === 'month') {
+    if (monthStart() <= 1) return F_MONTH.format(new Date(p.y, p.m, 1));
+    const mn = F_M.format(new Date(p.y, p.m, 1)) + ' ' + p.y;   // a payday cycle: "รอบ ธ.ค. 2026 · 25 พ.ย.–24 ธ.ค."
+    return (curLang() === 'th' ? 'รอบ ' + mn : mn + ' cycle') + ' · ' + F_DM.format(parseYmd(p.s)) + '–' + F_DM.format(parseYmd(p.e));
+  }
   return String(p.y);
 }
 
@@ -822,7 +826,7 @@ function shiftAnchor(dir) {
   if (dir > 0 && isCurrent(periodOf(ui.range, a))) return;   // no peeking into the future
   if (ui.range === 'day') ui.anchor = addDays(a, dir);
   else if (ui.range === 'week') ui.anchor = addDays(a, 7 * dir);
-  else if (ui.range === 'month') ui.anchor = new Date(a.getFullYear(), a.getMonth() + dir, 1);
+  else if (ui.range === 'month') { const k = cycShift(cycKey(ymd(a)), dir); ui.anchor = parseYmd(cycRange(k).e); }
   else ui.anchor = new Date(a.getFullYear() + dir, a.getMonth(), Math.min(a.getDate(), 28));
 }
 
@@ -860,9 +864,28 @@ function hbRow(name, v, max, cls) {
 }
 
 /* ---- monthly budget (plus one optional weekly limit for all spending: settings.budgets.week) ---- */
+/* Month cycle: settings.budgets.start = the day a month starts (payday), 1–31. A cycle is named after the month it ends in:
+   with 25, "December" is 25 Nov – 24 Dec. A start past a short month's last day uses that last day. With 1 every cycle is a calendar month. */
+const monthStart = () => { const n = Math.round(Number((settings.budgets || {}).start) || 1); return n >= 1 && n <= 31 ? n : 1; };
+const dimOf = (y, m) => new Date(y, m + 1, 0).getDate();
+function cycKey(ds) {
+  const S = monthStart(); ds = String(ds || '');
+  if (S <= 1) return ds.slice(0, 7);
+  const y = Number(ds.slice(0, 4)), m = Number(ds.slice(5, 7)) - 1, d = Number(ds.slice(8, 10));
+  if (d < Math.min(S, dimOf(y, m))) return ds.slice(0, 7);
+  const n = new Date(y, m + 1, 1); return n.getFullYear() + '-' + pad(n.getMonth() + 1);
+}
+function cycRange(key) {
+  const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7)) - 1, S = monthStart();
+  if (S <= 1) return { s: ymd(new Date(y, m, 1)), e: ymd(new Date(y, m + 1, 0)) };
+  const p = new Date(y, m - 1, 1), py = p.getFullYear(), pm = p.getMonth();
+  return { s: ymd(new Date(py, pm, Math.min(S, dimOf(py, pm)))), e: ymd(addDays(new Date(y, m, Math.min(S, dimOf(y, m))), -1)) };
+}
+const cycShift = (key, n) => { const d = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+window.LMCYCLE = () => { const k = cycKey(todayStr()); return Object.assign({ key: k, start: monthStart() }, cycRange(k)); };
 function budgets() {
   const b = settings.budgets || {};
-  return { total: Number(b.total) || 0, week: Number(b.week) || 0, cats: (b.cats && typeof b.cats === 'object') ? b.cats : {}, roll: (b.roll && typeof b.roll === 'object') ? b.roll : {} };
+  return { total: Number(b.total) || 0, week: Number(b.week) || 0, start: monthStart(), cats: (b.cats && typeof b.cats === 'object') ? b.cats : {}, roll: (b.roll && typeof b.roll === 'object') ? b.roll : {} };
 }
 /* Rollover: for a category (or '__total__') with the carry-over switch on, what is left of its limit — or the overspend, as a negative —
    moves into the next month. settings.budgets.roll[key] = the month it was switched on ('YYYY-MM'); the carry is replayed month by month from there
@@ -875,7 +898,7 @@ const xp = list => list.flatMap(t => isSplit(t) ? t.splits.map(p => Object.assig
 function pushSettings() { saveSettingsLocal(); queue = queue.filter(o => o.op !== 'saveSettings'); queue.push({ op: 'saveSettings', settings }); saveQueue(); }
 const budKeyOf = t => t.travel ? TRAVEL : (tn(t.category) || NONE);
 function budSpent(key, ym) {
-  return xp(tx).reduce((s, t) => (t.type === 'expense' && String(t.date).startsWith(ym) && (key === '__total__' || budKeyOf(t) === key)) ? s + t.amount : s, 0);
+  return xp(tx).reduce((s, t) => (t.type === 'expense' && cycKey(t.date) === ym && (key === '__total__' || budKeyOf(t) === key)) ? s + t.amount : s, 0);
 }
 function budCarry(key, ym, b) {
   b = b || budgets();
@@ -893,9 +916,9 @@ function budCarry(key, ym, b) {
 /* ---- budget alert: once per level (80% / 100%) per month, for a category or the total ---- */
 function budgetAlert(t) {
   const b = budgets(); if (!b.total && !Object.keys(b.cats).length) return;
-  const month = String(t.date || '').slice(0, 7); if (!month) return;
+  const month = t.date ? cycKey(t.date) : ''; if (!month) return;
   const key = t.travel ? TRAVEL : (tn(t.category) || NONE);
-  const spentIn = pick => xp(tx).filter(x => x.type === 'expense' && String(x.date).slice(0, 7) === month && pick(x)).reduce((s, x) => s + x.amount, 0);
+  const spentIn = pick => xp(tx).filter(x => x.type === 'expense' && cycKey(x.date) === month && pick(x)).reduce((s, x) => s + x.amount, 0);
   const items = [];
   const check = (id, name, budget, spent) => {
     if (!(budget > 0)) return;
@@ -1364,7 +1387,9 @@ function commitBudget() {
   });
   const roll = {}, rd = ui.budRoll || budgets().roll;
   Object.keys(rd).forEach(k => { if (k === '__total__' ? total > 0 : cats[k] > 0) roll[k] = rd[k]; });
-  settings = Object.assign({}, settings, { budgets: { total, week, cats, roll } });
+  const sd = ui.budDraft && '__start__' in ui.budDraft ? Math.round(parseAmount(ui.budDraft.__start__)) : monthStart();
+  const start = sd >= 1 && sd <= 31 ? sd : 1;
+  settings = Object.assign({}, settings, { budgets: { total, week, cats, roll, start } });
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
   queue.push({ op: 'saveSettings', settings });
@@ -1383,9 +1408,9 @@ function chartData(p, inc, exp) {
     }) };
   }
   if (ui.range === 'month') {
-    const nd = new Date(p.y, p.m + 1, 0).getDate();
+    const s0 = parseYmd(p.s), nd = Math.round((parseYmd(p.e) - s0) / 864e5) + 1;
     return { title: 'Daily this month', buckets: Array.from({ length: nd }, (_, i) => {
-      const d = new Date(p.y, p.m, i + 1), k = ymd(d), n = i + 1;
+      const d = addDays(s0, i), k = ymd(d), n = d.getDate();
       return { label: n === 1 || n % 5 === 0 ? String(n) : '', full: F_FULL.format(d), cur: k === t,
         e: sum(exp.filter(x => x.date === k)), i: sum(inc.filter(x => x.date === k)) };
     }) };
@@ -1395,7 +1420,7 @@ function chartData(p, inc, exp) {
     const now = new Date();
     return { label: F_M.format(new Date(p.y, m, 1)), full: F_M.format(new Date(p.y, m, 1)) + ' ' + p.y,
       cur: now.getFullYear() === p.y && now.getMonth() === m,
-      e: sum(exp.filter(x => x.date.startsWith(pre))), i: sum(inc.filter(x => x.date.startsWith(pre))) };
+      e: sum(exp.filter(x => cycKey(x.date) === pre)), i: sum(inc.filter(x => cycKey(x.date) === pre)) };
   }) };
 }
 
@@ -1468,7 +1493,7 @@ function renderSummary() {
     let any = false;
     for (let m = 0; m < 12; m++) {
       const pre = `${p.y}-${pad(m + 1)}`;
-      const mi = sum(inc.filter(x => x.date.startsWith(pre))), me = sum(exp.filter(x => x.date.startsWith(pre)));
+      const mi = sum(inc.filter(x => cycKey(x.date) === pre)), me = sum(exp.filter(x => cycKey(x.date) === pre));
       if (!mi && !me) continue;
       any = true;
       html += `<div class="mrow"><span>${esc(F_M.format(new Date(p.y, m, 1)))}</span><span class="i">${money(mi)}</span><span class="e">${money(me)}</span><span>${money(mi - me)}</span></div>`;
@@ -3295,7 +3320,7 @@ function daySections(list, all) {
 /* ---- vs previous period (same days so far, or the whole period) ---- */
 function prevPeriod(range, p) {
   if (range === 'week') { const a = addDays(parseYmd(p.s), -7); return { s: ymd(a), e: ymd(addDays(a, 6)) }; }
-  if (range === 'month') { const a = new Date(p.y, p.m - 1, 1); return { s: ymd(a), e: ymd(new Date(a.getFullYear(), a.getMonth() + 1, 0)) }; }
+  if (range === 'month') return cycRange(cycShift(p.y + '-' + pad(p.m + 1), -1));
   if (range === 'year') return { s: `${p.y - 1}-01-01`, e: `${p.y - 1}-12-31` };
   return null;
 }
@@ -3389,10 +3414,11 @@ function summaryModel(colors) {
   /* cash flow: the last 6 months, income against expenses */
   if (ui.range === 'week' || ui.range === 'month') {
     const th = curLang() === 'th', now = new Date();
-    const ms = Array.from({ length: 6 }, (_, k) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + k, 1); return { d, pre: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, cur: k === 5 }; });
+    const ck = cycKey(ymd(now));
+    const ms = Array.from({ length: 6 }, (_, k) => { const pre = cycShift(ck, k - 5); return { d: new Date(Number(pre.slice(0, 4)), Number(pre.slice(5, 7)) - 1, 1), pre, cur: k === 5 }; });
     ms.forEach(m => {
-      m.i = sum(tx.filter(t => t.type === 'income' && t.date.startsWith(m.pre)));
-      m.e = sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(m.pre)));
+      m.i = sum(tx.filter(t => t.type === 'income' && cycKey(t.date) === m.pre));
+      m.e = sum(tx.filter(t => t.type === 'expense' && cycKey(t.date) === m.pre));
       m.net = r2(m.i - m.e);
     });
     if (ms.some(m => m.i || m.e)) {
@@ -3409,10 +3435,10 @@ function summaryModel(colors) {
     const rows = [], tot = { i: 0, e: 0 };
     for (let m = 0; m < 12; m++) {
       const pre = p.y + '-' + pad(m + 1), d = new Date(p.y, m, 1);
-      if (pre > todayStr().slice(0, 7)) break;
-      const i = sum(inc.filter(t => t.date.startsWith(pre))), e = sum(exp.filter(t => t.date.startsWith(pre)));
+      if (pre > cycKey(todayStr())) break;
+      const i = sum(inc.filter(t => cycKey(t.date) === pre)), e = sum(exp.filter(t => cycKey(t.date) === pre));
       tot.i += i; tot.e += e;
-      rows.push({ cells: [F_M.format(d), kb(i), kb(e), kb(i - e), i > 0 ? Math.round((i - e) / i * 100) + '%' : '–'], k: pre === todayStr().slice(0, 7) ? 'cur' : (i - e < 0 ? 'neg' : ''), id: 'ym:' + pre });
+      rows.push({ cells: [F_M.format(d), kb(i), kb(e), kb(i - e), i > 0 ? Math.round((i - e) / i * 100) + '%' : '–'], k: pre === cycKey(todayStr()) ? 'cur' : (i - e < 0 ? 'neg' : ''), id: 'ym:' + pre });
     }
     if (rows.length && (tot.i || tot.e)) {
       rows.push({ cells: ['Total', kb(tot.i), kb(tot.e), kb(tot.i - tot.e), tot.i > 0 ? Math.round((tot.i - tot.e) / tot.i * 100) + '%' : '–'], k: 'tot' });
@@ -3428,7 +3454,7 @@ function summaryModel(colors) {
     if (parts.length) { const tot = sum(xp(exp)); secs.push({ header: { title: 'By group' }, footer: Object.keys(settings.catGroups || {}).length ? '' : 'Every category starts in Everyday. Set the groups in Settings → Category groups.',
       rows: [{ type: 'stack', parts: compParts(parts, tot).map(q => ({ n: q.name, v: baht(q.v), pct: q.pct, c: q.other ? -1 : q.ci, f: q.v })) }] }); }
     const rows = [];
-    const prev = [1, 2, 3].map(k => { const d = new Date(p.y, p.m - k, 1), pre = d.getFullYear() + '-' + pad(d.getMonth() + 1); return sum(tx.filter(t => t.type === 'expense' && t.date.startsWith(pre))); }).filter(v => v > 0);
+    const prev = [1, 2, 3].map(k => { const pre = cycShift(p.y + '-' + pad(p.m + 1), -k); return sum(tx.filter(t => t.type === 'expense' && cycKey(t.date) === pre)); }).filter(v => v > 0);
     if (prev.length) {
       const avg = prev.reduce((a, v) => a + v, 0) / prev.length;
       rows.push({ type: 'row', title: cur ? 'So far, against a usual month' : 'Against a usual month', sub: 'Usual month ' + baht(Math.round(avg)) + ' (average of ' + prev.length + (prev.length === 1 ? ' month before)' : ' months before)'),
@@ -3454,8 +3480,9 @@ function summaryModel(colors) {
     if (ui.budEdit) {
       const draftOf = (key, val) => key in ui.budDraft ? ui.budDraft[key] : (val ? String(val) : '');
       const field = (label, key, val) => ({ type: 'field', id: 'bud:' + key, title: label, kbd: 'decimal', value: draftOf(key, val), placeholder: 'No limit' });
-      secs.push({ header: head, footer: 'Limits in baht. Leave a field empty for no limit. The weekly limit is for all spending, and Home shows how much you can still spend today.',
-        rows: [field('Monthly total (all spending)', '__total__', b.total), field('Weekly total (all spending)', '__week__', b.week)].concat(budgetNames().map(n => field(n, n, b.cats[n]))) });
+      secs.push({ header: head, footer: 'Limits in baht. Leave a field empty for no limit. The weekly limit is for all spending, and Home shows how much you can still spend today. Month starts on day: set your payday (e.g. 25) and each month runs 25 → 24, named after the month it ends in.',
+        rows: [field('Monthly total (all spending)', '__total__', b.total), field('Weekly total (all spending)', '__week__', b.week),
+          Object.assign(field('Month starts on day', '__start__', b.start > 1 ? b.start : ''), { placeholder: '1', kbd: 'number' })].concat(budgetNames().map(n => field(n, n, b.cats[n]))) });
       const th0 = curLang() === 'th', rd = ui.budRoll || b.roll;
       const limited = ['__total__'].concat(budgetNames()).filter(k => parseAmount(draftOf(k, k === '__total__' ? b.total : b.cats[k])) > 0);
       if (limited.length) secs.push({ header: { title: th0 ? 'ยกยอดไปเดือนถัดไป' : 'Carry over' },
@@ -3526,7 +3553,7 @@ function summaryModel(colors) {
       const rows = [];
       for (let m = 0; m < 12; m++) {
         const pre = `${p.y}-${pad(m + 1)}`;
-        const mi = sum(inc.filter(x => x.date.startsWith(pre))), me = sum(exp.filter(x => x.date.startsWith(pre)));
+        const mi = sum(inc.filter(x => cycKey(x.date) === pre)), me = sum(exp.filter(x => cycKey(x.date) === pre));
         if (!mi && !me) continue;
         rows.push({ type: 'row', title: F_M.format(new Date(p.y, m, 1)), sub: 'Income ' + baht(mi) + ' · Expenses ' + baht(me), value: baht(mi - me), vk: (mi - me) < 0 ? 'neg' : '' });
       }
@@ -5176,7 +5203,7 @@ function screenAction(kind, v) {
     else if (String(o.id).startsWith('broll:')) {      // Set budget › Carry over: kept as a draft until "Done"
       const k = String(o.id).slice(6);
       ui.budRoll = Object.assign({}, ui.budRoll || budgets().roll);
-      if (o.on) ui.budRoll[k] = ui.budRoll[k] || ymd(new Date()).slice(0, 7); else delete ui.budRoll[k];
+      if (o.on) ui.budRoll[k] = ui.budRoll[k] || cycKey(todayStr()); else delete ui.budRoll[k];
     }
   }
   pushChrome();
