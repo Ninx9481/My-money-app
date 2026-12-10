@@ -1345,12 +1345,16 @@
     // payday (or month end) countdown, and what can still go out each day until then
     const FC = typeof window.LMFORECAST === 'function' ? window.LMFORECAST() : null;
     let cdEl = null;
-    if (FC) {
-      const n = FC.payday ? FC.toNext : FC.toNext - 1;
+    // only in the last 7 days of the month (or before payday)
+    const cdN = FC ? (FC.payday ? FC.toNext : FC.toNext - 1) : 99;
+    if (FC && cdN <= 7) {
+      const n = cdN;
       const when = FC.payday ? (n <= 1 ? (th ? 'พรุ่งนี้เงินเดือนออก' : 'Payday tomorrow') : th ? 'อีก ' + n + ' วันเงินเดือนออก' : n + ' days to payday')
         : (n <= 0 ? (th ? 'วันนี้วันสุดท้ายของเดือน' : 'Last day of the month') : th ? 'อีก ' + n + ' วันสิ้นเดือน' : n + (n === 1 ? ' day' : ' days') + ' to month end');
       const pd = FC.perDay;
-      cdEl = h('p', { class: 'w-home-cd' + (pd !== null && pd < 0 ? ' neg' : '') }, '💰 ' + when + (pd === null ? '' : pd >= 0 ? (th ? ' · ใช้ได้วันละ ' : ' · ') + B(pd) + (th ? '' : ' a day') : (th ? ' · เกินงบรอบนี้แล้ว ' : ' · over this month’s budget by ') + B(-pd)));
+      // shown inside the balance card, under the account count
+      cdEl = h('span', { class: 'w-bal-cd' + (pd !== null && pd < 0 ? ' neg' : '') }, h('span', { text: '💰 ' + when }),
+        pd === null ? null : h('span', { class: 'pd', text: pd >= 0 ? (th ? 'ใช้ได้วันละ ' : '') + B(pd) + (th ? '' : ' a day') : (th ? 'เกินงบรอบนี้ ' : 'Over budget by ') + B(-pd) }));
     }
 
     // this week, one face per day
@@ -1407,7 +1411,7 @@
     const total = D.bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
     const balCard = h('button', { class: 'w-hc bal', onclick: () => goTab('summary') }, deco(),
       h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
-      h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), h('span', { class: 'mas' }, lemon('sparkle', 96)));
+      h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), cdEl, h('span', { class: 'mas' }, lemon('sparkle', 96)));
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
       list.forEach(x => el.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(10, Math.round(x.v / mx * 100)) + '%' }))); return el; };
@@ -1469,7 +1473,7 @@
     };
     const listEl = dayList(today, 6);
 
-    main.appendChild(h('div', { class: 'w-home' }, g, cdEl, strip,
+    main.appendChild(h('div', { class: 'w-home' }, g, strip,
       h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
       h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
     if (calOpen) calPage();
