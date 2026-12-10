@@ -88,20 +88,22 @@ service cloud.firestore {
 
     // a debt item shared with a friend: their amount, the note, the category and the date. Only the two of them can read it.
     // The sender writes it (a new one only to a friend). The friend can only mark it "not mine" (st: 'no') or say it is paid,
-    // all or part of it (cl: 'p' with camt and cdate), for the sender to confirm; the sender answers by marking it paid or cl: 'r'.
+    // all or part of it (cl: 'p' with camt and cdate; cx: 1 when it is cancelled out against what the sender owes, not paid),
+    // for the sender to confirm; the sender answers by marking it paid or cl: 'r'. ox: 1 marks a part settled by cancelling out.
     function shItem(d) {
-      return d.keys().hasOnly(['from', 'to', 'fname', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'at', 'ed', 'st', 'pt', 'of', 'cl', 'camt', 'cdate'])
+      return d.keys().hasOnly(['from', 'to', 'fname', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'at', 'ed', 'st', 'pt', 'of', 'ox', 'cl', 'camt', 'cdate', 'cx'])
         && d.from is string && d.to is string && d.from != d.to
         && d.kind in ['split', 'lend', 'borrow'] && d.owed is number
         && d.fname is string && d.fname.size() <= 60 && d.what is string && d.what.size() <= 80 && d.cat is string && d.cat.size() <= 40
         && d.date is string && d.date.size() <= 10 && d.pdate is string && d.pdate.size() <= 10
         && d.st in ['open', 'no']
         && (!('pt' in d) || d.pt is number) && (!('of' in d) || (d.of is string && d.of.size() <= 40))
-        && (!('cl' in d) || d.cl in ['', 'p', 'r']) && (!('camt' in d) || d.camt is number) && (!('cdate' in d) || (d.cdate is string && d.cdate.size() <= 10));
+        && (!('cl' in d) || d.cl in ['', 'p', 'r']) && (!('camt' in d) || d.camt is number) && (!('cdate' in d) || (d.cdate is string && d.cdate.size() <= 10))
+        && (!('ox' in d) || d.ox in [0, 1]) && (!('cx' in d) || d.cx in [0, 1]);
     }
     function shClaimOk(d, was) {
-      return (d.get('cl', '') == was.get('cl', '') && d.get('camt', 0) == was.get('camt', 0) && d.get('cdate', '') == was.get('cdate', ''))
-        || (d.cl == 'p' && was.paid == 0 && d.camt is number && d.camt > 0 && (d.camt <= was.owed || d.camt <= -was.owed)
+      return (d.get('cl', '') == was.get('cl', '') && d.get('camt', 0) == was.get('camt', 0) && d.get('cdate', '') == was.get('cdate', '') && d.get('cx', 0) == was.get('cx', 0))
+        || (d.cl == 'p' && was.get('cl', '') != 'p' && was.paid == 0 && d.camt is number && d.camt > 0 && (d.camt <= was.owed || d.camt <= -was.owed)
           && d.cdate is string && d.cdate.size() <= 10);
     }
     match /shared/{id} {
@@ -112,8 +114,9 @@ service cloud.firestore {
           (resource.data.from == me() && request.resource.data.from == me() && request.resource.data.to == resource.data.to
             && request.resource.data.st == resource.data.st && shItem(request.resource.data)
             && request.resource.data.get('camt', 0) == resource.data.get('camt', 0) && request.resource.data.get('cdate', '') == resource.data.get('cdate', '')
+            && request.resource.data.get('cx', 0) == resource.data.get('cx', 0)
             && (request.resource.data.get('cl', '') == resource.data.get('cl', '') || request.resource.data.cl in ['', 'r']))
-        || (resource.data.to == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'cl', 'camt', 'cdate'])
+        || (resource.data.to == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'cl', 'camt', 'cdate', 'cx'])
             && (request.resource.data.st == resource.data.st || request.resource.data.st == 'no') && shItem(request.resource.data)
             && shClaimOk(request.resource.data, resource.data)));
       allow delete: if signedIn() && resource.data.from == me();

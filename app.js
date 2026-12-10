@@ -3867,7 +3867,7 @@ function debtLabel(e) {
   return 'Entry';
 }
 const itemTitle = e => e.what || debtLabel(e);
-const itemSub = e => [e.of ? (curLang() === 'th' ? 'จ่ายบางส่วน' : 'Part paid back') : e.what ? debtLabel(e) : '', e.with && e.with.length ? 'with ' + e.with.join(', ') : '', e.acct === CASH_KEY ? 'Cash' : tn(e.acct),
+const itemSub = e => [e.ox ? (curLang() === 'th' ? 'หักลบกัน' : 'Cancelled out') : e.of ? (curLang() === 'th' ? 'จ่ายบางส่วน' : 'Part paid back') : e.what ? debtLabel(e) : '', e.with && e.with.length ? 'with ' + e.with.join(', ') : '', e.acct === CASH_KEY ? 'Cash' : tn(e.acct),
   !e.paid && e.pt ? (curLang() === 'th' ? 'จ่ายแล้ว ' + baht(e.pt) + ' จาก ' + baht(e.pt + Math.abs(e.owed)) : baht(e.pt) + ' of ' + baht(e.pt + Math.abs(e.owed)) + ' paid') : '', shTag(e)].filter(Boolean).join(' · ');
 // where a friend item stands: sent / not sent / declined, or (sent to you) from whom
 function shTag(e) {
@@ -3875,11 +3875,13 @@ function shTag(e) {
   const th = curLang() === 'th';
   const who = frName(e.fuid) || e.person;
   if (e.inbox) return (th ? '👥 จาก ' : '👥 from ') + who + (e.ed ? (th ? ' · แก้ไขแล้ว' : ' · edited') : '') + (e.rec ? (th ? ' · บันทึกแล้ว' : ' · recorded') : '')
-    + (e.paid ? '' : e.cl === 'p' ? (th ? ' · รอ ' + who + ' ยืนยัน' : ' · waiting for ' + who) : e.cl === 'r' ? (th ? ' · ' + who + ' ยังไม่ได้รับ' : ' · ' + who + ' hasn’t got it') : '');
-  if (!e.fs) return th ? 'ยังไม่ได้ส่งให้เพื่อน' : 'Not sent to friend';
+    + (e.paid ? '' : e.cl === 'p' ? (e.cx ? (th ? ' · รอ ' + who + ' ยืนยันการหักลบ' : ' · waiting for ' + who + ' to accept cancelling out') : (th ? ' · รอ ' + who + ' ยืนยัน' : ' · waiting for ' + who))
+      : e.cl === 'r' ? (e.cx ? (th ? ' · ' + who + ' ไม่ยอมรับการหักลบ' : ' · ' + who + ' didn’t accept cancelling out') : (th ? ' · ' + who + ' ยังไม่ได้รับ' : ' · ' + who + ' hasn’t got it')) : '');
+  if (!e.paid && shOffIds().has(e.id)) return th ? '👥 รอ ' + who + ' ยืนยันการหักลบ' : '👥 waiting for ' + who + ' to accept cancelling out';
+  if (!e.fs) return e.paid ? '' : (th ? 'ยังไม่ได้ส่งให้เพื่อน' : 'Not sent to friend');
   const r = shR(e.id);
   if (r.st === 'no') return th ? '👥 เพื่อนปฏิเสธ' : '👥 friend declined';
-  if (!e.paid && r.cl === 'p') return (th ? '👥 ' + who + ' บอกว่าจ่ายแล้ว ' : '👥 ' + who + ' says paid ') + baht(r.camt || Math.abs(e.owed));
+  if (!e.paid && r.cl === 'p') return r.cx ? (th ? '👥 ' + who + ' ขอหักลบ ' : '👥 ' + who + ' asks to cancel out ') + baht(r.camt) : (th ? '👥 ' + who + ' บอกว่าจ่ายแล้ว ' : '👥 ' + who + ' says paid ') + baht(r.camt || Math.abs(e.owed));
   return th ? '👥 ส่งให้เพื่อนแล้ว' : '👥 sent';
 }
 const isItem = e => e.kind !== 'pay';   // 'pay' rows only exist from the first version of Debts
@@ -4064,7 +4066,16 @@ function personModel(colors) {
   debtOpen.all = peopleStat().some(x => x.bal);   // keep the Debts page in step, so going back does not cheer twice
   const unpaid = p.entries.filter(e => !e.paid && isItem(e));
   const secs = [{ rows: [{ type: 'hero', mas: p.bal === 0 ? 'love' : (p.bal < 0 ? 'wonder' : 'smile'), small: p.bal > 0 ? 'Owes you' : p.bal < 0 ? 'You owe' : 'All settled', big: baht(Math.abs(p.bal)), sub: unpaid.length ? (curLang() === 'th' ? 'ค้าง ' + unpaid.length + ' รายการ' : unpaid.length + (unpaid.length === 1 ? ' unpaid item' : ' unpaid items')) : '' }] }];
-  const toPay = p.fuid && p.bal < 0 && frPP(p.fuid) && unpaid.some(e => e.owed < 0 && !(e.inbox && e.cl === 'p'));   // not when all of it is waiting for them to confirm
+  const th = curLang() === 'th', pl = offsetPlan(p);
+  if (pl.x > 0) {   // both ways: cancel it out first
+    const left = r2(Math.abs(pl.r - pl.o));
+    secs.push({ header: { title: th ? 'ค้างกันทั้งสองทาง' : 'Owed both ways' },
+      footer: (th ? p.name + ' ค้างคุณ ' + baht(pl.r) + ' · คุณค้าง ' + p.name + ' ' + baht(pl.o) + ' · หักลบแล้ว' + (!left ? 'ไม่เหลือค้างกัน' : pl.r > pl.o ? 'เหลือ ' + p.name + ' ค้างคุณ ' + baht(left) : 'เหลือคุณค้าง ' + p.name + ' ' + baht(left))
+        : p.name + ' owes you ' + baht(pl.r) + ' · you owe ' + p.name + ' ' + baht(pl.o) + '. Cancelled out, ' + (!left ? 'nothing is left owing.' : pl.r > pl.o ? p.name + ' still owes you ' + baht(left) + '.' : 'you still owe ' + baht(left) + '.'))
+        + (pl.R.concat(pl.O).some(e => e.inbox) ? (th ? ' (' + p.name + ' ยืนยันก่อน)' : ' (' + p.name + ' accepts it first)') : ''),
+      rows: [{ type: 'button', id: 'offset', title: th ? 'หักลบกัน ' + baht(pl.x) : 'Cancel out ' + baht(pl.x), glass: true }] });
+  }
+  const toPay = p.fuid && p.bal < 0 && !(pl.x > 0) && frPP(p.fuid) && unpaid.some(e => e.owed < 0 && !(e.inbox && e.cl === 'p'));   // not when all of it is waiting for them to confirm
   if (toPay) secs.push({ rows: [{ type: 'button', id: 'fpayall', title: curLang() === 'th' ? 'จ่ายด้วยพร้อมเพย์ ' + baht(-p.bal) : 'Pay ' + baht(-p.bal) + ' with PromptPay', glass: true }] });
   if (unpaid.some(e => !e.inbox)) secs.push({ rows: [{ type: 'button', id: 'paidall', title: 'Paid all' }].concat(NATIVE && p.bal > 0 ? [{ type: 'button', id: 'paylink', title: curLang() === 'th' ? 'ส่งให้จ่ายเงิน' : 'Ask to pay', glass: true }] : []),
     footer: NATIVE && p.bal > 0 ? (curLang() === 'th' ? 'ส่งยอดที่ ' + p.name + ' ค้าง พร้อม QR พร้อมเพย์ เป็นลิงก์ (ใช้ได้ 30 วัน ลบเองเมื่อจ่ายครบ) หรือเป็นรูปภาพ' : 'Sends what ' + p.name + ' owes with your PromptPay QR, as a link (works for 30 days, removed once paid) or a picture.') : '' });
@@ -4077,6 +4088,8 @@ function personModel(colors) {
   days.forEach(g => secs.push({ header: { title: dateLabel(g.date) }, rows: g.items.map(e => ({
     type: 'row', id: e.id, tap: true, title: itemTitle(e), sub: itemSub(e), value: baht(Math.abs(e.owed)),
     vk: e.paid ? 'muted' : e.owed > 0 ? 'income' : 'expense', caption: e.paid ? 'Paid' + (e.paidDate ? ' · ' + F_DM.format(parseYmd(e.paidDate)) : '') : '' })) }));
+  if (!p.fuid && fbUser && frState.list.length) secs.push({ footer: th ? 'ถ้า ' + p.name + ' ใช้แอปนี้และเป็นเพื่อนกันแล้ว ผูกไว้เพื่อให้รายการทั้งหมดไปอยู่กับเพื่อนคนนั้น' : 'If ' + p.name + ' uses this app and is your friend, link them so these items go with that friend.',
+    rows: [{ type: 'button', id: 'plink', title: th ? 'ผูกกับเพื่อนในแอป' : 'Link to a friend in the app' }] });
   secs.push({ footer: 'Tap an item to mark it paid, edit its amount or delete it.', rows: [] });
   return { page: 'person-' + p.key, colors, sections: secs };
 }
@@ -4089,7 +4102,8 @@ async function showItemDetail(id) {
   const lines = [nm + (e.owed > 0 ? (thL ? ' ค้างคุณ ' : ' owes you ') : (thL ? ' — คุณค้างเขา ' : ' — you owe ')) + baht(Math.abs(e.owed)), F_FULL.format(parseYmd(e.date))];
   if (e.with && e.with.length) lines.push('Shared with ' + e.with.join(', '));
   lines.push((e.owed > 0 ? 'Paid from ' : 'Received in ') + (e.acct === CASH_KEY ? 'Cash' : tn(e.acct) || 'Account'));
-  if (e.paid) lines.push('Paid' + (e.paidDate ? ' on ' + F_DM.format(parseYmd(e.paidDate)) : '') + (e.paidAcct ? ' · ' + (e.paidAcct === CASH_KEY ? 'Cash' : tn(e.paidAcct)) : ''));
+  if (e.paid) lines.push(e.ox ? (thL ? 'หักลบกันแล้ว' : 'Cancelled out') + (e.paidDate ? ' · ' + F_DM.format(parseYmd(e.paidDate)) : '')
+    : 'Paid' + (e.paidDate ? ' on ' + F_DM.format(parseYmd(e.paidDate)) : '') + (e.paidAcct ? ' · ' + (e.paidAcct === CASH_KEY ? 'Cash' : tn(e.paidAcct)) : ''));
   const btns = [];
   if (!e.paid && e.pt) lines.push(thL ? 'จ่ายแล้ว ' + baht(e.pt) + ' จาก ' + baht(e.pt + Math.abs(e.owed)) : baht(e.pt) + ' of ' + baht(e.pt + Math.abs(e.owed)) + ' paid');
   const claim = !e.paid && e.fuid && e.fs && shR(e.id).cl === 'p';
@@ -4358,9 +4372,8 @@ function saveDebtForm() {
   if (df.mode === 'claim') { shClaim(df); df = null; pushChrome(); return; }
   if (df.mode === 'pay' && dfPart() && parseAmount(df.amount) < Math.abs(df.net) - 0.001) {   // part of one item: it splits into a paid part and what is still owed
     const e = debtsList().find(x => x.id === df.items[0]); if (!e) { df = null; pushChrome(); return; }
-    const a = r2(parseAmount(df.amount)), sg = e.owed < 0 ? -1 : 1, left = r2(Math.abs(e.owed) - a);
-    const part = Object.assign({}, e, { id: uid(), owed: sg * a, paid: true, paidAcct: df.acct, paidDate: df.date || todayStr(), of: e.id, pt: 0, link: '', createdAt: new Date().toISOString() });
-    saveDebts(debtsList().map(x => x.id === e.id ? Object.assign({}, x, { owed: sg * left, pt: r2((Number(x.pt) || 0) + a) }) : x).concat([part]));
+    const a = r2(parseAmount(df.amount)), left = r2(Math.abs(e.owed) - a);
+    settleItems([{ id: e.id, amt: a, acct: df.acct, date: df.date }]);
     df = null; render(); toast((curLang() === 'th' ? 'บันทึกจ่ายบางส่วน · เหลือ ' : 'Part paid · ') + baht(left) + (curLang() === 'th' ? '' : ' left')); sync(); return;
   }
   if (df.mode === 'pay') {
@@ -5226,6 +5239,8 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
+    else if (ui.page === 'person' && v === 'offset') offsetPerson(ui.person);
+    else if (ui.page === 'person' && v === 'plink') linkPersonToFriend(ui.person);
     else if (ui.page === 'person' && v === 'fpayall') { const p = peopleStat().find(x => x.key === ui.person); if (p && p.fuid) openFriendPay(p.fuid, p.bal, ''); }
     else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
     else if (ui.page === 'person') { if (v === 'paidall') { const p = peopleStat().find(x => x.key === ui.person); if (p) openPayForm(p.entries.filter(e => !e.paid && isItem(e) && !e.inbox).map(e => e.id)); } }
@@ -5612,7 +5627,7 @@ function notifsModel(colors) {
   const claims = shClaims();
   if (claims.length) secs.unshift({ header: { title: th ? 'รอคุณยืนยัน' : 'Waiting for you' }, footer: th ? 'แตะเพื่อยืนยันว่าได้รับแล้ว หรือบอกว่ายังไม่ได้รับ' : 'Tap one to confirm it, or to say it hasn’t arrived.',
     rows: claims.map(e => { const f = frState.list.find(x => x.uid === e.fuid) || { name: e.person }, r = shR(e.id), who = f.name || e.person;
-      return frRow(f, { id: 'sc:' + e.id, tap: true, title: '• ' + (e.owed > 0 ? (th ? who + ' บอกว่าจ่ายแล้ว ' : who + ' says they paid ') : (th ? who + ' บอกว่าได้รับเงินแล้ว ' : who + ' says they got ')) + baht(r.camt || Math.abs(e.owed)) + ' · ' + itemTitle(e),
+      return frRow(f, { id: 'sc:' + e.id, tap: true, title: '• ' + (r.cx ? (th ? who + ' ขอหักลบ ' : who + ' asks to cancel out ') : e.owed > 0 ? (th ? who + ' บอกว่าจ่ายแล้ว ' : who + ' says they paid ') : (th ? who + ' บอกว่าได้รับเงินแล้ว ' : who + ' says they got ')) + baht(r.camt || Math.abs(e.owed)) + ' · ' + itemTitle(e),
         sub: r.cdate ? F_DM.format(parseYmd(r.cdate)) : '' }); }) });
   const newNo = new Set(shDeclinedNew().map(e => e.id));
   const declined = debtsList().filter(e => e.fuid && e.fs && shR(e.id).st === 'no').sort((a, b) => newNo.has(b.id) - newNo.has(a.id) || String(b.date).localeCompare(String(a.date))).slice(0, 10);
@@ -5677,9 +5692,9 @@ function shMetaSet(id, o) { const m = shMeta(); m[id] = Object.assign({}, m[id] 
 const frName = uid => { const f = frState.list.find(x => x.uid === uid); return f && f.name ? f.name : ''; };
 const shDocOf = e => ({ from: fbUser.uid, to: e.fuid, fname: profileName() || '', kind: e.kind, owed: r2(Number(e.owed) || 0), what: String(e.what || e.note || '').slice(0, 80),
   cat: String(e.cat || '').slice(0, 40), date: String(e.date || ''), paid: e.paid ? 1 : 0, pdate: String(e.paidDate || ''), at: Date.parse(e.createdAt) || Date.now(),
-  pt: r2(Number(e.pt) || 0), of: String(e.of || '') });
+  pt: r2(Number(e.pt) || 0), of: String(e.of || ''), ox: e.ox ? 1 : 0 });
 // the fields the sender writes; st (not mine) and cl/camt/cdate (the friend says it is paid) are the friend's, so a sync never overwrites them
-const SH_OWN = ['from', 'to', 'fname', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'at', 'ed', 'pt', 'of'];
+const SH_OWN = ['from', 'to', 'fname', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'at', 'ed', 'pt', 'of', 'ox'];
 const shMask = keys => '?' + keys.map(k => 'updateMask.fieldPaths=' + k).join('&');
 // what the friend did with an item I sent: { st, cl, camt, cdate } (an older copy kept only st as a string)
 const shR = id => { const v = shMine[id]; return typeof v === 'string' ? { st: v } : (v || {}); };
@@ -5694,8 +5709,8 @@ async function shSync() {
   try {
     const remote = {}; (await fsQuery('from', fbUser.uid)).forEach(d => { remote[d._id] = d; });
     const local = debtsList().filter(e => e.fuid && e.fs && isItem(e));
-    const keys = ['to', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'pt', 'of'];
-    const val = (d, k) => (k === 'pt' || k === 'owed') ? String(Number(d[k]) || 0) : String(d[k] == null ? '' : d[k]);
+    const keys = ['to', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'pt', 'of', 'ox'];
+    const val = (d, k) => (k === 'pt' || k === 'owed' || k === 'ox') ? String(Number(d[k]) || 0) : String(d[k] == null ? '' : d[k]);
     for (const e of local) {
       const want = shDocOf(e), have = remote[e.id];
       if (have && keys.every(k => val(have, k) === val(want, k))) continue;
@@ -5708,7 +5723,7 @@ async function shSync() {
     }
     const ids = new Set(local.map(e => e.id));
     for (const id of Object.keys(remote)) if (!ids.has(id)) await fsRest('DELETE', 'shared/' + id).catch(() => {});
-    const mine = {}; Object.keys(remote).forEach(id => { const d = remote[id]; if (ids.has(id)) mine[id] = { st: d.st || 'open', cl: d.cl || '', camt: Number(d.camt) || 0, cdate: d.cdate || '' }; });
+    const mine = {}; Object.keys(remote).forEach(id => { const d = remote[id]; if (ids.has(id)) mine[id] = { st: d.st || 'open', cl: d.cl || '', camt: Number(d.camt) || 0, cdate: d.cdate || '', cx: Number(d.cx) || 0 }; });
     shMine = mine; LS.set('shMine', shMine);
   } catch (e) { /* offline */ }
   finally { shBusy = false; }
@@ -5718,8 +5733,9 @@ async function shPull() {
   if (!fbUser) return;
   const list = (await fsQuery('to', fbUser.uid)).filter(d => d.st !== 'no');
   shInbox = list.map(d => ({ id: d._id, from: d.from, fname: d.fname || '', kind: d.kind, owed: Number(d.owed) || 0, what: d.what || '', cat: d.cat || '', date: d.date || '',
-    paid: !!d.paid, pdate: d.pdate || '', at: Number(d.at) || 0, ed: !!Number(d.ed), pt: Number(d.pt) || 0, of: d.of || '', cl: d.cl || '', camt: Number(d.camt) || 0, cdate: d.cdate || '' }));
+    paid: !!d.paid, pdate: d.pdate || '', at: Number(d.at) || 0, ed: !!Number(d.ed), pt: Number(d.pt) || 0, of: d.of || '', cl: d.cl || '', camt: Number(d.camt) || 0, cdate: d.cdate || '', cx: Number(d.cx) || 0, ox: Number(d.ox) || 0 }));
   LS.set('shIn', shInbox);
+  shOffCheck();
 }
 // an item a friend sent, as this person's own debt item (the friend's side flipped)
 function shVirtual() {
@@ -5727,7 +5743,7 @@ function shVirtual() {
   return shInbox.map(d => { const m = meta[d.of || d.id] || {};   // a part paid back keeps the account its whole item was recorded on
     return { id: 's:' + d.id, sid: d.id, person: frName(d.from) || d.fname || '?', fuid: d.from, owed: -d.owed, kind: SH_KIND_FLIP[d.kind] || 'split', what: d.what, note: d.what,
       cat: d.cat, date: d.date, paid: d.paid, paidDate: d.pdate, paidAcct: d.paid && m.acct ? (m.pacct || m.acct) : '', createdAt: new Date(d.at).toISOString(), with: [], acct: m.acct || '',
-      inbox: 1, ed: d.ed, rec: !!m.rec, pt: d.pt, of: d.of, cl: d.cl, camt: d.camt }; });
+      inbox: 1, ed: d.ed, rec: !!m.rec, pt: d.pt, of: d.of, cl: d.cl, camt: d.camt, cx: d.cx, ox: d.ox }; });
 }
 const debtsAll = () => debtsList().concat(shVirtual());
 // new or changed items count on the bell until Notifications is opened
@@ -5740,7 +5756,9 @@ const shDeclinedNew = () => { const seen = new Set(LS.get('shSeenOut', [])); ret
 const shMarkSeen = () => { LS.set('shSeen', shInbox.map(shKey)); LS.set('shSeenOut', debtsList().filter(e => e.fuid && shR(e.id).st === 'no').map(shOutKey)); };
 function shLine(d, th) {
   const who = frName(d.from) || d.fname || (th ? 'เพื่อน' : 'A friend'), a = baht(Math.abs(d.owed)), w = d.what ? ' · ' + d.what : '';
+  if (d.paid && d.ox) return th ? who + ' หักลบ ' + a + ' กับที่เขาค้างคุณ' + w : who + ' cancelled out ' + a + ' against what they owe you' + w;
   if (d.paid && d.of) return th ? who + ' ได้รับที่คุณจ่ายแล้ว ' + a + w : who + ' got your payment of ' + a + w;
+  if (!d.paid && d.cl === 'r' && d.cx) return th ? who + ' ไม่ยอมรับการหักลบ ' + baht(d.camt) + w : who + ' didn’t accept cancelling out ' + baht(d.camt) + w;
   if (!d.paid && d.cl === 'r') return th ? who + ' บอกว่ายังไม่ได้รับเงิน ' + baht(d.camt || Math.abs(d.owed)) + w : who + ' says they haven’t got ' + baht(d.camt || Math.abs(d.owed)) + ' yet' + w;
   if (d.paid) return th ? who + ' บันทึกว่าจ่ายครบแล้ว ' + a + w : who + ' marked ' + a + ' as paid' + w;
   if (d.kind === 'lend') return (th ? who + ' ให้คุณยืม ' : who + ' lent you ') + a + w;
@@ -5793,6 +5811,101 @@ async function shItemDetail(v) {
   const r = await askAlert(v.what || (th ? 'จาก ' : 'From ') + v.person, lines.join('\n'), btns);
   if (r === 'exp') shRecordExpense(v); else if (r === 'money') shRecordMoney(v); else if (r === 'no') shNotMine(v); else if (r === 'claim') openClaimForm(v); else if (r === 'pp') openFriendPay(v.fuid, v.owed, v.sid);
 }
+// settle items, all or part: [{ id, amt, acct, date, ox }]. Part of an item splits off as a paid item of its own (of: the item);
+// ox: cancelled out against what is owed the other way, so no account moves
+function settleItems(list) {
+  let arr = debtsList();
+  list.forEach(o => {
+    const e = arr.find(x => x.id === o.id); if (!e || e.paid) return;
+    const a = r2(Math.min(o.amt, Math.abs(e.owed))); if (!(a > 0)) return;
+    const sg = e.owed < 0 ? -1 : 1, date = o.date || todayStr(), acct = o.ox ? '' : (o.acct || '');
+    if (a >= Math.abs(e.owed) - 0.001) { arr = arr.map(x => x.id === e.id ? Object.assign({}, x, { paid: true, paidAcct: acct, paidDate: date }, o.ox ? { ox: 1 } : {}) : x); return; }
+    const part = Object.assign({}, e, { id: uid(), owed: sg * a, paid: true, paidAcct: acct, paidDate: date, of: e.id, pt: 0, link: '', createdAt: new Date().toISOString() }, o.ox ? { ox: 1 } : {});
+    arr = arr.map(x => x.id === e.id ? Object.assign({}, x, { owed: sg * r2(Math.abs(e.owed) - a), pt: r2((Number(x.pt) || 0) + a) }) : x).concat([part]);
+  });
+  saveDebts(arr);
+}
+/* ---- cancelling out: what someone owes you against what you owe them. Items on this device settle at once; items a friend
+   sent are asked of them (a claim with cx: 1). Your own items paired with those wait (shOff) until the friend accepts. ---- */
+const shOff = () => LS.get('shOff', []);
+const shOffIds = () => new Set(shOff().flatMap(x => x.mine.map(m => m.id)));
+function offsetPlan(p) {
+  const pend = shOffIds();
+  const un = p.entries.filter(e => !e.paid && isItem(e) && !(e.inbox && e.cl === 'p') && !pend.has(e.id));
+  const order = (a, b) => (!!a.inbox - !!b.inbox) || String(a.date).localeCompare(String(b.date));
+  const R = un.filter(e => e.owed > 0).sort(order), O = un.filter(e => e.owed < 0).sort(order);
+  const r = r2(R.reduce((t, e) => t + e.owed, 0)), o = r2(O.reduce((t, e) => t - e.owed, 0));
+  return { R, O, r, o, x: r2(Math.min(r, o)) };
+}
+async function offsetPerson(key) {
+  const p = peopleStat().find(x => x.key === key); if (!p) return;
+  const th = curLang() === 'th', pl = offsetPlan(p); if (!(pl.x > 0)) return;
+  const friendAsk = pl.R.concat(pl.O).some(e => e.inbox);
+  const left = r2(Math.abs(pl.r - pl.o)), after = !left ? (th ? 'ไม่เหลือค้างกันเลย' : 'Nothing left owing.') : pl.r > pl.o ? (th ? 'เหลือ ' + p.name + ' ค้างคุณ ' + baht(left) : p.name + ' still owes you ' + baht(left)) : (th ? 'เหลือคุณค้าง ' + p.name + ' ' + baht(left) : 'You still owe ' + p.name + ' ' + baht(left));
+  const q = await askAlert(th ? 'หักลบ ' + baht(pl.x) + '?' : 'Cancel out ' + baht(pl.x) + '?',
+    after + (friendAsk ? (th ? '\n' + p.name + ' จะได้แจ้งเตือนให้ยืนยันก่อน' : '\n' + p.name + ' is asked to accept it first.') : '') + (th ? '\nไม่มีเงินเข้าออกบัญชี' : '\nNo money moves.'),
+    [{ id: 'ok', title: th ? 'หักลบ' : 'Cancel out', style: 'default' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (q !== 'ok') return;
+  // pair chunks: oldest first, items on this device before a friend's
+  const qa = pl.R.map(e => ({ e, left: e.owed })), qb = pl.O.map(e => ({ e, left: -e.owed }));
+  const now = [], claims = {}, pend = {};
+  let i = 0, j = 0, rest = pl.x;
+  while (rest > 0.001 && i < qa.length && j < qb.length) {
+    const a = qa[i], b = qb[j], amt = r2(Math.min(a.left, b.left, rest));
+    [[a, b], [b, a]].forEach(([me, other]) => {
+      if (!me.e.inbox) { if (other.e.inbox) { (pend[other.e.sid] = pend[other.e.sid] || []).push({ id: me.e.id, amt }); } else now.push({ id: me.e.id, amt, ox: 1 }); }
+      else claims[me.e.sid] = r2((claims[me.e.sid] || 0) + amt);
+    });
+    a.left = r2(a.left - amt); b.left = r2(b.left - amt); rest = r2(rest - amt);
+    if (a.left <= 0.001) i++; if (b.left <= 0.001) j++;
+  }
+  const merged = {}; now.forEach(o => { merged[o.id] = r2((merged[o.id] || 0) + o.amt); });
+  if (Object.keys(merged).length) settleItems(Object.keys(merged).map(id => ({ id, amt: merged[id], ox: 1 })));
+  const off = shOff(), date = todayStr();
+  for (const sid of Object.keys(claims)) {
+    try { await fsRest('PATCH', 'shared/' + sid + shMask(['cl', 'camt', 'cdate', 'cx']), { fields: fsFields({ cl: 'p', camt: claims[sid], cdate: date, cx: 1 }) }); }
+    catch (err) { toast(th ? 'ส่งให้เพื่อนไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t reach your friend. Try again.'); continue; }
+    const d = shInbox.find(x => x.id === sid);
+    shInbox = shInbox.map(x => x.id === sid ? Object.assign({}, x, { cl: 'p', camt: claims[sid], cdate: date, cx: 1 }) : x);
+    if (pend[sid]) off.push({ sid, pt0: d ? Number(d.pt) || 0 : 0, mine: pend[sid] });
+  }
+  LS.set('shIn', shInbox); LS.set('shOff', off);
+  render(); sync();
+  toast(friendAsk ? (th ? '✓ ส่งให้ ' + p.name + ' ยืนยันแล้ว' : '✓ Sent to ' + p.name + ' to accept') : (th ? '✓ หักลบแล้ว' : '✓ Cancelled out'));
+}
+// after a pull: the friend accepted (their item went down or was paid) → settle my side; said no or it is gone → forget it
+function shOffCheck() {
+  const off = shOff(); if (!off.length) return;
+  const keep = [], settle = [];
+  off.forEach(o => {
+    const d = shInbox.find(x => x.id === o.sid);
+    if (!d || d.cl === 'r') return;
+    if (d.cl !== 'p' && (d.paid || (Number(d.pt) || 0) > o.pt0 + 0.001)) { o.mine.forEach(m => settle.push({ id: m.id, amt: m.amt, ox: 1 })); return; }
+    keep.push(o);
+  });
+  LS.set('shOff', keep);
+  if (settle.length) settleItems(settle);
+}
+// an old name in Debts is a friend who now uses the app: their items join that friend (and can be sent to them)
+async function linkPersonToFriend(key) {
+  const p = peopleStat().find(x => x.key === key); if (!p || p.fuid) return;
+  const th = curLang() === 'th';
+  const opts = frState.list.slice(0, 8).map(f => ({ id: 'f:' + f.uid, title: '👥 ' + (f.name || '?') })).concat([{ id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  const r = await askAlert(th ? p.name + ' คือเพื่อนคนไหน?' : 'Which friend is ' + p.name + '?', th ? 'รายการของ ' + p.name + ' ทั้งหมดจะไปอยู่กับเพื่อนคนนี้' : 'All of ' + p.name + '’s items move to this friend.', opts);
+  if (!r || r === 'x') return;
+  const uidF = r.slice(2), mine = debtsList().filter(e => !e.fuid && pkey(e.person) === key), open = mine.filter(e => !e.paid && isItem(e));
+  let send = false;
+  if (open.length) {
+    const s2 = await askAlert(th ? 'ส่งรายการที่ยังค้างให้เพื่อนเห็นไหม?' : 'Send the unpaid items to your friend?', (th ? open.length + ' รายการ · ' : open.length + (open.length === 1 ? ' item · ' : ' items · ')) + baht(Math.abs(open.reduce((t, e) => t + e.owed, 0))),
+      [{ id: 'y', title: th ? 'ส่งให้เพื่อนเห็น' : 'Send to friend', style: 'default' }, { id: 'n', title: th ? 'เก็บไว้ในแอปฉัน' : 'Keep them in my app', style: 'default' }]);
+    send = s2 === 'y';
+  }
+  const ids = new Set(mine.map(e => e.id));
+  settings = Object.assign({}, settings, { people: (Array.isArray(settings.people) ? settings.people : []).filter(n => pkey(n) !== key) });
+  saveDebts(debtsList().map(e => ids.has(e.id) ? Object.assign({}, e, { fuid: uidF, fs: send && !e.paid && isItem(e) ? 1 : 0 }) : e));
+  ui.person = 'f:' + uidF; render(); sync();
+  toast(th ? '✓ ผูกกับ ' + (frName(uidF) || '') + ' แล้ว' : '✓ Linked to ' + (frName(uidF) || 'your friend'));
+}
 // "I paid" / "I got the money": the friend who added it confirms
 async function shClaim(f, quiet) {
   const th = curLang() === 'th', a = r2(parseAmount(f.amount)), date = f.date || todayStr();
@@ -5807,6 +5920,14 @@ async function shClaim(f, quiet) {
 async function shConfirmClaim(id) {
   const e = debtsList().find(x => x.id === id), r = shR(id); if (!e) return;
   const th = curLang() === 'th', who = frName(e.fuid) || e.person, a = r.camt || Math.abs(e.owed), out = e.owed > 0;
+  if (r.cx) {   // a cancel-out: no money moved, so nothing to pick
+    const q2 = await askAlert(th ? who + ' ขอหักลบ ' + baht(a) : who + ' asks to cancel out ' + baht(a),
+      (th ? 'กับที่คุณค้าง ' + who + ' · ' : 'against what you owe ' + who + ' · ') + itemTitle(e) + (th ? '\nไม่มีเงินเข้าออกบัญชี' : '\nNo money moves.'),
+      [{ id: 'ok', title: th ? 'ยอมรับ' : 'Accept', style: 'default' }, { id: 'no', title: th ? 'ไม่ยอมรับ' : 'Decline', style: 'destructive' }, { id: 'x', title: th ? 'ไว้ก่อน' : 'Later', style: 'cancel' }]);
+    if (q2 === 'ok') { settleItems([{ id, amt: a, ox: 1, date: r.cdate }]); render(); sync(); toast(th ? '✓ หักลบแล้ว' : '✓ Cancelled out'); }
+    else if (q2 === 'no') { try { await fsRest('PATCH', 'shared/' + id + shMask(['cl']), { fields: fsFields({ cl: 'r' }) }); shMine[id] = Object.assign({}, r, { cl: 'r' }); LS.set('shMine', shMine); render(); } catch (err) { toast(th ? 'ไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t do that. Try again.'); } }
+    return;
+  }
   const q = await askAlert(out ? (th ? who + ' บอกว่าจ่ายแล้ว' : who + ' says they paid') : (th ? who + ' บอกว่าได้รับเงินแล้ว' : who + ' says they got the money'),
     baht(a) + (a < Math.abs(e.owed) ? (th ? ' จากที่ค้าง ' : ' of ') + baht(Math.abs(e.owed)) : '') + ' · ' + itemTitle(e) + (r.cdate ? '\n' + F_FULL.format(parseYmd(r.cdate)) : ''),
     [{ id: 'ok', title: out ? (th ? 'ได้รับแล้ว' : 'Got it') : (th ? 'ใช่ จ่ายแล้ว' : 'Yes, paid'), style: 'default' },
