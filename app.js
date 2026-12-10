@@ -3326,7 +3326,7 @@ function txRow(t, mp) {
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
   const sign = t.type === 'transfer' ? '' : t.type === 'income' ? '+' : '−';
   return { type: 'row', id: t.id, tap: true, del: t.id, icon: info.icon, tint: info.tint, logo: info.img, title: info.title, sub: (t.type === 'expense' && recurring().ids.has(t.id) ? '🔁 ' : '') + (t.rc ? '📎 ' : '') + [t.fc ? fxMoney(t.fc, t.fa) : '', isSplit(t) ? (curLang() === 'th' ? 'แบ่ง: ' : 'Split: ') + t.splits.map(p => tn(p.c)).join(', ') : (t.type === 'expense' && !t.travel && t.sub ? t.sub : ''), way, t.note].filter(Boolean).join(' · '),
-    value: sign + money(t.amount), vk: t.type };
+    value: sign + baht(t.amount), vk: t.type };
 }
 // transactions grouped under one header per day (Recent and the Summary entries list)
 function daySections(list, all) {
