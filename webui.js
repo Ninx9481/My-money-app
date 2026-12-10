@@ -254,7 +254,7 @@
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const wide = () => !!(window.matchMedia && matchMedia('(min-width: 900px)').matches);
-  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
+  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, friends: 1, notifs: 1, fadd: 2, friend: 2, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   let skipNext = false;
   // copy what is on screen now, so it can slide away while the new page is drawn underneath

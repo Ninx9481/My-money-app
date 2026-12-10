@@ -5436,7 +5436,7 @@ async function frShare() {
 }
 const frQR = data => { try { if (typeof window.qrcode !== 'function') return ''; const q = window.qrcode(0, 'M'); q.addData(data, 'Byte'); q.make(); return q.createDataURL(8, 2); } catch (e) { return ''; } };
 const frRow = (x, extra) => Object.assign({ type: 'row', title: x.name || (curLang() === 'th' ? 'ไม่มีชื่อ' : 'No name') }, x.pic ? { logo: x.pic } : { icon: String(x.name || '?').trim().slice(0, 1).toUpperCase() || '?' }, extra || {});
-const frSignIn = th => [{ rows: [{ type: 'empty', text: th ? 'เข้าสู่ระบบก่อน ถึงจะแอดเพื่อนได้' : 'Sign in to add friends', mascot: 'wonder' }, { type: 'button', id: 'fsignin', title: th ? 'เข้าสู่ระบบ' : 'Sign in' }] }];
+const frSignIn = th => [{ rows: [{ type: 'empty', text: th ? 'เข้าสู่ระบบก่อน ถึงจะแอดเพื่อนได้' : 'Sign in to add friends', mascot: 'wonder' }, { type: 'button', id: 'fsignin', title: th ? 'เข้าสู่ระบบ' : 'Sign in', glass: true }] }];
 function friendsModel(colors) {
   const th = curLang() === 'th';
   if (!fbUser) return { page: 'friends', colors, sections: frSignIn(th) };
@@ -5456,8 +5456,9 @@ function faddModel(colors) {
   if (c) secs.push({ header: { title: th ? 'โค้ดของคุณ' : 'Your code' }, footer: th ? 'ให้เพื่อนสแกน QR ด้วยกล้องมือถือ หรือพิมพ์โค้ดนี้ในหน้าแอดเพื่อน' : 'Your friend scans the QR with their phone camera, or types this code on their Add friend page.',
     rows: [{ type: 'photo', id: 'fqr', photo: frQR(FR_LINK + c), fit: true }, { type: 'row', id: 'fcode', title: frFmt(c), button: { id: 'fshare', title: th ? 'แชร์' : 'Share' } }] });
   else secs.push({ rows: [{ type: 'empty', text: th ? 'กำลังสร้างโค้ดของคุณ…' : 'Making your code…', mascot: 'wonder' }] });
-  secs.push({ header: { title: th ? 'แอดเพื่อนด้วยโค้ด' : 'Add with a code' }, footer: th ? 'เมื่อเพื่อนกดยอมรับ คุณทั้งสองจะเห็นชื่อ รูป และเบอร์พร้อมเพย์ของกันและกัน ไม่เห็นรายการหรือยอดเงินของกัน' : 'Once they accept, you both see each other’s name, photo and PromptPay number. Never your entries or balances.',
-    rows: [{ type: 'field', id: 'fcodein', left: true, kbd: 'text', value: frCodeIn, placeholder: th ? 'เช่น ABCD-2345' : 'e.g. ABCD-2345' }, { type: 'button', id: 'fsend', title: th ? 'ส่งคำขอเป็นเพื่อน' : 'Send friend request' }] });
+  secs.push({ header: { title: th ? 'แอดเพื่อนด้วยโค้ด' : 'Add with a code' }, rows: [{ type: 'field', id: 'fcodein', left: true, kbd: 'text', value: frCodeIn, placeholder: th ? 'เช่น ABCD-2345' : 'e.g. ABCD-2345' }] });
+  secs.push({ footer: th ? 'เมื่อเพื่อนกดยอมรับ คุณทั้งสองจะเห็นชื่อ รูป และเบอร์พร้อมเพย์ของกันและกัน ไม่เห็นรายการหรือยอดเงินของกัน' : 'Once they accept, you both see each other’s name, photo and PromptPay number. Never your entries or balances.',
+    rows: [{ type: 'button', id: 'fsend', title: th ? 'ส่งคำขอเป็นเพื่อน' : 'Send friend request', glass: true }] });
   return { page: 'fadd', colors, sections: secs };
 }
 function friendModel(colors) {
@@ -5468,7 +5469,7 @@ function friendModel(colors) {
   if (pl) secs.push({ header: { title: th ? 'พร้อมเพย์' : 'PromptPay' }, footer: th ? 'สแกนจากแอปธนาคารเพื่อโอนให้เพื่อน' : 'Scan it from a banking app to pay your friend.',
     rows: [{ type: 'photo', id: 'fpp', photo: frQR(pl), fit: true }, { type: 'row', title: th ? 'เบอร์พร้อมเพย์' : 'PromptPay number', value: '•••' + String(f.pp).slice(-4), vk: 'muted', light: true }] });
   else secs.push({ rows: [{ type: 'note', text: th ? 'เพื่อนยังไม่ได้ใส่เบอร์พร้อมเพย์' : 'Your friend hasn’t added a PromptPay number yet.' }] });
-  secs.push({ rows: [{ type: 'button', id: 'fdel', title: th ? 'ลบเพื่อน' : 'Remove friend', style: 'danger' }] });
+  secs.push({ rows: [{ type: 'button', id: 'fdel', title: th ? 'ลบเพื่อน' : 'Remove friend', style: 'danger', glass: true }] });
   return { page: 'friend', colors, sections: secs };
 }
 function notifsModel(colors) {
