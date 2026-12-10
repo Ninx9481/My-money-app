@@ -132,10 +132,36 @@ window.LMTOUR = {
 };
 // Bills and card statements by date. card: an installment that goes onto a card (not a payment of its own); stmt: a card bill to pay
 function dueList() {
-  return sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', card: onCard(x) ? 1 : 0, monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) }))
+  return sortedSubs().map(x => ({ name: x.name, amt: curAmt(x), days: daysUntil(x.next), next: x.next, cat: x.cat || '', card: onCard(x) ? 1 : 0, inc: isInc(x) ? 1 : 0, monthly: isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount) }))
       .concat(cardsList().map(c => ({ c, st: cardStatus(c) })).filter(k => k.st.billed > 0 && k.st.due).map(k => ({ name: k.c.name, amt: k.st.billed, days: k.st.dueIn, next: ymd(k.st.due), cat: '', card: 0, stmt: 1, monthly: 0 })))
       .sort((a, b) => a.next.localeCompare(b.next));
 }
+/* End-of-cycle forecast and payday countdown (Home and the month summary).
+   forecast = spent so far + everyday average × days left after today + bills still due in this cycle.
+   The everyday average leaves bills and the Fixed group out; in the first 5 days it is blended with the last cycle's. */
+function cycleForecast() {
+  const subNames = new Set(subsList().filter(x => !isInc(x)).map(x => String(x.name || '').trim()).filter(Boolean));
+  const fixedOf = t => subNames.has(String(t.note || '').trim()) ? (Number(t.amount) || 0)
+    : xp([t]).reduce((s, p) => s + ((p.travel ? groupOf(TRAVEL) : groupOf(tn(p.category))) === 'fixed' ? (Number(p.amount) || 0) : 0), 0);
+  const today = todayStr(), key = cycKey(today), r = cycRange(key), pr = cycRange(cycShift(key, -1));
+  const days = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5) + 1;
+  let spent = 0, everyday = 0, prevEvery = 0;
+  tx.forEach(t => {
+    if (t.type !== 'expense') return;
+    const a = Number(t.amount) || 0;
+    if (t.date >= r.s && t.date <= today) { spent += a; everyday += a - Math.min(a, fixedOf(t)); }
+    else if (t.date >= pr.s && t.date <= pr.e) prevEvery += a - Math.min(a, fixedOf(t));
+  });
+  const elapsed = days(r.s, today), left = days(today, r.e) - 1;   // days after today
+  let avg = everyday / elapsed;
+  if (elapsed < 5 && prevEvery > 0) avg = (everyday + prevEvery / days(pr.s, pr.e) * (5 - elapsed)) / 5;
+  const unpaid = dueList().filter(x => !x.stmt && !x.inc && x.next <= r.e).reduce((s, x) => s + (Number(x.amt) || 0), 0);
+  const b = budgets(), budget = b.total > 0 ? b.total + budCarry('__total__', key, b) : 0;
+  const forecast = spent + avg * left + unpaid;
+  return { key, s: r.s, e: r.e, payday: monthStart() > 1, toNext: days(today, r.e), spent, everyday, avg, unpaid, forecast, budget,
+    perDay: budget > 0 ? (budget - spent - unpaid) / (left + 1) : null };
+}
+window.LMFORECAST = cycleForecast;
 // read-only snapshot for the web dashboard widgets (webui.js)
 window.LMDATA = () => {
   const mp = maps();
@@ -3461,6 +3487,14 @@ function summaryModel(colors) {
         value: Math.round(expSum / avg * 100) + '%' });
     }
     if (incSum > 0) rows.push({ type: 'row', title: 'Of your income', sub: 'Spent ' + Math.round(expSum / incSum * 100) + '% · kept ' + Math.max(0, Math.round((incSum - expSum) / incSum * 100)) + '%', value: baht(Math.max(0, incSum - expSum)), vk: incSum - expSum < 0 ? 'neg' : 'income' });
+    if (ui.range === 'month' && isCurrent(p)) {   // where this cycle is heading
+      const fc = cycleForecast(), th = curLang() === 'th', over = fc.budget > 0 && fc.forecast > fc.budget;
+      rows.push({ type: 'row', title: 'Forecast at the end of this month',
+        sub: (th ? 'รายจ่ายรายวัน ~' : 'Everyday ~') + baht(Math.round(fc.everyday + fc.avg * (fc.toNext - 1)))
+          + (fc.spent - fc.everyday + fc.unpaid > 0 ? (th ? ' + บิล/ค่าคงที่ ' : ' + bills & fixed ') + baht(Math.round(fc.spent - fc.everyday + fc.unpaid)) : '')
+          + (over ? (th ? ' · เกินงบ ~' : ' · over budget by ~') + baht(Math.round(fc.forecast - fc.budget)) : ''),
+        value: '~' + baht(Math.round(fc.forecast)), vk: over ? 'neg' : '' });
+    }
     if (rows.length) secs.push({ header: { title: 'How this month compares' }, rows });
   }
 

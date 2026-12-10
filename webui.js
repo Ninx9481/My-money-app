@@ -1342,6 +1342,16 @@
     const first = String(D.name || '').trim().split(/\s+/)[0];
     const hl = (t, c) => h('span', { class: 'hl ' + c, text: t });
     const g = h('h2', { class: 'w-home-hi' }, hi + (first ? ' ' + first : '') + '!');
+    // payday (or month end) countdown, and what can still go out each day until then
+    const FC = typeof window.LMFORECAST === 'function' ? window.LMFORECAST() : null;
+    let cdEl = null;
+    if (FC) {
+      const n = FC.payday ? FC.toNext : FC.toNext - 1;
+      const when = FC.payday ? (n <= 1 ? (th ? 'พรุ่งนี้เงินเดือนออก' : 'Payday tomorrow') : th ? 'อีก ' + n + ' วันเงินเดือนออก' : n + ' days to payday')
+        : (n <= 0 ? (th ? 'วันนี้วันสุดท้ายของเดือน' : 'Last day of the month') : th ? 'อีก ' + n + ' วันสิ้นเดือน' : n + (n === 1 ? ' day' : ' days') + ' to month end');
+      const pd = FC.perDay;
+      cdEl = h('p', { class: 'w-home-cd' + (pd !== null && pd < 0 ? ' neg' : '') }, '💰 ' + when + (pd === null ? '' : pd >= 0 ? (th ? ' · ใช้ได้วันละ ' : ' · ') + B(pd) + (th ? '' : ' a day') : (th ? ' · เกินงบรอบนี้แล้ว ' : ' · over this month’s budget by ') + B(-pd)));
+    }
 
     // this week, one face per day
     const wdF = new Intl.DateTimeFormat(th ? 'th-TH' : 'en-GB', { weekday: 'short' });
@@ -1402,12 +1412,14 @@
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
       list.forEach(x => el.appendChild(h('i', { class: x.fut ? 'f' : '', style: 'height:' + Math.max(4, Math.round(x.v / mx * 34)) + 'px' }))); return el; };
     const mdays = []; for (let i = 0; i < dim; i++) { const d = new Date(cycS); d.setDate(cycS.getDate() + i); const k = ymdOf(d); mdays.push({ v: allDay(k), fut: k > today }); }
-    const page = (k, bars, v, extra) => h('button', { class: 'sw-pg', onclick: () => goTab('summary') }, h('span', { class: 'k', text: k }), bars, h('b', { text: B(v) }), extra || null);
+    const page = (k, bars, v, ...extra) => h('button', { class: 'sw-pg', onclick: () => goTab('summary') }, h('span', { class: 'k', text: k }), bars, h('b', { text: B(v) }), ...extra.filter(Boolean));
     const track = h('div', { class: 'sw-track' },
       page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent,
         todayLeft === null ? null : h('span', { class: 'tl' + (todayLeft < 0 ? ' neg' : '') }, todayLeft >= 0 ? L('Today you can still spend') + ' ' + B(todayLeft) : L('Over today’s share by') + ' ' + B(-todayLeft))),
       page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent,
-        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null));
+        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null,
+        FC ? h('span', { class: 'tl' + (FC.budget > 0 && FC.forecast > FC.budget ? ' neg' : '') }, '📈 ' + (FC.budget > 0 && FC.forecast > FC.budget
+          ? (th ? 'คาดเกินงบ ~' : 'Heading over by ~') + B(FC.forecast - FC.budget) : (th ? (FC.payday ? 'คาดสิ้นรอบ ~' : 'คาดสิ้นเดือน ~') : 'By month end ~') + B(FC.forecast))) : null));
     const dots = h('span', { class: 'sw-dots', 'aria-hidden': 'true' }, h('i'), h('i'));
     const setDots = n => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === n));
     setDots(spPage);
@@ -1447,7 +1459,7 @@
     };
     const listEl = dayList(today, 6);
 
-    main.appendChild(h('div', { class: 'w-home' }, g, strip,
+    main.appendChild(h('div', { class: 'w-home' }, g, cdEl, strip,
       h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
       h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
     if (calOpen) calPage();
