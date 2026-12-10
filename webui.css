@@ -1009,7 +1009,6 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-cal .cs { grid-column: 1 / -1; display: flex; justify-content: space-around; text-align: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
 #webui .w-cal .cs span { display: flex; flex-direction: column; }
 #webui .w-cal .cs.avg { border-top: 0; margin-top: 0; padding-top: 8px; }
-#webui .w-cal .cn { grid-column: 1 / -1; margin: 8px 6px 2px; font-size: 11px; color: var(--faint); text-align: center; }
 #webui .w-cal .cs b { font-size: 15px; } #webui .w-cal .cs small { font-size: 11px; color: var(--muted); }
 #webui .w-calpage.still { animation: none; }
 /* a plain table (Summary → Year: month by month) */

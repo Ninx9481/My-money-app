@@ -27,7 +27,7 @@
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
-    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Fixed costs': 'ค่าใช้จ่ายคงที่', 'Bills & fixed costs': 'บิล/ค่าคงที่', 'Weekdays (Mon–Fri) per day': 'จ.–ศ. เฉลี่ย/วัน', 'Weekends (Sat–Sun) per day': 'ส.–อา. เฉลี่ย/วัน', 'Faces and averages count everyday spending only. Bills, subscriptions and the Fixed group are left out.': 'หน้ายิ้มและค่าเฉลี่ยนับเฉพาะรายจ่ายประจำวัน ไม่รวมบิล subscription และหมวดกลุ่มคงที่', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
+    'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Fixed costs': 'ค่าใช้จ่ายคงที่', 'Bills & fixed costs': 'บิล/ค่าคงที่', 'Weekday': 'วันธรรมดา', 'Weekend': 'วันหยุด', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
@@ -1385,10 +1385,9 @@
         h('span', null, h('b', { text: String(over) }), h('small', { text: L('Days well over') }))));
       const per = a => a[1] ? B(a[0] / a[1]) : '—';
       el.appendChild(h('div', { class: 'cs avg' },
-        h('span', null, h('b', { text: per(avg.wd) }), h('small', { text: L('Weekdays (Mon–Fri) per day') })),
-        h('span', null, h('b', { text: per(avg.we) }), h('small', { text: L('Weekends (Sat–Sun) per day') })),
-        h('span', null, h('b', { text: '🧾 ' + B(fixed) }), h('small', { text: L('Fixed costs') }))));
-      el.appendChild(h('p', { class: 'cn', text: L('Faces and averages count everyday spending only. Bills, subscriptions and the Fixed group are left out.') }));
+        h('span', null, h('b', { text: per(avg.wd) }), h('small', { text: L('Weekday') })),
+        h('span', null, h('b', { text: per(avg.we) }), h('small', { text: L('Weekend') })),
+        h('span', null, h('b', { text: B(fixed) }), h('small', { text: L('Fixed costs') }))));
       return el;
     }
 
