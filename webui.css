@@ -1778,7 +1778,7 @@ html:not([data-skin]) body.webui { --s1: #F2C500; --s2: #EE8B73; --s3: #5FA8E0; 
 #webui .w-home-cd { margin: -4px 0 2px; font-size: 14px; font-weight: 600; color: var(--muted); }
 #webui .w-home-cd.neg { color: #D9628F; }
 /* Home budget card, page 3: the month's forecast as one bar (spent, forecast, budget line) */
-#webui .w-hc.bud .fmeter { position: relative; display: block; height: 12px; margin: 26px 0 0; border-radius: 6px; background: var(--chip); overflow: visible; }
+#webui .w-hc.bud .fmeter { position: relative; display: block; flex: none; height: 12px; margin: 26px 0 2px; border-radius: 6px; background: var(--chip); overflow: visible; }
 #webui .w-hc.bud .fmeter i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 6px; }
 #webui .w-hc.bud .fmeter .fc { background: color-mix(in srgb, var(--lem) 45%, var(--chip)); }
 #webui .w-hc.bud .fmeter .sp { background: var(--lem); }

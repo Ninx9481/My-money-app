@@ -1416,8 +1416,7 @@
     const track = h('div', { class: 'sw-track' },
       page(weekBudget ? L('Budget left this week') : L('Spent this week'), barsOf(days), weekBudget ? left : weekSpent,
         todayLeft === null ? null : h('span', { class: 'tl' + (todayLeft < 0 ? ' neg' : '') }, todayLeft >= 0 ? L('Today you can still spend') + ' ' + B(todayLeft) : L('Over today’s share by') + ' ' + B(-todayLeft))),
-      page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent,
-        fixPaid > 0 ? h('span', { class: 'tl' }, '🧾 ' + L('Bills & fixed costs') + ' ' + B(fixPaid)) : null),
+      page(D.budget > 0 ? L('Budget left this month') : L('Spent this month'), barsOf(mdays, 'm'), D.budget > 0 ? D.budget - monthSpent : monthSpent),
       // where the month is heading: spent so far (solid), the forecast (light), the budget (the line)
       FC ? page(FC.payday ? L('Forecast this cycle') : L('Forecast this month'), (() => {
         const top = Math.max(FC.forecast, FC.budget, 1), pc = v => Math.min(100, v / top * 100).toFixed(1) + '%';
