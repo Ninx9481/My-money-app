@@ -4343,6 +4343,13 @@ async function debtSheetAction() {
    and then. Every day's value is kept in hist for the net worth chart. ---------- */
 const ASSET_KINDS = [['stock', 'Stocks & ETFs'], ['gold', 'Gold'], ['fund', 'Funds'], ['pvd', 'Provident fund'], ['deposit', 'Fixed deposit'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other']];
 const GOLD_TYPES = [['bar', 'Gold bar'], ['orn', 'Gold jewellery']];
+/* gold weight: typed in baht (Thai weight), grams or troy ounces, kept as typed with its unit (gu); prices are per baht of gold.
+   1 baht of gold = 15.244 g for a bar, 15.16 g for jewellery; 1 troy ounce = 31.1035 g */
+const GOLD_UNITS = [['baht', 'Baht'], ['g', 'Gram'], ['oz', 'Ounce']];
+const goldUnit = u => u === 'g' || u === 'oz' ? u : 'baht';
+const goldBaht = a => { const q = Number(a.qty) || 0, u = goldUnit(a.gu), gpb = a.gt === 'orn' ? 15.16 : 15.244;
+  return u === 'g' ? q / gpb : u === 'oz' ? q * 31.1035 / gpb : q; };
+const goldUnitTxt = (u, th) => (u = goldUnit(u)) === 'g' ? (th ? ' กรัม' : ' g') : u === 'oz' ? (th ? ' ออนซ์' : ' oz') : (th ? ' บาท' : ' baht');
 const assetKind = k => (ASSET_KINDS.find(x => x[0] === k) || ASSET_KINDS[ASSET_KINDS.length - 1])[1];
 const assetsList = () => Array.isArray(settings.assets) ? settings.assets : [];
 const assetHist = a => (Array.isArray(a.hist) ? a.hist : []).slice().sort((x, y) => x.d.localeCompare(y.d));
@@ -4398,7 +4405,8 @@ function autoValue(a) {
   if (a.kind === 'gold') {
     const g = P && P.gold && P.gold[a.gt === 'orn' ? 'orn' : 'bar']; if (!g || !(g.buy > 0)) return null;
     const th = curLang() === 'th', kindTxt = th ? (a.gt === 'orn' ? 'ราคารับซื้อทองรูปพรรณ' : 'ราคารับซื้อทองแท่ง') : (a.gt === 'orn' ? 'jewellery buy-back price' : 'bar buy-back price');
-    return { v: r2(qty * g.buy), line: qty + ' × ' + baht(g.buy) + ' (' + kindTxt + ')' + (P.gold.t ? ' · ' + F_DM.format(parseYmd(P.gold.t)) : '') };
+    const w = goldBaht(a), conv = goldUnit(a.gu) === 'baht' ? '' : qty + goldUnitTxt(a.gu, th) + ' = ';
+    return { v: r2(w * g.buy), line: conv + Number(w.toFixed(3)) + (th ? ' บาท' : ' baht') + ' × ' + baht(g.buy) + ' (' + kindTxt + ')' + (P.gold.t ? ' · ' + F_DM.format(parseYmd(P.gold.t)) : '') };
   }
   return null;
 }
@@ -4424,12 +4432,12 @@ function refreshAssetValues() {
 let af = null;
 function openAssetForm(id) {
   const a = id ? assetsList().find(x => x.id === id) : null;
-  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', value: String(assetVal(a, todayStr())) }
-         : { id: '', name: '', kind: 'stock', sym: '', qty: '', mp: '', gt: 'bar', value: '' };
+  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', gu: goldUnit(a.gu), value: String(assetVal(a, todayStr())) }
+         : { id: '', name: '', kind: 'stock', sym: '', qty: '', mp: '', gt: 'bar', gu: 'baht', value: '' };
   if (af.kind === 'stock' || af.kind === 'gold') pricesFetch();
   formSession++; pushChrome();
 }
-const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt,
+const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt, gu: goldUnit(af.gu),
   mp: parseFloat(String(af.mp || '').replace(/,/g, '')) || 0, md: todayStr() });
 const pxHas = sym => { const P = pxData(), q = P && P.stocks && P.stocks[sym]; return !!(q && q.p > 0); };
 const afAuto = () => (af.kind === 'stock' || af.kind === 'gold') ? autoValue(afDraft()) : null;
@@ -4442,7 +4450,9 @@ function assetForm() {
       rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: 'e.g. NVDA' }] });
     secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 12.5' }] });
   } else if (gold) {
-    secs.push({ header: { title: 'Weight (baht of gold)' }, footer: 'Leave it empty to type the value yourself instead.', rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 2' }] });
+    secs.push({ header: { title: 'Weight' }, footer: 'Leave it empty to type the value yourself instead.', rows: [
+      { type: 'chips', id: 'agu', sel: goldUnit(af.gu), items: chipItems(GOLD_UNITS.map(([v, n]) => ({ v, n }))) },
+      { type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: goldUnit(af.gu) === 'g' ? 'e.g. 15.2' : goldUnit(af.gu) === 'oz' ? 'e.g. 1' : 'e.g. 2' }] });
     secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
   }
   const sym = cleanSym(af.sym);
@@ -4482,6 +4492,7 @@ function afAction(kind, v) {
   }
   else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (af.kind === 'stock' || af.kind === 'gold') pricesFetch(); formSession++; }
   else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
+  else if (kind === 'chip' && o.id === 'agu') { af.gu = goldUnit(String(o.v)); formSession++; }
   else if (kind === 'button' && v === 'adel') deleteAsset();
 }
 async function deleteAsset() {
@@ -4498,7 +4509,7 @@ function assetSheetAction() {
   if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
   const a = { id: af.id || uid(), name: af.name.trim() || d.sym, kind: af.kind, hist };
   if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty }, !pxHas(d.sym) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
-  if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt });
+  if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt }, d.gu !== 'baht' ? { gu: d.gu } : {});
   if (a.sym && (!old || old.sym !== a.sym)) registerSym(a.sym);
   saveAssets(old ? assetsList().map(x => x.id === a.id ? a : x) : assetsList().concat([a]));
   af = null; render(); toast('Saved'); sync();
@@ -4508,7 +4519,7 @@ function assetsSection() {
   if (list.some(isAutoAsset)) pricesFetch();
   return { kind: 'assets', header: { title: 'Other assets', action: { id: 'addasset', title: '+ Add' } },
     rows: list.length ? list.map(a => { const hs = assetHist(a), last = hs[hs.length - 1];
-      const what = a.kind === 'stock' && a.sym ? a.sym + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'gold' && a.qty ? a.qty + (th ? ' บาท' : ' baht') + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
+      const what = a.kind === 'stock' && a.sym ? a.sym + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'gold' && a.qty ? a.qty + goldUnitTxt(a.gu, th) + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
       return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
       : [{ type: 'empty', text: 'Gold, funds, stocks, a car… add them to see your whole net worth', mascot: 'smile' }] };
 }
