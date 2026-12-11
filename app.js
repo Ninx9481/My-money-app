@@ -3641,6 +3641,7 @@ function summaryModel(colors) {
 
   /* vs previous period · top shops */
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
+  if (NATIVE && (ui.range === 'year' || inYearRecapWindow())) { const yy = ui.range === 'year' ? p.y : yearRecapYear(); secs.push({ rows: [{ type: 'row', id: 'yrecap:' + yy, tap: true, icon: iconOut('🎉'), title: (curLang() === 'th' ? 'สรุปปี ' : 'Year in review ') + yy, sub: curLang() === 'th' ? 'ปีของคุณในไม่กี่การ์ด' : 'Your year in a few cards', chevron: 'right' }] }); }
   if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: iconOut('✨'), title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
   if (inRange.length) secs.push({ rows: [{ type: 'row', id: 'excsv', tap: true, icon: iconOut('📊'), title: curLang() === 'th' ? 'ส่งออกช่วงนี้เป็นตาราง (Excel)' : 'Export this period (Excel)', sub: periodLabel(ui.range, p), chevron: 'right' }] });
@@ -4049,7 +4050,69 @@ function openRecap(auto) {
   h.postMessage({ recap: r });
   return true;
 }
+/* ---- the year in review: the same cards, for a whole year. Opens by itself once from 15 Dec to the end of January, and any time from Summary → Year ---- */
+function yearRecapData(y) {
+  const th = curLang() === 'th', S = (en, t) => th ? t : en;
+  const s0 = y + '-01-01', e0 = y + '-12-31', inY = t => t.date >= s0 && t.date <= e0;
+  const all = tx.filter(inY), exp = all.filter(t => t.type === 'expense');
+  if (exp.length < 10) return null;
+  const inc = sum(all.filter(t => t.type === 'income')), total = sum(exp), saved = Math.round(inc - total);
+  const days = new Set(all.map(t => t.date)).size;
+  const span = y === new Date().getFullYear() ? Math.round((parseYmd(todayStr()) - new Date(y, 0, 1)) / 864e5) + 1 : (y % 4 === 0 ? 366 : 365);
+  const pages = [];
+  pages.push({ color: 'amber', mood: 'sparkle', small: S('Your ' + y, 'ปี ' + y + ' ของคุณ'), title: S('You wrote down', 'คุณจดไปทั้งหมด'), big: S(all.length.toLocaleString() + ' entries', all.length.toLocaleString() + ' รายการ'),
+    sub: S('on ' + days + ' of ' + span + ' days', 'จด ' + days + ' วัน จาก ' + span + ' วัน') + (days / span >= 0.6 ? S(' — what a habit!', ' ขยันมาก!') : '') });
+  pages.push({ color: 'teal', mood: saved >= 0 ? 'coins' : 'worried', small: S('The whole year', 'ทั้งปี'), title: saved >= 0 ? S('You kept', 'เก็บเงินได้') : S('Spent more than came in by', 'ใช้เกินรายรับไป'), big: baht(Math.abs(saved)),
+    lines: [S('Income ', 'รายรับ ') + baht(Math.round(inc)), S('Spent ', 'รายจ่าย ') + baht(Math.round(total))].concat(inc > 0 && saved > 0 ? [S('That is ', 'คิดเป็น ') + Math.round(saved / inc * 100) + S('% of your income', '% ของรายรับ')] : []) });
+  const byCat = {};
+  xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); byCat[k] = (byCat[k] || 0) + t.amount; });
+  const cats = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).slice(0, 3);
+  if (cats.length) pages.push({ color: 'pink', mood: 'love', small: S('Where most of it went', 'หมวดที่จ่ายมากที่สุด'), title: T(cats[0]), big: baht(Math.round(byCat[cats[0]])),
+    lines: cats.map((c, i) => (i + 1) + '. ' + T(c) + ' · ' + Math.round(byCat[c] / total * 100) + '%') });
+  const mers = merchantNames().slice().sort((a, b) => b.length - a.length), byMer = {};
+  exp.forEach(t => { const n = String(t.note || ''); const hit = mers.find(x => n === x || n.indexOf(x + ' · ') === 0); if (hit) { byMer[hit] = byMer[hit] || { n: 0, a: 0 }; byMer[hit].n++; byMer[hit].a += t.amount; } });
+  const topMer = Object.keys(byMer).sort((a, b) => byMer[b].n - byMer[a].n || byMer[b].a - byMer[a].a)[0];
+  if (topMer && byMer[topMer].n >= 3) pages.push({ color: 'teal', mood: 'amazed', small: S('Your favourite place', 'ร้านคู่ใจแห่งปี'), title: topMer, big: S(byMer[topMer].n + ' times', byMer[topMer].n + ' ครั้ง'),
+    sub: S('', 'รวม ') + baht(Math.round(byMer[topMer].a)) + S(' in total', '') });
+  const byM = {};
+  exp.forEach(t => { const k = Number(t.date.slice(5, 7)) - 1; byM[k] = (byM[k] || 0) + t.amount; });
+  const ms = Object.keys(byM).map(Number);
+  if (ms.length >= 2) {
+    const lo = ms.sort((a, b) => byM[a] - byM[b])[0], hi = ms[ms.length - 1], mn = k => F_MONTH_ONLY.format(new Date(y, k, 1));
+    pages.push({ color: 'purple', mood: 'cool', small: S('Month by month', 'รายเดือน'), title: S('Thriftiest: ', 'ประหยัดสุด: ') + mn(lo), big: baht(Math.round(byM[lo])),
+      lines: [S('Heaviest: ', 'หนักสุด: ') + mn(hi) + ' · ' + baht(Math.round(byM[hi])), S('Average ', 'เฉลี่ยเดือนละ ') + baht(Math.round(total / ms.length)) + S(' a month', '')] });
+  }
+  const byDay = {};
+  exp.forEach(t => { byDay[t.date] = (byDay[t.date] || 0) + t.amount; });
+  const topDay = Object.keys(byDay).sort((a, b) => byDay[b] - byDay[a])[0];
+  if (topDay) pages.push({ color: 'amber', mood: 'wonder', small: S('Your biggest day', 'วันที่ใช้เยอะที่สุดของปี'), title: F_FULL.format(parseYmd(topDay)), big: baht(Math.round(byDay[topDay])),
+    sub: S('Hope it was worth it!', 'หวังว่าจะคุ้มนะ!') });
+  const gs = goalsList().map(g => Object.assign({ name: g.name || 'Goal' }, goalInfo(g))).filter(g => g.target > 0);
+  if (gs.length) {
+    const done = gs.filter(g => g.done).length;
+    pages.push({ color: 'pink', mood: done ? 'sparkle' : 'smile', small: S('Savings goals', 'เป้าหมายออม'), title: done ? S('Goals reached', 'ทำสำเร็จแล้ว') : Math.max(...gs.map(g => g.pct)) >= 0.25 ? S('On the way', 'กำลังไปได้สวย') : S('Every baht counts', 'ค่อยๆ เก็บไปนะ'), big: done ? done + ' / ' + gs.length : Math.round(Math.max(...gs.map(g => g.pct)) * 100) + '%',
+      lines: gs.slice().sort((a, b) => b.pct - a.pct).slice(0, 3).map(g => (g.done ? '✓ ' : '') + g.name + ' · ' + Math.round(g.pct * 100) + '%') });
+  }
+  const lines = [S('Wrote down ', 'จดไป ') + all.length.toLocaleString() + S(' entries', ' รายการ')];
+  if (cats.length) lines.push(S('Top: ', 'จ่ายมากสุด: ') + T(cats[0]));
+  if (topMer && byMer[topMer].n >= 3) lines.push(S('Favourite: ', 'ร้านคู่ใจ: ') + topMer);
+  if (inc) lines.push(saved >= 0 ? S('Kept ', 'เก็บได้ ') + baht(saved) : S('Over income by ', 'ใช้เกินรายรับ ') + baht(-saved));
+  lines.push(S('Happy ' + (y + 1) + '! 🎉', 'สวัสดีปีใหม่ ' + (y + 1) + ' 🎉'));
+  pages.push({ color: 'plain', mood: 'sparkle', small: 'Lemoney', title: S(y + ' in short', 'สรุปปี ' + y), lines, share: true });
+  return { key: String(y), month: String(y), pages, shareTitle: S('Share', 'แชร์'), doneTitle: S('Done', 'เสร็จ') };
+}
+const yearRecapYear = () => { const d = new Date(); return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); };
+const inYearRecapWindow = () => { const d = new Date(); return d.getMonth() === 0 || (d.getMonth() === 11 && d.getDate() >= 15); };
+function openYearRecap(y, auto) {
+  const h = chromeH(); if (!NATIVE || !h) return false;
+  const r = yearRecapData(y);
+  if (!r) { if (!auto) toast(curLang() === 'th' ? 'ปีนี้ยังมีรายการน้อยเกินไป' : 'Not enough entries this year yet'); return false; }
+  LS.set('yrecapSeen', r.key);
+  h.postMessage({ recap: r });
+  return true;
+}
 function maybeRecap() {
+  if (NATIVE && !setupActive() && $('#lock').hidden && inYearRecapWindow() && LS.get('yrecapSeen', '') !== String(yearRecapYear()) && openYearRecap(yearRecapYear(), true)) return;
   if (!NATIVE || setupActive() || !$('#lock').hidden) return;
   const [y, m] = lastMonthYM(), key = ymd(new Date(y, m, 1)).slice(0, 7);
   if (LS.get('recapSeen', '') === key) return;
@@ -5278,6 +5341,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
+    else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
     else if (ui.page === 'summary' && v === 'excsv') { const p = periodOf(ui.range, ui.anchor); exportReadable(p.s, p.e, ui.range === 'year' ? String(p.y) : p.s + '_' + p.e); }
     else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
