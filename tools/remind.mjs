@@ -9,7 +9,7 @@ import admin from 'firebase-admin';
 import webpush from 'web-push';
 
 const SA = JSON.parse(process.env.PRICE_BOT_SA || '{}');
-const DRY = process.argv.includes('--dry');   // look and print, send and write nothing
+const DRY = process.argv.includes('--dry');   // look and print, send nothing (the key pair is still made, so a preview can subscribe)
 if (!SA.project_id) { console.log('PRICE_BOT_SA is missing: nothing to do'); process.exit(0); }
 admin.initializeApp({ credential: admin.credential.cert(SA), projectId: SA.project_id });
 const db = admin.firestore();
@@ -23,14 +23,13 @@ async function keys() {
   const ref = db.doc('srv/vapid'), snap = await ref.get();
   let k = snap.exists ? snap.data() : null;
   if (!k || !k.pub || !k.priv) {
-    if (DRY) { console.log('no VAPID keys yet (they are made on the first real run)'); return null; }
     const g = webpush.generateVAPIDKeys();
     k = { pub: g.publicKey, priv: g.privateKey, at: Date.now() };
     await ref.set(k);
     console.log('made a new VAPID key pair');
   }
   const pub = await db.doc('prices/push').get();
-  if (!DRY && (!pub.exists || pub.data().vapid !== k.pub)) await db.doc('prices/push').set({ vapid: k.pub });
+  if (!pub.exists || pub.data().vapid !== k.pub) await db.doc('prices/push').set({ vapid: k.pub });   // even on a dry run, so a preview can be tried
   return k;
 }
 
