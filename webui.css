@@ -2013,3 +2013,29 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
     box-shadow: 0 6px 18px rgba(58, 42, 18, .22); pointer-events: none; animation: wfade var(--t-fast) var(--ease); }
 }
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) { #webui { transition: none; } }
+
+/* ===== v203 — Friends and Notifications in the desktop sidebar ===== */
+@media (min-width: 900px) {
+  #webui .w-side-set .wdot { position: absolute; top: 9px; left: 31px; width: 8px; height: 8px; border-radius: 50%; background: #E0603A; border: 2px solid #232019; box-sizing: content-box; }
+  #webui.side-mini .w-side-set .wdot { left: calc(50% + 3px); }
+}
+
+/* ===== v206 — desktop: the yellow hero card stands on its own (no white card around it), full width of the column ===== */
+@media (min-width: 900px) {
+  #webui .w-main .w-sec:has(> .w-lcard) { background: transparent; padding: 0; box-shadow: none; border: 0; }
+  #webui .w-main .w-sec > .w-lcard { padding: 24px 26px; }
+}
+
+/* ===== v207 — the sidebar lemon sits on a cream badge, so its dark arms and legs show on the dark sidebar ===== */
+@media (min-width: 900px) {
+  #webui .w-brand .lg.has-lm { width: 46px; height: 46px; border-radius: 50%; background: #FFF4D6; display: grid; place-items: center; overflow: hidden;
+    box-shadow: inset 0 0 0 2px rgba(247, 210, 74, .55); overflow: visible; }
+  #webui .w-brand .lg.has-lm .lm-wrap { width: 30px !important; margin-top: 3px; }
+}
+
+/* ===== v208 — desktop right rail: Today and This month put the headline figure on its own row, the other two below ===== */
+@media (min-width: 900px) {
+  #webui .w-sts.two.lead { margin: 0 0 14px; }
+  #webui .w-sts.two.lead:last-child { margin-bottom: 0; }
+  #webui .w-sts > .w-st.wide { grid-column: 1 / -1; }
+}
