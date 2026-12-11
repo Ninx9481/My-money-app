@@ -133,8 +133,8 @@ service cloud.firestore {
         && d.pot is number && d.pot >= 0 && d.tr is string && d.tr.size() <= 40 && d.at is number;
     }
     function gxi(d) {
-      return d.keys().hasOnly(['t', 'by', 'what', 'amt', 'pay', 'sp', 'date', 'cat', 'at'])
-        && d.t in ['e', 'c', 's'] && d.amt is number && d.amt > 0 && d.amt < 1000000000
+      return d.keys().hasOnly(['t', 'by', 'what', 'amt', 'pay', 'sp', 'date', 'cat', 'at', 'to'])
+        && d.t in ['e', 'c', 's', 'p'] && (!('to' in d) || (d.to is string && d.to.size() <= 40)) && d.amt is number && d.amt > 0 && d.amt < 1000000000
         && d.what is string && d.what.size() <= 80 && d.pay is string && d.pay.size() <= 40 && d.sp is list && d.sp.size() <= 30
         && d.date is string && d.date.size() <= 10 && d.cat is string && d.cat.size() <= 40 && d.at is number;
     }
