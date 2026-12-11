@@ -6,6 +6,7 @@
  * Google sign-in, widget) to the app. */
 (function () {
   'use strict';
+  if (window.__LMNATIVE) return;   // the iPhone app draws every page natively (NativeUI)
   const SHELL = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   const nativeH = () => (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.chrome) || null;
 
