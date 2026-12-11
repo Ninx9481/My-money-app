@@ -263,7 +263,7 @@
   // desktop has no top-bar icons, so Friends and Notifications live in the sidebar too
   const sideFr = h('button', { class: 'w-side-set', onclick: () => act('friends') }, svg('people'), h('span', { class: 'sl' }));
   const sideNt = h('button', { class: 'w-side-set', onclick: () => act('notifs') }, svg('bell'), h('span', { class: 'sl' }), h('i', { class: 'wdot', hidden: true }));
-  tabBar.append(h('span', { class: 'w-grow' }), sideFr, sideNt, sideQr, sideSet);
+  tabBar.append(h('span', { class: 'w-grow' }), sideNt, sideFr, sideQr, sideSet);
 
   let last = {}, lastPage = '', lastView = '', queued = null;
   const scrollMem = {}, viewStack = [];   // each page's scroll position, and the pages walked through (to know a step back)
