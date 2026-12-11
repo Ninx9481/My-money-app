@@ -275,10 +275,10 @@ function toastKind(m) {      // ok (green ✓) · warn (orange !) · err (red �
   return 'warn';
 }
 let undoAct = null, undoT = 0;
-function toast(msg, undo) {
+function toast(msg, undo, mas) {
   const kind = toastKind(msg);
-  let mascot = '';
-  if (NATIVE && /^✓ Saved/.test(msg)) { const n = (Number(LS.get('lm.saveN', 0)) || 0) + 1; LS.set('lm.saveN', n); if (n % 5 === 0) mascot = 'sparkle'; }   // the lemon celebrates every 5th saved entry, not every one
+  let mascot = NATIVE && mas ? mas : '';
+  if (NATIVE && !mascot && /^✓ Saved/.test(msg)) { const n = (Number(LS.get('lm.saveN', 0)) || 0) + 1; LS.set('lm.saveN', n); if (n % 5 === 0) mascot = 'sparkle'; }   // the lemon celebrates every 5th saved entry, not every one
   msg = T(msg);
   if (NATIVE && typeof undo === 'function' && !mascot) mascot = 'wonder';   // something was removed: the lemon looks a little concerned (Undo is right there)
   clearTimeout(undoT); undoAct = typeof undo === 'function' ? undo : null;
@@ -561,7 +561,7 @@ function addEntry() {
   ui.category = ''; ui.merchant = ''; ui.merOpen = false;
   ui.date = todayStr();
   renderEntry();
-  toast('✓ Saved ' + baht(t.amount) + ' — nice!');
+  toast('✓ Saved ' + baht(t.amount) + ' — nice!', null, t.type === 'income' ? 'coins' : '');   // income: the lemon holds a coin up high
   sync();
   if (t.type === 'expense') budgetAlert(t);
 }
@@ -976,6 +976,7 @@ function budgetAlert(t) {
   Object.keys(all).sort().slice(0, -4).forEach(k => delete all[k]);   // keep the last few months only
   LS.set('budgetAlerts', all);
   const th = curLang() === 'th', hit = fresh.some(i => i.lv === 100);
+  if (hit && window.LMPOSE) window.LMPOSE('shock');   // over budget: hands on the cheeks
   const lines = fresh.map(i => {
     const nm = th && i.name === 'Total' ? 'งบรวม' : i.name, p = Math.round(i.pct * 100);
     return th ? `${nm}: ใช้ไป ${p}% (${baht(i.spent)} จาก ${baht(i.budget)})` : `${nm}: ${p}% used (${baht(i.spent)} of ${baht(i.budget)})`;
