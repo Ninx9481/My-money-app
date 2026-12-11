@@ -549,6 +549,9 @@ function addEntry() {
   if (ui.mode !== 'transfer') LS.set('lastAccount', ui.account);
   statAdd(ui.slip ? 'slip' : 'add');
   slipRemember(t);
+  if (t.type === 'expense' && !t.travel && ui.merchant && t.category && t.category !== NONE) {   // remember the shop's category for next time
+    const cats = LS.get('slipCats', {}); cats[SlipParser.nameKey(ui.merchant)] = t.category; LS.set('slipCats', cats);
+  }
 
   $('#amount').value = '';
   sizeAmount();
@@ -828,6 +831,11 @@ function periodOf(range, anchor) {
     const k = cycKey(ymd(anchor)), r = cycRange(k);
     return { s: r.s, e: r.e, y: Number(k.slice(0, 4)), m: Number(k.slice(5, 7)) - 1 };
   }
+  if (range === 'quarter') {   // three months (payday cycles when you use one): Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec
+    const k = cycKey(ymd(anchor)), y = Number(k.slice(0, 4)), q = Math.floor((Number(k.slice(5, 7)) - 1) / 3);
+    const k0 = y + '-' + pad(q * 3 + 1), k2 = y + '-' + pad(q * 3 + 3);
+    return { s: cycRange(k0).s, e: cycRange(k2).e, y, q, m: q * 3 };
+  }
   const y = anchor.getFullYear();
   return { s: `${y}-01-01`, e: `${y}-12-31`, y };
 }
@@ -844,6 +852,10 @@ function periodLabel(range, p) {
     const mn = F_M.format(new Date(p.y, p.m, 1)) + ' ' + p.y;   // a payday cycle: "รอบ ธ.ค. 2026 · 25 พ.ย.–24 ธ.ค."
     return (curLang() === 'th' ? 'รอบ ' + mn : mn + ' cycle') + ' · ' + F_DM.format(parseYmd(p.s)) + '–' + F_DM.format(parseYmd(p.e));
   }
+  if (range === 'quarter') {
+    const a = F_M.format(new Date(p.y, p.m, 1)), b = F_M.format(new Date(p.y, p.m + 2, 1));
+    return (curLang() === 'th' ? 'ไตรมาส ' : 'Q') + (p.q + 1) + ' · ' + a + '–' + b + ' ' + p.y;
+  }
   return String(p.y);
 }
 
@@ -854,6 +866,7 @@ function shiftAnchor(dir) {
   if (ui.range === 'day') ui.anchor = addDays(a, dir);
   else if (ui.range === 'week') ui.anchor = addDays(a, 7 * dir);
   else if (ui.range === 'month') { const k = cycShift(cycKey(ymd(a)), dir); ui.anchor = parseYmd(cycRange(k).e); }
+  else if (ui.range === 'quarter') { const k = cycShift(cycKey(ymd(a)), 3 * dir); ui.anchor = parseYmd(cycRange(k).e); }
   else ui.anchor = new Date(a.getFullYear() + dir, a.getMonth(), Math.min(a.getDate(), 28));
 }
 
@@ -1441,6 +1454,14 @@ function chartData(p, inc, exp) {
       const d = addDays(s0, i), k = ymd(d), n = d.getDate();
       return { label: n === 1 || n % 5 === 0 ? String(n) : '', full: F_FULL.format(d), cur: k === t,
         e: sum(exp.filter(x => x.date === k)), i: sum(inc.filter(x => x.date === k)) };
+    }) };
+  }
+  if (ui.range === 'quarter') {   // a bar per week, labelled with the date it starts
+    const s0 = parseYmd(p.s), nd = Math.round((parseYmd(p.e) - s0) / 864e5) + 1;
+    return { title: 'Weekly this quarter', buckets: Array.from({ length: Math.ceil(nd / 7) }, (_, i) => {
+      const a = addDays(s0, i * 7), ks = ymd(a), ke = ymd(addDays(a, 6)) > p.e ? p.e : ymd(addDays(a, 6));
+      return { label: (i === 0 || addDays(a, -7).getMonth() !== a.getMonth()) ? F_M.format(a) : '', full: F_DM.format(a) + ' – ' + F_DM.format(parseYmd(ke)), cur: ks <= t && t <= ke,
+        e: sum(exp.filter(x => x.date >= ks && x.date <= ke)), i: sum(inc.filter(x => x.date >= ks && x.date <= ke)) };
     }) };
   }
   return { title: 'Monthly this year', buckets: Array.from({ length: 12 }, (_, m) => {
@@ -3297,7 +3318,9 @@ function entryAction(kind, v) {
       ui.category = ui.category === v ? '' : v; ui.sub = ''; ui.catOpen = false; renderEntry(); break;
     case 'merchant':
       if (v === '__more__' || v === '__less__') { ui.merOpen = v === '__more__'; renderEntry(); break; }
-      ui.merchant = ui.merchant === v ? '' : v; ui.merOpen = false; renderEntry(); break;
+      ui.merchant = ui.merchant === v ? '' : v; ui.merOpen = false;
+      if (ui.merchant && ui.mode === 'expense' && !ui.category) { const c = guessCat(ui.merchant); if (c) { ui.category = c; ui.sub = ''; } }   // picked a shop and no category yet: fill in its usual one
+      renderEntry(); break;
     case 'from': ui.from = v; if (ui.to === ui.from) ui.to = ''; renderEntry(); break;
     case 'to': ui.to = v; if (ui.from === ui.to) ui.from = ''; renderEntry(); break;
     case 'swap': [ui.from, ui.to] = [ui.to, ui.from]; renderEntry(); break;
@@ -3354,6 +3377,7 @@ function prevPeriod(range, p) {
   if (range === 'week') { const a = addDays(parseYmd(p.s), -7); return { s: ymd(a), e: ymd(addDays(a, 6)) }; }
   if (range === 'month') return cycRange(cycShift(p.y + '-' + pad(p.m + 1), -1));
   if (range === 'year') return { s: `${p.y - 1}-01-01`, e: `${p.y - 1}-12-31` };
+  if (range === 'quarter') { const k0 = cycShift(p.y + '-' + pad(p.m + 1), -3); return { s: cycRange(k0).s, e: cycRange(cycShift(k0, 2)).e }; }
   return null;
 }
 const catKey = t => t.travel ? TRAVEL : (tn(t.category) || NONE);
@@ -3382,7 +3406,7 @@ function compareSections(p, cur) {
   const names = [...new Set([...ca.keys(), ...cb.keys()])].sort((m, n) => ((ca.get(n) || 0) - (cb.get(n) || 0)) - ((ca.get(m) || 0) - (cb.get(m) || 0)) || (ca.get(n) || 0) - (ca.get(m) || 0));
   const rows = [mk('Total', sum(a), sum(b))].concat(names.map(k => mk(k, ca.get(k) || 0, cb.get(k) || 0)));
   const secs = [];
-  const head = { title: ui.range === 'week' ? 'vs last week' : ui.range === 'year' ? 'vs last year' : 'vs last month' };
+  const head = { title: ui.range === 'week' ? 'vs last week' : ui.range === 'year' ? 'vs last year' : ui.range === 'quarter' ? 'vs last quarter' : 'vs last month' };
   if (cur) secs.push({ header: head, rows: [{ type: 'seg', id: 'cmp', plain: true, sel: same ? 'same' : 'full', items: segItems([['same', 'Same days'], ['full', 'Whole period']]) }] });
   secs.push(cur ? { rows } : { header: head, rows });
   return secs;
@@ -3426,7 +3450,7 @@ function summaryModel(colors) {
   const incSum = sum(inc), expSum = sum(exp), net = incSum - expSum;
   const cur = isCurrent(p);
   const secs = [];
-  secs.push({ rows: [{ type: 'seg', id: 'range', plain: true, sel: ui.range, items: segItems([['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]) }] });
+  secs.push({ rows: [{ type: 'seg', id: 'range', plain: true, sel: ui.range, items: segItems([['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']]) }] });
   secs.push({ rows: [{ type: 'nav', title: periodLabel(ui.range, p), next: !cur, today: !cur }] });
   secs.push({ rows: [{ type: 'totals', items: [
     { l: 'Balance', v: baht(net), k: net < 0 ? 'neg' : '' }, { l: 'Income', v: baht(incSum), k: 'inc' }, { l: 'Expenses', v: baht(expSum), k: 'exp' }] }] });
@@ -3463,9 +3487,9 @@ function summaryModel(colors) {
   }
 
   /* the year as a table: a row per month (income, spent, left, % kept) */
-  if (ui.range === 'year') {
-    const rows = [], tot = { i: 0, e: 0 };
-    for (let m = 0; m < 12; m++) {
+  if (ui.range === 'year' || ui.range === 'quarter') {
+    const rows = [], tot = { i: 0, e: 0 }, m0 = ui.range === 'quarter' ? p.m : 0;
+    for (let m = m0; m < m0 + (ui.range === 'quarter' ? 3 : 12); m++) {
       const pre = p.y + '-' + pad(m + 1), d = new Date(p.y, m, 1);
       if (pre > cycKey(todayStr())) break;
       const i = sum(inc.filter(t => cycKey(t.date) === pre)), e = sum(exp.filter(t => cycKey(t.date) === pre));
@@ -6517,6 +6541,48 @@ function slipRemember(t) {
   }
   if (sl.ref) { const refs = LS.get('slipRefs', []).filter(x => x !== sl.ref); refs.push(sl.ref); LS.set('slipRefs', refs.slice(-300)); }
 }
+/* ---- first guess of a category from a shop / receiver name, before you have picked one yourself.
+   Your own past choice (slipCats) wins; otherwise a list of well-known Thai shops and apps points at a kind of category,
+   and the kind is matched against the names of YOUR expense categories (English or Thai). Nothing found: no guess. ---- */
+const CAT_KINDS = {
+  food: ['food', 'อาหาร', 'กิน', 'meal', 'eat'],
+  drink: ['coffee', 'drink', 'กาแฟ', 'เครื่องดื่ม', 'cafe', 'คาเฟ่', 'ชา'],
+  grocery: ['grocer', 'ของใช้', 'ของกิน', 'supermarket', 'ซูเปอร์', 'มาร์ท'],
+  shop: ['shop', 'ช้อป', 'ช็อป', 'ซื้อของ'],
+  health: ['health', 'สุขภาพ', 'medic', 'ยา', 'hospital', 'หมอ'],
+  bills: ['bill', 'ค่าน้ำ', 'ค่าไฟ', 'internet', 'เน็ต', 'utilit', 'โทรศัพท์', 'phone'],
+  fun: ['entertain', 'บันเทิง', 'movie', 'หนัง', 'fun', 'สนุก'],
+  travel: ['travel', 'transport', 'เดินทาง', 'ค่ารถ', 'taxi', 'รถ']
+};
+// [shop keys, kinds to try in order]. Keys are compared without spaces or punctuation; first matching line wins.
+const KNOWN_SHOPS = [
+  [['grabfood', 'lineman', 'ไลน์แมน', 'foodpanda', 'ฟู้ดแพนด้า', 'robinhood', 'โรบินฮู้ด', 'shopeefood', 'mcdonald', 'แมคโดนัลด์', 'kfc', 'เคเอฟซี', 'mkrestaurant', 'เอ็มเค', 'sukishi', 'ซูกิชิ', 'barbqplaza', 'บาร์บีคิวพลาซ่า', 'pizza', 'พิซซ่า', 'swensen', 'สเวนเซ่น', 'yayoi', 'ยาโยอิ', 'fujirestaurant', 'shabushi', 'ชาบูชิ', 'burgerking', 'เบอร์เกอร์คิง', 'sizzler', 'ซิซซ์เล่อร์', 'afteryou', 'อาฟเตอร์ยู', 'texaschicken', 'เท็กซัสชิคเก้น', 'chesters', 'เชสเตอร์', 'sushiro', 'ซูชิโร่', 'ootoya', 'โอโตยะ', 'ร้านอาหาร', 'restaurant', 'ข้าวมันไก่', 'ก๋วยเตี๋ยว'], ['food']],
+  [['starbucks', 'สตาร์บัคส์', 'cafeamazon', 'คาเฟ่อเมซอน', 'อเมซอน', 'truecoffee', 'ทรูคอฟฟี่', 'inthanin', 'อินทนิล', 'chatramue', 'ชาตรามือ', 'tigersugar', 'dakasi', 'ดาคาซี่', 'punthai', 'พันธุ์ไทย', 'allcafe', 'ออลคาเฟ่', 'blackcanyon', 'แบล็คแคนยอน', 'doikham', 'ดอยคำ', 'coffee', 'กาแฟ'], ['drink', 'food']],
+  [['7eleven', 'เซเว่น', 'cpall', 'ซีพีออลล์', 'lotuss', 'lotus', 'โลตัส', 'bigc', 'บิ๊กซี', 'topsmarket', 'tops', 'ท็อปส์', 'makro', 'แม็คโคร', 'familymart', 'แฟมิลี่มาร์ท', 'lawson', 'ลอว์สัน', 'villamarket', 'วิลล่ามาร์เก็ต', 'gourmetmarket', 'กูร์เมต์', 'foodland', 'ฟู้ดแลนด์', 'maxvalu', 'แม็กซ์แวลู', 'cjmore', 'ซีเจมอร์'], ['grocery', 'food', 'shop']],
+  [['watsons', 'วัตสัน', 'boots', 'บู๊ทส์', 'โรงพยาบาล', 'hospital', 'คลินิก', 'clinic', 'ร้านยา', 'pharmacy', 'ฟาร์มาซี', 'เภสัช', 'ทันตกรรม', 'dental', 'fascino', 'ฟาซซิโน่', 'fitness', 'ฟิตเนส'], ['health', 'shop']],
+  [['shopee', 'ช้อปปี้', 'lazada', 'ลาซาด้า', 'tiktokshop', 'central', 'เซ็นทรัล', 'robinson', 'โรบินสัน', 'uniqlo', 'ยูนิโคล่', 'zara', 'ikea', 'อิเกีย', 'homepro', 'โฮมโปร', 'powerbuy', 'เพาเวอร์บาย', 'bananait', 'บานาน่า', 'thaiwatsadu', 'ไทวัสดุ', 'globalhouse', 'โกลบอลเฮ้าส์', 'emporium', 'emquartier', 'siamparagon', 'iconsiam', 'ไอคอนสยาม', 'terminal21', 'miniso', 'มินิโซ', 'daiso', 'ไดโซะ', 'eveandboy', 'อีฟแอนด์บอย', 'beautrium', 'บิวเทรี่ยม', 'decathlon', 'ดีแคทลอน', 'supersports', 'ซูเปอร์สปอร์ต'], ['shop']],
+  [['การไฟฟ้า', 'การประปา', 'advancedinfo', 'เอไอเอส', 'ais', 'truemove', 'ทรูมูฟ', 'truecorporation', 'ทรูคอร์ปอเรชั่น', 'trueonline', 'dtac', 'ดีแทค', 'totalaccess', 'โททัลแอ็คเซ็ส', '3bb', 'ทริปเปิลที', 'triplet', 'ntplc', 'โทรคมนาคมแห่งชาติ'], ['bills']],
+  [['netflix', 'spotify', 'youtube', 'disney', 'steam', 'playstation', 'nintendo', 'majorcineplex', 'เมเจอร์ซีนีเพล็กซ์', 'sfcinema', 'เอสเอฟซีเนม่า', 'joox', 'viu', 'wetv', 'iqiyi', 'hbogo', 'primevideo', 'trueid', 'ทรูไอดี', 'monomax'], ['fun']],
+  [['grab', 'แกร็บ', 'bolt', 'โบลท์', 'bts', 'บีทีเอส', 'rabbit', 'แรบบิท', 'mrt', 'รถไฟฟ้า', 'bem', 'ทางด่วน', 'easypass', 'อีซี่พาส', 'mpass', 'ptt', 'ปตท', 'shell', 'เชลล์', 'bangchak', 'บางจาก', 'caltex', 'คาลเท็กซ์', 'esso', 'เอสโซ่', 'susco', 'ซัสโก้', 'airasia', 'แอร์เอเชีย', 'nokair', 'นกแอร์', 'thaiairways', 'การบินไทย', 'lionair', 'ไลอ้อนแอร์', 'vietjet', 'เวียตเจ็ท', 'bangkokairways', 'บางกอกแอร์เวย์ส', 'การรถไฟ', 'srt', 'บขส', 'transport'], ['travel']]
+].map(([keys, kinds]) => [keys.map(k => SlipParser.norm(k)), kinds]);
+function knownShopKinds(name) {
+  const rk = SlipParser.nameKey(name); if (rk.length < 2) return null;
+  const hit = KNOWN_SHOPS.find(([keys]) => keys.some(k => k.length >= 4 ? rk.includes(k) : rk.startsWith(k)));
+  return hit ? hit[1] : null;
+}
+function catOfKind(kind) {
+  const words = CAT_KINDS[kind] || [];
+  const names = listFor('expense').map(x => parseItem(x).name).filter(n => n !== NONE);
+  return names.find(n => { const l = n.toLowerCase(); return words.some(w => l.includes(w)); }) || '';
+}
+function guessCat(name) {
+  if (!name) return '';
+  const own = LS.get('slipCats', {})[SlipParser.nameKey(name)];
+  if (own && listFor('expense').some(x => parseItem(x).name === own)) return own;
+  const kinds = knownShopKinds(name) || [];
+  for (const k of kinds) { const c = catOfKind(k); if (c) return c; }
+  return '';
+}
 /* PromptPay (Thai QR payment) payload: EMV-QR with the PromptPay merchant block and a CRC-16/CCITT checksum */
 function crc16(str) {
   let crc = 0xFFFF;
@@ -6574,10 +6640,7 @@ function applySlip(lines, thai) {
   }
   ui.category = ''; ui.catOpen = false;
   if (kind !== 'expense') ui.merchant = '';
-  if (kind === 'expense' && r.to) {
-    const c = LS.get('slipCats', {})[SlipParser.nameKey(r.to.name)];
-    if (c && listFor('expense').some(x => parseItem(x).name === c)) ui.category = c;
-  }
+  if (kind === 'expense' && r.to) ui.category = guessCat(r.to.name) || (ui.merchant ? guessCat(ui.merchant) : '');
   if (r.date) ui.date = r.date;
   entryFill = String(Math.round(r.amount * 100) / 100); entryNote = note;
   $('#amount').value = entryFill; $('#note').value = note; sizeAmount();
