@@ -383,6 +383,7 @@
     document.documentElement.lang = m.lang || 'en';
     dropCover(250);
     lastOutfit = m.outfit || 'auto'; lastBrand = m.brand || '';
+    root.classList.toggle('lm-sync', m.sync === 'busy');   // syncing: the sidebar lemon runs on the spot
     paintBrand();
     try { maybeTour(m); } catch (err) { /* ignore */ }
     const authOn = !!m.auth;
@@ -835,7 +836,7 @@
       : path('M45 6 Q53 13 48 20', null, limb, 5);
     const fest = (o.outfit || 'auto') === 'auto' && !o.celebrate ? FEST.today() : '';
     const heldFest = mood !== 'wave' && !!(fest && FEST.hold(fest));   // a festival item instead of the coin: held in the fist (48,20)
-    const coinHeld = mood === 'wave' ? '' : heldFest ? FEST.hold(fest) : '<g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g>';
+    const coinHeld = mood === 'wave' ? '' : heldFest ? FEST.hold(fest) : '<g class="lm-coinh"><g transform="translate(38 28)">' + oval(0, 0, 12, 12, '#FFCC3D', '#D1940E', 2.4) + '<text y="5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="13" fill="#9A6A00">฿</text></g></g>';
     const body = 'M-54 0 C-54 -5 -50 -9 -45 -11 C-39 -31 -20 -40 0 -40 C20 -40 39 -31 45 -11 C50 -9 54 -5 54 0 C54 5 50 9 45 11 C39 31 20 40 0 40 C-20 40 -39 31 -45 11 C-50 9 -54 5 -54 0Z';
     const shade = path('M-45 11 C-39 31 -20 40 0 40 C20 40 39 31 45 11 C30 26 -30 26 -45 11Z', '#E9B92C', null, 0, null, 'opacity=".55"');
     const leaf = line([[0, -39], [3, -47]], leafS, 3) + path('M3 -44 C3 -55 15 -58 27 -53 C25 -43 14 -39 3 -44Z', leafF, leafS, 2.2) + line([[6, -44], [21, -51]], leafS, 1.6);
@@ -850,9 +851,12 @@
     else if (acc === 'scarf') wear = line([[26, 30], [36, 56]], brandD, 11) + line([[26, 30], [36, 56]], brand, 8) + path('M-42 17 Q0 52 42 17', null, brandD, 12) + path('M-42 17 Q0 52 42 17', null, brand, 9) + path('M-30 27 Q0 45 30 27', null, 'rgba(255,255,255,.55)', 1.8);
     else if (acc === 'headphones') wear = path('M-49 -2 C-52 -64 52 -64 49 -2', null, '#3D4252', 5) + rrect(-58, -13, 13, 24, 5.5, brand, brandD, 2) + rrect(45, -13, 13, 24, 5.5, brand, brandD, 2);
     const legs = path('M-15 36 L-17 49', null, limb, 5, 'lm-legl') + path('M15 36 L17 49', null, limb, 5, 'lm-legr');   // two legs, so they can swing
-    const inner = (fest && fest !== 'xmas' ? FEST.back(fest) : '') + legs + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
+    const inner = (fest && fest !== 'xmas' ? FEST.back(fest) : '') + legs + '<g class="lm-armL">' + path('M-44 8 Q-53 18 -45 27', null, limb, 5) + '</g>' + path(body, skin) + shade + '<ellipse cx="-26" cy="-25" rx="11" ry="4.6" transform="rotate(-22 -26 -25)" fill="#FFF3B0"/>' + leaf +
       oval(-31, 11, 7.5, 4.8, blush) + oval(31, 11, 7.5, 4.8, blush) + face +
-      (heldFest ? arm + coinHeld + oval(48, 20, 3.8, 3.8, limb) : coinHeld + arm) + extras + wear;
+      '<g class="lm-armR">' + (heldFest ? arm + coinHeld + oval(48, 20, 3.8, 3.8, limb) : coinHeld + arm) + '</g>' +
+      '<g class="lm-alt lm-alt-shock">' + path('M46 8 Q52 2 40 8', null, limb, 5) + oval(38, 8, 6, 6, limb) + path('M-46 8 Q-52 2 -40 8', null, limb, 5) + oval(-38, 8, 6, 6, limb) + '</g>' +
+      '<g class="lm-alt lm-alt-peek"><g class="lm-pkl">' + path('M-45 6 Q-40 -10 -19 -4', null, limb, 5) + oval(-17, -3, 7.5, 7.5, limb) + '</g><g class="lm-pkr">' + path('M45 6 Q40 -10 19 -4', null, limb, 5) + oval(17, -3, 7.5, 7.5, limb) + '</g></g>' +
+      extras + wear;
     const zz = mood === 'sleepy' ? '' : '<g class="lm-zz"><text x="52" y="-44" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="20" fill="' + edge + '">z</text><text x="62" y="-54" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="14" fill="' + edge + '">z</text></g>';
     return '<svg class="lm' + (o.celebrate ? ' cele' : '') + '" viewBox="-62 -58 124 110" overflow="visible" aria-hidden="true">' + zz + '<g class="lm-hopg"><g class="lm-bob"><g class="lm-br"><g' + (mood === 'wonder' ? ' transform="rotate(-5.7)"' : '') + '>' + inner + '</g></g>' + beside + '</g></g></svg>';
   }
@@ -865,10 +869,11 @@
   function paintBrand() {
     const k = lastOutfit + '|' + lastBrand + '|' + nightMood('smile'); if (k === brandKey) return; brandKey = k;
     const lg = brand.querySelector('.lg'); lg.textContent = ''; lg.classList.add('has-lm'); lg.appendChild(lemon('smile', 40));
+    lg.onmouseenter = () => hop(lg.querySelector('svg'), 'lm-hello');   // hover the logo: it waves
   }
   function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(nightMood(mood), lemonOpts(extra)) }); }
   /* tap a lemon: it jumps, spins or wiggles (a different move each time) */
-  const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'], ONCE = HOPS.concat(['lm-flinch', 'lm-stretch', 'lm-wake']);
+  const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'], ONCE = HOPS.concat(['lm-flinch', 'lm-stretch', 'lm-wake', 'lm-hello', 'lm-cheer', 'lm-rich', 'lm-shock', 'lm-peek', 'lm-shrug']);
   let hopN = 0;
   function hop(svgEl, kind) {
     if (!svgEl || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
@@ -886,6 +891,7 @@
   const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const shown = () => Array.from(document.querySelectorAll('#webui .lm')).filter(x => { const r = x.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
   const hopAll = kind => shown().forEach(x => hop(x, kind));
+  window.LMPOSE = k => hopAll('lm-' + k);   // app.js asks for a pose: shock (over budget), …
   /* eyes follow the mouse (computers; a phone has no pointer to follow) */
   let lookRaf = 0, lookX = 0, lookY = 0;
   document.addEventListener('pointermove', e => {
@@ -912,7 +918,8 @@
   /* the first visit of a morning (05:00–11:00): a big stretch */
   setTimeout(() => {
     const d = new Date(), hr = d.getHours(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
-    if (hr >= 5 && hr < 11 && store.get('lm.stretch', '') !== day) { store.set('lm.stretch', day); hopAll('lm-stretch'); }
+    if (hr >= 5 && hr < 11 && store.get('lm.stretch', '') !== day) { store.set('lm.stretch', day); store.set('lm.wave', day); hopAll('lm-stretch'); }
+    else if (store.get('lm.wave', '') !== day) { store.set('lm.wave', day); hopAll('lm-hello'); }   // first visit of the day: a wave hello
   }, 1600);
 
 
@@ -1052,8 +1059,8 @@
     t = String(t == null ? '' : t);
     kind = kind || (/^✓/.test(t) ? 'ok' : /couldn't|can't|didn't|error|failed|wrong|ไม่ได้|ผิดพลาด/i.test(t) ? 'err' : 'warn');
     if (/^✓\s*/.test(t)) t = t.replace(/^✓\s*/, '');
-    if (undo) setTimeout(() => hopAll('lm-flinch'), 30);   // something was deleted: the lemons flinch
-    if (kind === 'ok' && /^(✓\s*)?(Saved|บันทึก)/.test(String(t))) setTimeout(() => document.querySelectorAll('.w-add-lm svg').forEach(x => hop(x, 'lm-hop')), 60);   // the Add lemon jumps for joy
+    if (undo) setTimeout(() => hopAll('lm-peek'), 30);   // something was deleted: the lemons cover their eyes, then peek
+    else if (kind === 'ok' && /^(✓\s*)?(Saved|บันทึก)/.test(String(t))) setTimeout(() => hopAll(mascot === 'coins' ? 'lm-rich' : 'lm-cheer'), 60);   // saved: arms up (income: the coin held high)
     toastEl.textContent = '';
     toastEl.className = 'w-toast k-' + kind;
     if (mascot) { toastEl.append(lemon(mascot, 30)); toastEl.classList.add('has-lm'); }
