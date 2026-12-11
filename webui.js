@@ -366,6 +366,7 @@
     document.documentElement.lang = m.lang || 'en';
     dropCover(250);
     lastOutfit = m.outfit || 'auto'; lastBrand = m.brand || '';
+    paintBrand();
     try { maybeTour(m); } catch (err) { /* ignore */ }
     const authOn = !!m.auth;
     authEl.hidden = !authOn;
@@ -834,6 +835,12 @@
   let lastOutfit = 'auto', lastBrand = '';
   // late at night (22:00–05:00) a plain happy lemon is sleepy instead
   const nightMood = m => { const hr = new Date().getHours(); return (hr >= 22 || hr < 5) && (m === 'smile' || m === 'sparkle' || m === 'wave') ? 'sleepy' : m; };
+  // the sidebar logo (desktop) is the lemon in today's outfit; redrawn only when the outfit or the time of day changes
+  let brandKey = '';
+  function paintBrand() {
+    const k = lastOutfit + '|' + lastBrand + '|' + nightMood('smile'); if (k === brandKey) return; brandKey = k;
+    const lg = brand.querySelector('.lg'); lg.textContent = ''; lg.classList.add('has-lm'); lg.appendChild(lemon('smile', 40));
+  }
   function lemon(mood, w, extra) { return h('span', { class: 'lm-wrap', style: 'width:' + w + 'px', html: lemonSVG(nightMood(mood), lemonOpts(extra)) }); }
   /* tap a lemon: it jumps, spins or wiggles (a different move each time) */
   const HOPS = ['lm-hop', 'lm-spin', 'lm-wig'], ONCE = HOPS.concat(['lm-flinch', 'lm-stretch', 'lm-wake']);
