@@ -2019,3 +2019,9 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
   #webui .w-side-set .wdot { position: absolute; top: 9px; left: 31px; width: 8px; height: 8px; border-radius: 50%; background: #E0603A; border: 2px solid #232019; box-sizing: content-box; }
   #webui.side-mini .w-side-set .wdot { left: calc(50% + 3px); }
 }
+
+/* ===== v206 — desktop: the yellow hero card stands on its own (no white card around it), full width of the column ===== */
+@media (min-width: 900px) {
+  #webui .w-main .w-sec:has(> .w-lcard) { background: transparent; padding: 0; box-shadow: none; border: 0; }
+  #webui .w-main .w-sec > .w-lcard { padding: 24px 26px; }
+}
