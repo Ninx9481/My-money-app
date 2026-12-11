@@ -122,6 +122,43 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.from == me();
     }
 
+    // ---------- groups: a trip or a flat sharing its spending (and maybe a pot) ----------
+    // Only the people in a group (gm/{uid}/g/{gid} exists) can read it or add to it. Only its owner changes who is in it,
+    // and adds only friends. Each item can be changed by whoever added it, or by the owner.
+    function gmDoc(u, g) { return /databases/$(database)/documents/gm/$(u)/g/$(g); }
+    function inGroup(g) { return exists(gmDoc(me(), g)); }
+    function grp(d) {
+      return d.keys().hasOnly(['o', 'name', 'mem', 'pot', 'tr', 'at'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60 && d.mem is map && d.mem.size() >= 1 && d.mem.size() <= 30
+        && d.pot is number && d.pot >= 0 && d.tr is string && d.tr.size() <= 40 && d.at is number;
+    }
+    function gxi(d) {
+      return d.keys().hasOnly(['t', 'by', 'what', 'amt', 'pay', 'sp', 'date', 'cat', 'at'])
+        && d.t in ['e', 'c', 's'] && d.amt is number && d.amt > 0 && d.amt < 1000000000
+        && d.what is string && d.what.size() <= 80 && d.pay is string && d.pay.size() <= 40 && d.sp is list && d.sp.size() <= 30
+        && d.date is string && d.date.size() <= 10 && d.cat is string && d.cat.size() <= 40 && d.at is number;
+    }
+    match /groups/{gid} {
+      allow read: if signedIn() && (resource == null || inGroup(gid));
+      allow create: if signedIn() && request.resource.data.o == me() && grp(request.resource.data);
+      allow update: if signedIn() && resource.data.o == me() && request.resource.data.o == me() && grp(request.resource.data);
+      allow delete: if signedIn() && resource.data.o == me();
+      match /x/{xid} {
+        allow read: if signedIn() && inGroup(gid);
+        allow create: if signedIn() && inGroup(gid) && request.resource.data.by == me() && gxi(request.resource.data);
+        allow update: if signedIn() && inGroup(gid) && (resource.data.by == me() || get(/databases/$(database)/documents/groups/$(gid)).data.o == me())
+          && request.resource.data.by == resource.data.by && gxi(request.resource.data);
+        allow delete: if signedIn() && (resource.data.by == me() || get(/databases/$(database)/documents/groups/$(gid)).data.o == me());
+      }
+    }
+    match /gm/{uid}/g/{gid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['o', 'at']) && request.resource.data.o == me()
+        && getAfter(/databases/$(database)/documents/groups/$(gid)).data.o == me()
+        && (uid == me() || exists(frDoc(me(), uid)));
+      allow delete: if signedIn() && (me() == uid || resource.data.o == me());
+    }
+
     // usage, one document per person: counts and dates only (no amounts, notes or names)
     // the person writes their own; only the admin reads them
     match /act/{uid} {

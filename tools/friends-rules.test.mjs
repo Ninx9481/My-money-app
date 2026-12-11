@@ -105,5 +105,38 @@ await t('alice accepts: part cancelled out', assertSucceeds(updateDoc(doc(A, 'sh
 await t('alice adds the cancelled-out part', assertSucceeds(setDoc(doc(A, 'shared/ln3x'), item({ kind: 'lend', owed: 200, what: 'x', paid: 1, pdate: '2026-12-14', of: 'ln3', ox: 1 }))));
 await t('ox must be 0 or 1', assertFails(setDoc(doc(A, 'shared/ln3y'), item({ ox: 5 }))));
 await t('carol can still say not mine after a claim', assertSucceeds(updateDoc(doc(C, 'shared/ln1'), { st: 'no' })));
+// part 6: groups (alice owns; carol is her friend; dave is not)
+const D = env.authenticatedContext('dave').firestore();
+const grp = (o) => Object.assign({ o: 'alice', name: 'ทริป', mem: { ualice: { n: 'A', u: 'alice' }, ucarol: { n: 'C', u: 'carol' }, nx1: { n: 'แม่', u: '' } }, pot: 500, tr: 'ualice', at: 1 }, o);
+const gi = (o) => Object.assign({ t: 'e', by: 'carol', what: 'ข้าว', amt: 300, pay: 'ucarol', sp: ['ualice', 'ucarol', 'nx1'], date: '2026-12-11', cat: '', at: 2 }, o);
+{ const b = writeBatch(A); b.set(doc(A, 'groups/g1'), grp()); b.set(doc(A, 'gm/alice/g/g1'), { o: 'alice', at: 1 }); b.set(doc(A, 'gm/carol/g/g1'), { o: 'alice', at: 1 });
+  await t('alice makes a group with carol', assertSucceeds(b.commit())); }
+await t('alice cannot add dave (not a friend)', assertFails(setDoc(doc(A, 'gm/dave/g/g1'), { o: 'alice', at: 1 })));
+await t('carol cannot add herself to another group', assertFails(setDoc(doc(C, 'gm/carol/g/g2'), { o: 'carol', at: 1 })));
+await t('carol cannot claim to own alice’s group', assertFails(setDoc(doc(C, 'gm/dave/g/g1'), { o: 'carol', at: 1 })));
+await t('carol reads the group', assertSucceeds(getDoc(doc(C, 'groups/g1'))));
+await t('dave cannot read the group', assertFails(getDoc(doc(D, 'groups/g1'))));
+await t('carol lists her groups', assertSucceeds(getDocs(collection(C, 'gm/carol/g'))));
+await t('dave cannot list carol’s groups', assertFails(getDocs(collection(D, 'gm/carol/g'))));
+await t('carol cannot rename the group', assertFails(updateDoc(doc(C, 'groups/g1'), { name: 'x' })));
+await t('alice renames it', assertSucceeds(updateDoc(doc(A, 'groups/g1'), { name: 'ทริปเชียงใหม่' })));
+await t('group with an extra field refused', assertFails(updateDoc(doc(A, 'groups/g1'), { x: 1 })));
+await t('carol adds spending', assertSucceeds(setDoc(doc(C, 'groups/g1/x/i1'), gi())));
+await t('carol cannot add as alice', assertFails(setDoc(doc(C, 'groups/g1/x/i2'), gi({ by: 'alice' }))));
+await t('dave cannot add spending', assertFails(setDoc(doc(D, 'groups/g1/x/i3'), gi({ by: 'dave' }))));
+await t('bad type refused', assertFails(setDoc(doc(C, 'groups/g1/x/i4'), gi({ t: 'z' }))));
+await t('zero amount refused', assertFails(setDoc(doc(C, 'groups/g1/x/i5'), gi({ amt: 0 }))));
+await t('alice reads the items', assertSucceeds(getDocs(collection(A, 'groups/g1/x'))));
+await t('dave cannot read the items', assertFails(getDocs(collection(D, 'groups/g1/x'))));
+await t('alice (owner) edits carol’s item', assertSucceeds(updateDoc(doc(A, 'groups/g1/x/i1'), { amt: 330 })));
+await t('nobody changes who added it', assertFails(updateDoc(doc(A, 'groups/g1/x/i1'), { by: 'alice' })));
+await t('alice adds a pot payment', assertSucceeds(setDoc(doc(A, 'groups/g1/x/c1'), gi({ t: 'c', by: 'alice', pay: 'ucarol', sp: [] }))));
+await t('carol cannot edit alice’s item', assertFails(updateDoc(doc(C, 'groups/g1/x/c1'), { amt: 1 })));
+await t('carol cannot delete alice’s item', assertFails(deleteDoc(doc(C, 'groups/g1/x/c1'))));
+await t('carol deletes her own item', assertSucceeds(deleteDoc(doc(C, 'groups/g1/x/i1'))));
+await t('carol leaves', assertSucceeds(deleteDoc(doc(C, 'gm/carol/g/g1'))));
+await t('after leaving carol cannot read it', assertFails(getDoc(doc(C, 'groups/g1'))));
+await t('carol cannot delete the group', assertFails(deleteDoc(doc(C, 'groups/g1'))));
+await t('alice deletes the group', assertSucceeds(deleteDoc(doc(A, 'groups/g1'))));
 console.log(`\n${n - bad}/${n} passed`);
 await env.cleanup(); process.exit(bad ? 1 : 0);
