@@ -104,6 +104,7 @@
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M18 9l-6 6M12 9l6 6"/>', back: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', repeat: '<path d="M4 11V9a3 3 0 013-3h11l-3-3M20 13v2a3 3 0 01-3 3H6l3 3"/>',
+    debt: '<path d="M11 15h2a2 2 0 100-4h-3c-.6 0-1.1.2-1.4.6L3 17"/><path d="M7 21l1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 00-2.75-2.91l-4.2 3.9"/><path d="M2 16l6 6"/><circle cx="16" cy="9" r="2.9"/><circle cx="6" cy="5" r="3"/>',   // a hand passing coins (Debts)
     people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5M16 5.2a3.2 3.2 0 010 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
     chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
@@ -204,7 +205,7 @@
     requestAnimationFrame(step);
   }
   try { root.classList.toggle('side-mini', localStorage.getItem('sideMini') === '1'); } catch (err) { /* ignore */ }
-  const TABS = [['home', 'home', 'Home'], ['summary', 'chart', 'Summary'], ['entry', 'plus', 'Add'], ['debts', 'people', 'Debts'], ['subs', 'repeat', 'Bills'], ['recent', 'clock', 'Recent']];
+  const TABS = [['home', 'home', 'Home'], ['summary', 'chart', 'Summary'], ['entry', 'plus', 'Add'], ['debts', 'debt', 'Debts'], ['subs', 'repeat', 'Bills'], ['recent', 'clock', 'Recent']];
   const tabBtns = {};
   TABS.forEach(([page, icon, label]) => {
     const b = h('button', { class: 'w-tab t-' + page, onclick: () => page === 'home' ? showHome() : goTab(page), 'aria-label': label });
@@ -1863,7 +1864,7 @@
     if (hero && pg === 'summary-balance') {
       const s = lemonCard(hero);
       s.firstChild.classList.add('wq');
-      s.firstChild.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'people', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
+      s.firstChild.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'debt', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
         h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
       return s;
     }
@@ -2040,7 +2041,7 @@
       }
       if (isBal && si === heroIdx && !edit) {
         const hero = card.querySelector('.w-hero');
-        if (hero) hero.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'people', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
+        if (hero) hero.appendChild(h('div', { class: 'w-quick' }, [['entry', 'plus', 'Add'], ['subs', 'repeat', 'Bills'], ['debts', 'debt', 'Debts'], ['recent', 'clock', 'Recent']].map(([pgn, ic, lb]) =>
           h('button', { class: 'q', onclick: () => act(pgn) }, h('span', { class: 'qi' }, svg(ic, false, 22)), h('span', { class: 'ql', text: L(lb) })))));
       }
       wrap.appendChild(card);
