@@ -5596,7 +5596,8 @@ function fpayModel(colors) {
     rows: [{ type: 'photo', id: 'fpqr', photo: frQR(ppPayload(pp, fpay.amt)), fit: true },
       { type: 'row', id: 'fpnum', title: th ? 'เบอร์พร้อมเพย์' : 'PromptPay number', sub: ppFmt(pp), button: { id: 'fpcopy', title: th ? 'คัดลอก' : 'Copy' } },
       { type: 'row', id: 'fpamt', title: th ? 'ยอด' : 'Amount', sub: baht(fpay.amt), button: { id: 'fpcamt', title: th ? 'คัดลอก' : 'Copy' } }] });
-  secs.push({ footer: th ? 'โอนแล้วกด "ฉันจ่ายแล้ว" ' + who + ' จะได้แจ้งเตือนให้ยืนยัน' : 'Once you’ve paid, tap “I paid”. ' + who + ' gets a notification to confirm it.',
+  secs.push({ footer: fpay.g ? (th ? 'โอนแล้วกด "ฉันจ่ายแล้ว" เพื่อบันทึกในกลุ่ม ทุกคนในกลุ่มจะเห็น' : 'Once you’ve paid, tap “I paid” to record it in the group, for everyone to see.')
+      : th ? 'โอนแล้วกด "ฉันจ่ายแล้ว" ' + who + ' จะได้แจ้งเตือนให้ยืนยัน' : 'Once you’ve paid, tap “I paid”. ' + who + ' gets a notification to confirm it.',
     rows: [{ type: 'button', id: 'fpdone', title: th ? 'ฉันจ่ายแล้ว' : 'I paid', glass: true }] });
   return { page: 'fpay', colors, sections: secs };
 }
@@ -5610,6 +5611,7 @@ async function fpayCopy(text, what) {
 }
 async function fpayDone() {
   const th = curLang() === 'th'; if (!fpay) return;
+  if (fpay.g) { grSel = fpay.g.gid; grOpenPay({ from: fpay.g.from, to: fpay.g.to, amt: fpay.amt }); return; }
   if (fpay.sid) { const v = shVirtual().find(x => x.sid === fpay.sid); if (v) openClaimForm(v); return; }
   // everything owed to this friend: items they sent are claimed in full (they confirm); items I added I mark paid myself
   const sent = shVirtual().filter(v => v.fuid === fpay.uid && !v.paid && !v.of && v.owed < 0 && v.cl !== 'p');
@@ -6012,6 +6014,7 @@ function grCalc(g) {
   (g.x || []).forEach(x => {
     const a = Number(x.amt) || 0; if (!a) return;
     if (x.t === 'c') { if (b[x.pay] == null) return; b[x.pay] += a; b[tr] -= a; inPot[x.pay] += a; collected += a; return; }
+    if (x.t === 'p') { if (b[x.pay] == null || b[x.to] == null) return; b[x.pay] += a; b[x.to] -= a; return; }   // paid back: pay gave to
     const payer = x.t === 's' ? tr : x.pay; if (b[payer] == null) return;
     b[payer] += a; if (x.t === 'e') paid[payer] += a;
     grShares(x, g).forEach(([m, v]) => { b[m] -= v; share[m] += v; });
@@ -6019,6 +6022,21 @@ function grCalc(g) {
   });
   Object.keys(b).forEach(m => { b[m] = r2(b[m]); paid[m] = r2(paid[m]); share[m] = r2(share[m]); inPot[m] = r2(inPot[m]); });
   return { b, paid, share, inPot, total: r2(total), collected: r2(collected), spent: r2(spent), left: r2(collected - spent), tr };
+}
+// who pays whom to even it all out, in as few transfers as it takes
+function grSettle(b) {
+  const ms = Object.keys(b), c = {}; ms.forEach(m => { c[m] = Math.round((b[m] || 0) * 100); });
+  const off = ms.reduce((t, m) => t + c[m], 0);   // a cent left over from rounding goes to the biggest balance
+  if (off && ms.length) { const big = ms.slice().sort((x, y) => Math.abs(c[y]) - Math.abs(c[x]))[0]; c[big] -= off; }
+  const out = [];
+  const give = ms.filter(m => c[m] < 0), get = ms.filter(m => c[m] > 0);
+  give.forEach(d => { const e = get.find(k => c[k] > 0 && c[k] === -c[d]); if (e) { out.push({ from: d, to: e, amt: c[e] / 100 }); c[e] = 0; c[d] = 0; } });
+  for (;;) {
+    const d = ms.filter(m => c[m] < 0).sort((x, y) => c[x] - c[y])[0], e = ms.filter(m => c[m] > 0).sort((x, y) => c[y] - c[x])[0];
+    if (!d || !e) break;
+    const a = Math.min(-c[d], c[e]); out.push({ from: d, to: e, amt: a / 100 }); c[d] += a; c[e] -= a;
+  }
+  return out;
 }
 // new items from others, and groups you were just added to, until the group is opened
 const grSeen = () => LS.get('grSeen', {});
@@ -6040,10 +6058,16 @@ function groupModel(colors) {
   if (!g) return { page: 'group', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ไม่พบกลุ่มนี้' : 'Group not found' }] }] };
   const c = grCalc(g), me = grMe(), mb = c.b[me] || 0, owner = g.o === fbUser.uid;
   const secs = [{ rows: [{ type: 'hero', mas: mb >= 0 ? 'smile' : 'wonder', small: g.name, big: baht(c.total),
-    sub: (th ? 'ใช้ไปทั้งหมด · ' : 'Spent in all · ') + (mb > 0 ? (th ? 'คุณได้คืน ' : 'you get back ') + baht(mb) : mb < 0 ? (th ? 'คุณต้องจ่าย ' : 'you pay ') + baht(-mb) : (th ? 'คุณลงตัว' : 'you’re even')) }] }];
+    sub: (th ? 'ใช้ไปทั้งหมด · ' : 'Spent in all · ') + (!grSettle(c.b).length && (g.x || []).length ? (th ? 'ลงตัวทุกคนแล้ว' : 'everyone is even') : mb > 0 ? (th ? 'คุณได้คืน ' : 'you get back ') + baht(mb) : mb < 0 ? (th ? 'คุณต้องจ่าย ' : 'you pay ') + baht(-mb) : (th ? 'คุณลงตัว' : 'you’re even')) }] }];
   const btns = [{ type: 'button', id: 'gadd', title: th ? '+ เพิ่มรายจ่าย' : '+ Add spending', glass: true }];
   if (g.pot || c.collected) btns.push({ type: 'button', id: 'gpay', title: th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot' }, { type: 'button', id: 'gspend', title: th ? 'ใช้เงินกองกลาง' : 'Spend from the pot' });
   secs.push({ bare: true, rows: btns });
+  const st = grSettle(c.b);
+  if (st.length) secs.push({ header: { title: th ? 'ใครต้องโอนให้ใคร' : 'Who pays whom' },
+    footer: (th ? 'โอนแค่ ' + st.length + ' ครั้งก็ลงตัวทุกคน · แตะเพื่อจ่ายหรือบันทึกว่าโอนแล้ว' : st.length + (st.length === 1 ? ' transfer evens' : ' transfers even') + ' everyone out. Tap one to pay or to record it.'),
+    rows: st.map((t, i) => ({ type: 'row', id: 'gs:' + i, tap: true, title: grName(g, t.from) + ' → ' + grName(g, t.to), value: baht(t.amt), vk: t.from === me ? 'expense' : t.to === me ? 'income' : 'muted',
+      button: t.from === me ? { id: 'gs:' + i, title: th ? 'จ่าย' : 'Pay' } : t.to === me ? { id: 'gs:' + i, title: th ? 'ได้รับแล้ว' : 'Got it' } : undefined })) });
+  else if ((g.x || []).length) secs.push({ rows: [{ type: 'note', text: th ? '🎉 ลงตัวทุกคนแล้ว ไม่มีใครต้องโอนให้ใคร' : '🎉 Everyone is even. Nobody owes anything.' }] });
   if (g.pot || c.collected) {
     const target = r2((Number(g.pot) || 0) * grMids(g).length);
     secs.push({ header: { title: (th ? 'กองกลาง' : 'Pot') + (g.pot ? (th ? ' · คนละ ' : ' · each ') + baht(g.pot) : '') },
@@ -6067,6 +6091,7 @@ function groupModel(colors) {
 }
 function grItemRow(g, x, th) {
   const mine = (grShares(x, g).find(([m]) => m === grMe()) || [])[1] || 0;
+  if (x.t === 'p') return { type: 'row', id: 'gx:' + x.id, tap: true, title: x.what || (th ? 'โอนคืน' : 'Paid back'), sub: grName(g, x.pay) + ' → ' + grName(g, x.to), value: baht(x.amt), vk: 'muted' };
   const sub = x.t === 'c' ? grName(g, x.pay) + (th ? ' จ่ายเข้ากองกลาง' : ' paid into the pot')
     : (x.t === 's' ? (th ? 'จากกองกลาง' : 'from the pot') : grName(g, x.pay) + (th ? ' จ่าย' : ' paid')) + (th ? ' · หาร ' + (x.sp || []).length + ' คน' : ' · split ' + (x.sp || []).length);
   return { type: 'row', id: 'gx:' + x.id, tap: true, title: x.what || (x.t === 'c' ? (th ? 'เงินเข้ากองกลาง' : 'Into the pot') : (th ? 'รายจ่าย' : 'Spending')), sub,
@@ -6076,7 +6101,7 @@ async function grItemDetail(xid) {
   const g = grById(grSel), x = g && (g.x || []).find(y => y.id === xid); if (!x) return;
   const th = curLang() === 'th', mine = (grShares(x, g).find(([m]) => m === grMe()) || [])[1] || 0, can = x.by === fbUser.uid || g.o === fbUser.uid;
   const lines = [grItemRow(g, x, th).sub, F_FULL.format(parseYmd(x.date))];
-  if (x.t !== 'c') lines.push(grShares(x, g).map(([m, v]) => grName(g, m) + ' ' + baht(v)).join(' · '));
+  if (x.t !== 'c' && x.t !== 'p') lines.push(grShares(x, g).map(([m, v]) => grName(g, m) + ' ' + baht(v)).join(' · '));
   const btns = [];
   if (mine > 0) btns.push({ id: 'exp', title: th ? 'บันทึกส่วนของฉันเป็นรายจ่าย' : 'Record my share as an expense' });
   if (can) btns.push({ id: 'edit', title: th ? 'แก้ไข' : 'Edit' }, { id: 'del', title: th ? 'ลบ' : 'Delete', style: 'destructive' });
@@ -6101,7 +6126,7 @@ function openGxGroup(id) {
 function openGxItem(t, x) {
   const g = grById(grSel); if (!g) return;
   const me = grMe(), c = grCalc(g);
-  gx = { kind: 'item', gid: g.id, id: x ? x.id : '', t: x ? x.t : t, amount: x ? String(x.amt) : '', what: x ? x.what || '' : '', pay: x ? x.pay : (t === 'c' ? me : me),
+  gx = { kind: 'item', gid: g.id, id: x ? x.id : '', t: x ? x.t : t, amount: x ? String(x.amt) : '', what: x ? x.what || '' : '', pay: x ? x.pay : me, to: x ? x.to || '' : '',
     sp: x ? (x.sp || []).slice() : grMids(g), date: x ? x.date : todayStr(), cat: x ? x.cat || '' : '' };
   if (!x && t === 'c' && g.pot) { const due = r2(g.pot - (c.inPot[me] || 0)); if (due > 0) gx.amount = String(due); }
   formSession++; pushChrome();
@@ -6110,9 +6135,10 @@ function gxComplete() {
   if (!gx) return false;
   if (gx.kind === 'group') return !!gx.name.trim() && Object.keys(gx.mem).length >= 2 && (!gx.potOn || !gx.pot || parseAmount(gx.pot) >= 0);
   const a = parseAmount(gx.amount); if (!(a > 0)) return false;
+  if (gx.t === 'p') return !!gx.pay && !!gx.to && gx.pay !== gx.to;
   return gx.t === 'c' ? !!gx.pay : (gx.sp.length > 0 && (gx.t === 's' || !!gx.pay));
 }
-function gxTitle() { const th = curLang() === 'th'; return gx.kind === 'group' ? (gx.id ? (th ? 'แก้ไขกลุ่ม' : 'Edit group') : (th ? 'สร้างกลุ่ม' : 'New group')) : gx.t === 'c' ? (th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot') : gx.t === 's' ? (th ? 'ใช้เงินกองกลาง' : 'Spend from the pot') : (th ? 'รายจ่ายในกลุ่ม' : 'Group spending'); }
+function gxTitle() { const th = curLang() === 'th'; return gx.kind === 'group' ? (gx.id ? (th ? 'แก้ไขกลุ่ม' : 'Edit group') : (th ? 'สร้างกลุ่ม' : 'New group')) : gx.t === 'p' ? (th ? 'บันทึกการโอนคืน' : 'Record a payment') : gx.t === 'c' ? (th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot') : gx.t === 's' ? (th ? 'ใช้เงินกองกลาง' : 'Spend from the pot') : (th ? 'รายจ่ายในกลุ่ม' : 'Group spending'); }
 function gxForm() {
   const th = curLang() === 'th', secs = [], me = grMe();
   if (gx.kind === 'group') {
@@ -6130,7 +6156,14 @@ function gxForm() {
   }
   const g = grById(gx.gid); if (!g) return { page: 'form-gx-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [] };
   const mi = grMids(g).map(m => ({ v: m, n: grName(g, m) }));
-  if (g.pot || (g.x || []).some(x => x.t !== 'e')) secs.push({ rows: [{ type: 'seg', id: 'gt', plain: true, sel: gx.t, items: segItems([['e', th ? 'รายจ่าย' : 'Spending'], ['c', th ? 'เข้ากอง' : 'Pay in'], ['s', th ? 'ใช้จากกอง' : 'From pot']]) }] });
+  if (gx.t === 'p') {
+    secs.push({ header: { title: th ? 'ยอด' : 'Amount' }, rows: [{ type: 'field', id: 'gamt', big: true, kbd: 'decimal', value: gx.amount, placeholder: '0.00' }] });
+    secs.push({ header: { title: th ? 'ใครโอน' : 'From' }, rows: [{ type: 'chips', id: 'gpayer', sel: gx.pay, items: chipItems(mi) }] });
+    secs.push({ header: { title: th ? 'โอนให้ใคร' : 'To' }, rows: [{ type: 'chips', id: 'gto', sel: gx.to, items: chipItems(mi.filter(m => m.v !== gx.pay)) }] });
+    secs.push({ footer: th ? 'ยอดของทั้งสองคนในกลุ่มจะปรับตาม ทุกคนในกลุ่มเห็นรายการนี้' : 'Both people’s balances change. Everyone in the group sees it.', rows: [{ type: 'date', id: 'gdate', title: 'Date', value: gx.date }] });
+    return { page: 'form-gx-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
+  }
+  if (g.pot || (g.x || []).some(x => x.t === 'c' || x.t === 's')) secs.push({ rows: [{ type: 'seg', id: 'gt', plain: true, sel: gx.t, items: segItems([['e', th ? 'รายจ่าย' : 'Spending'], ['c', th ? 'เข้ากอง' : 'Pay in'], ['s', th ? 'ใช้จากกอง' : 'From pot']]) }] });
   secs.push({ header: { title: th ? 'ยอด' : 'Amount' }, rows: [{ type: 'field', id: 'gamt', big: true, kbd: 'decimal', value: gx.amount, placeholder: '0.00' }] });
   if (gx.t === 'e' || gx.t === 'c') secs.push({ header: { title: gx.t === 'c' ? (th ? 'ใครจ่ายเข้ากอง' : 'Who paid in') : (th ? 'ใครจ่าย' : 'Who paid') }, rows: [{ type: 'chips', id: 'gpayer', sel: gx.pay, items: chipItems(mi) }] });
   if (gx.t !== 'c') {
@@ -6160,7 +6193,8 @@ function gxAction(kind, v) {
   if (kind === 'seg' && o.id === 'gt') { gx.t = o.v; if (o.v === 'c') gx.pay = gx.pay || grMe(); }
   else if (kind === 'field') { if (o.id === 'gamt') gx.amount = numOnly(String(o.v)); else if (o.id === 'gwhat') gx.what = String(o.v); else if (o.id === 'gdate') gx.date = String(o.v) || todayStr(); }
   else if (kind === 'chip') {
-    if (o.id === 'gpayer') gx.pay = o.v;
+    if (o.id === 'gpayer') { gx.pay = o.v; if (gx.to === o.v) gx.to = ''; }
+    else if (o.id === 'gto') gx.to = o.v;
     else if (o.id === 'gcat') gx.cat = gx.cat === o.v ? '' : o.v;
     else if (o.id === 'gsp') gx.sp = gx.sp.includes(o.v) ? gx.sp.filter(m => m !== o.v) : gx.sp.concat(o.v);
   }
@@ -6197,11 +6231,12 @@ async function gxSave() {
     }
     const g = grById(f.gid); if (!g) return;
     const id = f.id || uid(), old = f.id ? (g.x || []).find(x => x.id === f.id) : null;
-    const doc = { t: f.t, by: old ? old.by : fbUser.uid, what: f.what.trim().slice(0, 80), amt: r2(parseAmount(f.amount)), pay: f.t === 's' ? '' : f.pay, sp: f.t === 'c' ? [] : f.sp.filter(m => g.mem[m]),
-      date: f.date || todayStr(), cat: f.t === 'c' ? '' : (f.cat || ''), at: now };
+    const doc = { t: f.t, by: old ? old.by : fbUser.uid, what: f.what.trim().slice(0, 80), amt: r2(parseAmount(f.amount)), pay: f.t === 's' ? '' : f.pay, sp: f.t === 'c' || f.t === 'p' ? [] : f.sp.filter(m => g.mem[m]),
+      date: f.date || todayStr(), cat: f.t === 'c' || f.t === 'p' ? '' : (f.cat || ''), at: now };
+    if (f.t === 'p') doc.to = f.to;
     await fsRest('PATCH', 'groups/' + g.id + '/x/' + id, { fields: fsFields(doc) });
     g.x = (g.x || []).filter(x => x.id !== id).concat([Object.assign({ id }, doc)]); grSave(); grMarkSeen(g.id);
-    gx = null; render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Saved');
+    gx = null; if (ui.page === 'fpay') goBack(); else render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Saved');
   } catch (e) { toast(th ? 'บันทึกไม่สำเร็จ ต้องต่อเน็ต ลองใหม่อีกครั้ง' : 'Couldn’t save. You need to be online. Try again.'); }
 }
 async function grDelete(id) {
@@ -6222,6 +6257,19 @@ async function grLeave(id) {
   try { await fsRest('DELETE', 'gm/' + fbUser.uid + '/g/' + id); grState.list = grState.list.filter(x => x.id !== id); grSave(); showPage('debts'); }
   catch (e) { toast(th ? 'ไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t do that. Try again.'); }
 }
+async function grSettleTap(i) {
+  const g = grById(grSel); if (!g) return;
+  const t = grSettle(grCalc(g).b)[i]; if (!t) return;
+  const th = curLang() === 'th', me = grMe(), to = g.mem[t.to] || {}, ppOk = t.from === me && to.u && frPP(to.u);
+  const btns = [];
+  if (ppOk) btns.push({ id: 'pp', title: th ? 'จ่ายด้วยพร้อมเพย์' : 'Pay with PromptPay', style: 'default' });
+  btns.push({ id: 'rec', title: t.to === me ? (th ? 'ได้รับแล้ว บันทึกเลย' : 'Got it, record it') : (th ? 'บันทึกว่าโอนแล้ว' : 'Record it as paid'), style: 'default' }, { id: 'x', title: th ? 'ปิด' : 'Close', style: 'cancel' });
+  const note = t.from === me && !ppOk ? (th ? '\n' + grName(g, t.to) + ' ไม่ได้เป็นเพื่อนในแอปหรือยังไม่ได้ใส่พร้อมเพย์ ทักไปขอเลขบัญชีได้เลย' : '\n' + grName(g, t.to) + ' isn’t your friend in the app or has no PromptPay. Ask them for their account.') : '';
+  const r = await askAlert(grName(g, t.from) + ' → ' + grName(g, t.to), baht(t.amt) + ' · ' + g.name + note, btns);
+  if (r === 'pp') { openFriendPay(to.u, t.amt, ''); if (fpay) { fpay.g = { gid: g.id, from: t.from, to: t.to }; render(); } }
+  else if (r === 'rec') grOpenPay(t);
+}
+function grOpenPay(t) { openGxItem('p'); if (gx) { gx.pay = t.from; gx.to = t.to; gx.amount = String(t.amt); pushChrome(); } }
 function groupAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {}, s = String(typeof v === 'string' ? v : o.id || '');
   if (kind === 'button') {
@@ -6230,8 +6278,10 @@ function groupAction(kind, v) {
     else if (s === 'gspend') openGxItem('s');
     else if (s === 'gedit') openGxGroup(grSel);
     else if (s === 'gleave') grLeave(grSel);
+    else if (s.indexOf('gs:') === 0) grSettleTap(Number(s.slice(3)));
   } else if (kind === 'row') {
-    if (s.indexOf('gx:') === 0) grItemDetail(s.slice(3));
+    if (s.indexOf('gs:') === 0) grSettleTap(Number(s.slice(3)));
+    else if (s.indexOf('gx:') === 0) grItemDetail(s.slice(3));
     else if (s.indexOf('gc:') === 0) { openGxItem('c'); if (gx) { gx.pay = s.slice(3); const g = grById(grSel), c = g && grCalc(g); if (g && g.pot) { const due = r2(g.pot - (c.inPot[gx.pay] || 0)); gx.amount = due > 0 ? String(due) : ''; } pushChrome(); } }
   }
 }

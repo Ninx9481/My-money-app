@@ -134,6 +134,8 @@ await t('alice adds a pot payment', assertSucceeds(setDoc(doc(A, 'groups/g1/x/c1
 await t('carol cannot edit alice’s item', assertFails(updateDoc(doc(C, 'groups/g1/x/c1'), { amt: 1 })));
 await t('carol cannot delete alice’s item', assertFails(deleteDoc(doc(C, 'groups/g1/x/c1'))));
 await t('carol deletes her own item', assertSucceeds(deleteDoc(doc(C, 'groups/g1/x/i1'))));
+await t('alice records a payment back (p)', assertSucceeds(setDoc(doc(A, 'groups/g1/x/p1'), gi({ t: 'p', by: 'alice', pay: 'ualice', to: 'ucarol', sp: [] }))));
+await t('a too-long to refused', assertFails(setDoc(doc(A, 'groups/g1/x/p2'), gi({ t: 'p', by: 'alice', pay: 'ualice', to: 'x'.repeat(41), sp: [] }))));
 await t('carol leaves', assertSucceeds(deleteDoc(doc(C, 'gm/carol/g/g1'))));
 await t('after leaving carol cannot read it', assertFails(getDoc(doc(C, 'groups/g1'))));
 await t('carol cannot delete the group', assertFails(deleteDoc(doc(C, 'groups/g1'))));
