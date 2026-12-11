@@ -1519,7 +1519,7 @@
     const listEl = dayList(today, 6);
 
     main.appendChild(h('div', { class: 'w-home' }, g, strip,
-      h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick,
+      h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick, misCard(D.missions),
       h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
     if (calOpen) calPage();
 
@@ -2758,45 +2758,199 @@
 
 
   /* ---------- first-run tour (new accounts) ---------- */
-  const TOUR = [
-    { ic: 'plus', t: ['Record in seconds', 'บันทึกได้ในไม่กี่วินาที'],
-      b: ['Tap Add on Home, type the amount, pick how you paid and a category, then tap Save.\nUse Travel for trips and Transfer to move money between accounts.', 'กด เพิ่ม ที่หน้าแรก ใส่จำนวนเงิน เลือกวิธีจ่ายและหมวด แล้วกดบันทึก\nใช้ "เดินทาง" สำหรับค่าเดินทาง และ "โอนเงิน" เมื่อย้ายเงินระหว่างบัญชี'] },
-    { ic: 'star', t: ['Make it yours', 'ปรับให้เป็นของคุณ'],
-      b: ['Add your own accounts, categories and shops in Profile → Settings.\nTap ★ to pin the ones you use most, so the Add page stays short.', 'เพิ่มบัญชี หมวด และร้านค้าของคุณเองที่ โปรไฟล์ → ตั้งค่า\nกด ★ ที่ตัวที่ใช้บ่อย หน้า Add จะได้สั้นและใช้ง่าย'] },
-    { ic: 'train', t: ['Train fares in one tap', 'ค่ารถไฟฟ้าในไม่กี่แตะ'],
-      b: ['Choose MRT, BTS or Airport Link as the travel type, then "Calculate train fare".\nPick two stations and the fare fills in for you.', 'เลือกประเภทเดินทางเป็น MRT, BTS หรือแอร์พอร์ตลิงก์ แล้วกด "คำนวณค่าโดยสารรถไฟฟ้า"\nเลือกสองสถานี ค่าโดยสารจะถูกเติมให้เอง'] },
-    { ic: 'chart', t: ['See where it goes', 'ดูว่าเงินไปไหน'],
-      b: ['Summary shows your day, week, month or year, and compares it with the last period.\nSet a monthly budget and savings goals to stay on track.', 'แท็บ Summary แสดงตามวัน สัปดาห์ เดือน หรือปี และเทียบกับช่วงก่อนหน้า\nตั้งงบประมาณรายเดือนและเป้าหมายออมเพื่อคุมการใช้จ่าย'] },
-    { ic: 'repeat', t: ['And there is more', 'และยังมีอีกมาก'],
-      b: ['Bills and subscriptions, Debts, and a PromptPay QR to receive money.\nOpen Profile → How to use any time to read more.', 'บิลและสมาชิก หนี้ และ QR พร้อมเพย์สำหรับรับเงิน\nเปิด โปรไฟล์ → วิธีใช้ เมื่อไหร่ก็ได้เพื่ออ่านเพิ่มเติม'] }
-  ];
-  let tourEl = null, tourChecked = false;
-  function tour(force) {
-    if (tourEl) return;
-    const th = isTh(), i = th ? 1 : 0;
-    let n = 0;
-    tourEl = h('div', { class: 'w-tour', role: 'dialog', 'aria-modal': 'true' });
-    const finish = () => { tourMark(); if (tourEl) tourEl.remove(); tourEl = null; };
-    const draw = () => {
-      const s = TOUR[n], last = n === TOUR.length - 1;
-      tourEl.textContent = '';
-      tourEl.append(h('div', { class: 'w-tour-card' },
-        h('button', { class: 'w-tour-skip', text: th ? 'ข้าม' : 'Skip', hidden: last, onclick: finish }),
-        h('div', { class: 'w-tour-ic' }, svg(s.ic, false, 34)),
-        h('h2', { text: s.t[i] }),
-        h('p', { text: s.b[i] }),
-        h('div', { class: 'w-tour-dots' }, TOUR.map((_, k) => h('i', { class: k === n ? 'on' : '' }))),
-        h('div', { class: 'w-tour-btns' },
-          n > 0 ? h('button', { class: 'w-tour-back', text: th ? 'ย้อนกลับ' : 'Back', onclick: () => { n--; draw(); } }) : null,
-          h('button', { class: 'w-save w-tour-next', text: last ? (th ? 'เริ่มใช้งาน' : 'Get started') : (th ? 'ถัดไป' : 'Next'), onclick: () => { if (last) finish(); else { n++; draw(); } } }))));
+  /* ---------- the coach: dims the page except one thing, and the lemon says what to do with it ----------
+     A step: { el: () => Element (or nothing: the bubble sits in the middle), say: [en, th], before: () => {} (go to a page first),
+     click: the step is done when that thing is tapped · until: () => bool (auto: go on by itself; otherwise Next lights up) ·
+     next: show a Next button · mood · done: [en, th] for the last button }. Esc or Skip ends it. */
+  let coachEl = null, tourChecked = false;
+  const visEl = e => !!e && e.isConnected && (r => r.width > 0 && r.height > 0)(e.getBoundingClientRect()) && getComputedStyle(e).visibility !== 'hidden';
+  const pickSel = sel => () => [...root.querySelectorAll(sel)].find(visEl);
+  const pickTxt = (sel, ...ls) => () => [...root.querySelectorAll(sel)].find(e => visEl(e) && ls.some(l => { const t = (e.getAttribute('aria-label') || e.textContent || '').trim(); return t === L(l) || t === l; }));
+  const pickRe = (sel, re) => () => { const leaf = [...root.querySelectorAll(sel)].find(e => visEl(e) && re.test((e.getAttribute('aria-label') || e.textContent || '').trim()) && ![...e.children].some(c => re.test(c.textContent || ''))); return leaf ? (leaf.closest('button, [role=button], label, .w-row, .w-srow') || leaf) : null; };
+  function coach(steps, onEnd) {
+    if (coachEl) coachEl.end(false);
+    const th = isTh(), ix = th ? 1 : 0;
+    let i = -1, target = null, raf = 0, poll = 0, ok = false, ended = false;
+    const lay = h('div', { class: 'w-coach' });
+    const blk = [0, 1, 2, 3].map(() => h('div', { class: 'w-coach-blk' }));
+    const hole = h('div', { class: 'w-coach-hole' });
+    const bub = h('div', { class: 'w-coach-bub', role: 'dialog', 'aria-live': 'polite' });
+    lay.append(...blk, hole, bub);
+    const end = fin => {
+      if (ended) return; ended = true;
+      cancelAnimationFrame(raf); clearInterval(poll); document.removeEventListener('click', onClick, true); document.removeEventListener('keydown', onKey, true);
+      lay.remove(); if (coachEl === lay) coachEl = null; if (onEnd) onEnd(fin);
     };
-    root.appendChild(tourEl); draw();
+    lay.end = end; coachEl = lay;
+    const onClick = ev => { const st = steps[i]; if (st && st.click && target && target.contains(ev.target)) { const n = i; setTimeout(() => { if (i === n) go(n + 1); }, st.delay || 450); } };
+    const onKey = ev => { if (ev.key === 'Escape' && alertEl.hidden) { ev.stopPropagation(); end(false); } };
+    document.addEventListener('click', onClick, true); document.addEventListener('keydown', onKey, true);
+    const box = (el, css) => { el.style.cssText = css; };
+    const place = () => {
+      const W = innerWidth, H = innerHeight, bw = Math.min(340, W - 24);
+      if (target && visEl(target)) {
+        const r = target.getBoundingClientRect(), pd = 6;
+        const x = Math.max(4, r.left - pd), y = Math.max(4, r.top - pd), w = Math.min(W - 8, r.right + pd) - x, hh = Math.min(H - 4, r.bottom + pd) - y;
+        hole.hidden = false; box(hole, `left:${x}px;top:${y}px;width:${w}px;height:${hh}px`);
+        box(blk[0], `left:0;top:0;width:100%;height:${y}px`); box(blk[1], `left:${x + w}px;top:${y}px;right:0;height:${hh}px`);
+        box(blk[2], `left:0;top:${y + hh}px;width:100%;bottom:0`); box(blk[3], `left:0;top:${y}px;width:${x}px;height:${hh}px`);
+        const bh = bub.offsetHeight; let by = y + hh + 14;
+        if (by + bh > H - 10) by = y - bh - 14;
+        if (by < 10) by = Math.max(10, Math.min(H - bh - 10, (H - bh) / 2));   // a tall target: over it, in the middle
+        const bx = Math.min(Math.max(12, r.left + r.width / 2 - bw / 2), W - bw - 12);
+        box(bub, `left:${bx}px;top:${by}px;width:${bw}px`);
+      } else {
+        hole.hidden = true; box(blk[0], 'left:0;top:0;width:100%;height:100%'); [1, 2, 3].forEach(k => box(blk[k], 'display:none'));
+        box(bub, `left:${(W - bw) / 2}px;top:${Math.max(12, (H - bub.offsetHeight) / 2)}px;width:${bw}px`);
+      }
+      raf = requestAnimationFrame(place);
+    };
+    const draw = () => {
+      const st = steps[i], last = i === steps.length - 1;
+      const say = Array.isArray(st.say) ? st.say[ix] : String(st.say || '');
+      const nextBtn = (st.next || last && !st.click && !st.until) ? h('button', { class: 'w-coach-go', disabled: st.until && !ok ? '' : null,
+        text: last ? (st.done ? st.done[ix] : (th ? 'เข้าใจแล้ว' : 'Got it')) : (th ? 'ถัดไป' : 'Next'), onclick: () => go(i + 1) }) : null;
+      bub.textContent = '';
+      bub.append(h('div', { class: 'w-coach-in' }, h('span', { class: 'lmw' }, lemon(st.mood || 'smile', 52)), h('p', { text: say })),
+        h('div', { class: 'w-coach-btns' }, steps.length > 1 ? h('span', { class: 'n', text: (i + 1) + ' / ' + steps.length }) : h('span'),
+          h('button', { class: 'w-coach-skip', text: last && !nextBtn ? (th ? 'ปิด' : 'Close') : (th ? 'ข้าม' : 'Skip'), onclick: () => end(false) }), nextBtn));
+    };
+    const go = n => {
+      clearInterval(poll); ok = false; target = null; i = n;
+      if (i >= steps.length) { end(true); return; }
+      const st = steps[i];
+      try { if (st.before) st.before(); } catch (e) { /* ignore */ }
+      draw();
+      const t0 = Date.now();
+      poll = setInterval(() => {
+        if (ended || i !== n) return;
+        if (!target && st.el) {
+          const el = st.el();
+          if (el) { target = el; const r = el.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 70) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (st.focus && el.focus) setTimeout(() => el.focus(), 300); }
+          else if (Date.now() - t0 > 2500 && !st.next) { st.next = true; draw(); }   // not on screen: say it in the middle, with Next
+        }
+        if (st.until && !ok && st.until()) { ok = true; if (st.auto) { setTimeout(() => { if (i === n) go(n + 1); }, 450); return; } draw(); }
+      }, 150);
+    };
+    root.appendChild(lay); go(0); place();
   }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tourEl && alertEl.hidden) { tourMark(); tourEl.remove(); tourEl = null; } });
+  const coreAdd = full => [
+    full && { before: () => goTab('entry'), mood: 'sparkle', next: true,
+      say: ['Hi! I am your lemon 🍋 Let us write down your first entry together. It takes a minute.', 'สวัสดี! เราคือน้องเลมอน 🍋\nมาลองจดรายการแรกด้วยกันนะ ใช้แค่ 1 นาที'] },
+    { before: full ? null : () => goTab('entry'), el: pickSel('.w-main .w-amount'), focus: true, next: true,
+      until: () => { const a = root.querySelector('.w-main .w-amount'); return !!a && parseFloat(String(a.value).replace(/[^\d.]/g, '')) > 0; },
+      say: ['Type an amount here, like 45 for a coffee. Then tap Next.', 'ใส่จำนวนเงินตรงนี้ เช่น ค่ากาแฟ 45 บาท แล้วกด ถัดไป'] },
+    { el: pickSel('.w-main .w-entry .w-eg.wide .w-chips'), auto: true, until: () => !!root.querySelector('.w-main .w-entry .w-eg.wide .w-chips .w-chip.on'),
+      say: ['What was it for? Pick a category.', 'ใช้กับอะไร? เลือกหมวดได้เลย'] },
+    { el: pickSel('.w-main .w-save'), click: true, say: ['Now tap Save!', 'กดบันทึกได้เลย!'] },
+    full && { el: pickSel('.w-tab.t-summary'), click: true, mood: 'love', say: ['Saved! 🎉 Let us see where your money goes.', 'จดแล้ว! 🎉 ไปดูกันว่าเงินไปไหน'] },
+    full && { mood: 'sparkle', next: true, done: ['See my missions', 'ไปดูภารกิจ'],
+      say: ['Summary shows your day, week, month, quarter or year.\nThere is lots more to find: your missions on Home show it to you, one at a time.', 'หน้านี้สรุปรายรับรายจ่าย ตามวัน สัปดาห์ เดือน ไตรมาส หรือปี\nยังมีอีกหลายอย่าง น้องเลมอนจัดภารกิจไว้ให้ที่หน้าแรก ลองทำทีละข้อนะ'] }
+  ].filter(Boolean);
+  /* ---------- Lemon's missions (app.js keeps which are done; settings.mis) ---------- */
+  const MIS_G = { start: ['Getting started', 'เริ่มต้น'], fast: ['Write faster', 'จดให้ไวขึ้น'], plan: ['Plan ahead', 'วางแผน'], friends: ['With friends', 'กับเพื่อน'], look: ['The big picture', 'ดูภาพรวม'] };
+  const MIS = [
+    ['start', 'first', '✏️', ['Write down your first entry', 'จดรายการแรก']],
+    ['start', 'budget', '🎯', ['Set a monthly budget', 'ตั้งงบรายเดือน']],
+    ['start', 'pin', '⭐', ['Pin the categories you use most', 'ปักหมุด ★ หมวดที่ใช้บ่อย']],
+    ['fast', 'slip', '🧾', ['Read a slip', 'สแกนสลิป']],
+    ['fast', 'fare', '🚇', ['Work out a train fare', 'คำนวณค่ารถไฟฟ้า']],
+    ['fast', 'transfer', '🔁', ['Move money between accounts', 'โอนเงินระหว่างบัญชี']],
+    ['fast', 'again', '📋', ['Record an entry again', 'จดซ้ำรายการเดิม']],
+    ['plan', 'goal', '🐷', ['Set a savings goal', 'ตั้งเป้าหมายออม']],
+    ['plan', 'bill', '📅', ['Add a bill or subscription', 'เพิ่มบิลหรือค่าสมาชิก']],
+    ['plan', 'card', '💳', ['Add a credit card', 'เพิ่มบัตรเครดิต']],
+    ['friends', 'friend', '👋', ['Add a friend', 'แอดเพื่อน']],
+    ['friends', 'split', '🍕', ['Split a bill', 'หารบิล']],
+    ['friends', 'debt', '🤝', ['Write down a debt', 'บันทึกหนี้']],
+    ['friends', 'qr', '📱', ['Show your PromptPay QR', 'เปิด QR พร้อมเพย์รับเงิน']],
+    ['look', 'quarter', '📊', ['See a quarter in Summary', 'ดูสรุปแบบไตรมาส']],
+    ['look', 'balance', '💰', ['Check Balance and net worth', 'ดูยอดคงเหลือและความมั่งคั่งสุทธิ']],
+    ['look', 'daily', '🔔', ['Turn on the daily reminder', 'เปิดเตือนให้จดทุกวัน']],
+    ['look', 'csv', '📤', ['Export a table for Excel', 'ส่งออกตาราง Excel']]
+  ];
+  const sumView = v => { goTab('summary'); setTimeout(() => send('screen', 'seg', { id: 'sumview', v }), 150); };
+  const setSub = k => { act('settings'); setTimeout(() => send('screen', 'row', 'sub:' + k), 300); };
+  const MIS_GO = {
+    first: () => coreAdd(false),
+    budget: () => [{ before: () => { sumView('summary'); setTimeout(() => send('screen', 'seg', { id: 'range', v: 'month' }), 350); }, el: pickTxt('.w-main button', 'Set budget'), click: true,
+      say: ['Tap Set budget and type what you plan to spend in a month. Home then shows what is left each day.', 'กด "ตั้งงบ" แล้วใส่งบที่ตั้งใจใช้ต่อเดือน หน้าแรกจะบอกว่าวันนี้ยังใช้ได้อีกเท่าไร'] }],
+    pin: () => [{ before: () => setSub('expense'), next: true,
+      say: ['Tap ★ next to the categories you use most. They come first on the Add page, so it stays short.', 'กด ★ หน้าหมวดที่ใช้บ่อย หมวดนั้นจะขึ้นก่อนในหน้าจด หน้าจดจะได้สั้นและหาง่าย'] }],
+    slip: () => [{ before: () => goTab('entry'), el: pickTxt('.w-main .w-clip', 'Read slip'), click: true,
+      say: ['Tap here and pick a slip picture: the amount, date and shop fill in by themselves. It is read on this device only.', 'กดปุ่มนี้แล้วเลือกรูปสลิป ยอดเงิน วันที่ และร้านจะถูกกรอกให้เอง แอปอ่านสลิปในเครื่อง ไม่ส่งรูปไปไหน'] }],
+    fare: () => [{ before: () => goTab('entry'), el: pickTxt('.w-main .w-emode button', 'Travel'), click: true, say: ['First choose Travel.', 'เลือก "เดินทาง" ก่อน'] },
+      { el: pickSel('.w-main .w-entry .w-eg.wide .w-chips'), auto: true, until: () => !!pickSel('.w-main .w-farebtn')(), say: ['Pick MRT, BTS or Airport Link.', 'เลือก MRT, BTS หรือแอร์พอร์ตลิงก์'] },
+      { el: pickSel('.w-main .w-farebtn'), click: true, say: ['Tap here and choose two stations: the fare fills in for you.', 'กดตรงนี้ แล้วเลือกสถานีต้นทางกับปลายทาง ค่าโดยสารจะใส่ให้เอง'] }],
+    transfer: () => [{ before: () => goTab('entry'), el: pickTxt('.w-main .w-emode button', 'Transfer'), click: true, say: ['Tap Transfer.', 'แตะ "โอนเงิน"'] },
+      { next: true, say: ['Pick where the money comes from and where it goes, type the amount and save. It moves between your accounts and is not counted as spending.', 'เลือกบัญชีต้นทางกับปลายทาง ใส่ยอด แล้วกดบันทึก เงินจะย้ายบัญชีโดยไม่นับเป็นรายจ่าย'] }],
+    again: () => [{ before: () => act('recent'), el: pickSel('.w-main .w-hrow, .w-main .w-row.tap, .w-main .w-trow'), click: true,
+      say: ['Open any entry…', 'แตะรายการไหนก็ได้…'] },
+      { el: pickTxt('#webui button', 'Record again'), click: true, say: ['…and tap Record again. It is filled in for you: change what you need and save.', '…แล้วกด "จดซ้ำ" ข้อมูลจะถูกกรอกให้ แก้นิดหน่อยแล้วบันทึกได้เลย'] }],
+    goal: () => [{ before: () => sumView('goals'), el: pickTxt('.w-main button', 'Add a goal', 'New goal'), click: true,
+      say: ['Tap here, name what you are saving for and how much it needs. Pick the account you keep it in, and the bar fills as it grows.', 'กดตรงนี้ ตั้งชื่อสิ่งที่อยากเก็บเงินซื้อ ใส่ยอดที่ต้องการ แล้วเลือกบัญชีที่เก็บ หลอดจะเต็มขึ้นเรื่อยๆ ตามยอดในบัญชี'] }],
+    bill: () => [{ before: () => goTab('subs'), el: pickSel('.w-main .act'), click: true,
+      say: ['Tap + Add for a bill or a subscription. You will see it before it is due, and pay it in one tap.', 'กด "+ เพิ่ม" ใส่บิลหรือค่าสมาชิก แอปจะเตือนก่อนครบกำหนด และกดจ่ายได้ในแตะเดียว'] }],
+    card: () => [{ before: () => setSub('cards'), next: true,
+      say: ['Add a card with its limit, statement day and due day. Spending on it shows on the card\'s bill.', 'เพิ่มบัตร ใส่วงเงิน วันตัดรอบ และวันครบกำหนดจ่าย รายการที่จ่ายด้วยบัตรจะไปรวมในบิลบัตรให้เอง'] }],
+    friend: () => [{ before: () => act('friends'), el: pickSel('.w-main .act'), click: true,
+      say: ['Tap Add friend: scan their QR or type their friend code.', 'กด "แอดเพื่อน" แล้วสแกน QR หรือใส่โค้ดเพื่อน'] }],
+    split: () => [{ before: () => goTab('debts'), el: pickTxt('.w-main .lc-btn', 'Split bill'), click: true,
+      say: ['Tap Split bill, type the total and pick who shares it. Each person\'s part is written down for you.', 'กด "หารบิล" ใส่ยอดรวม แล้วเลือกคนที่หารด้วย แอปจะบันทึกส่วนของแต่ละคนให้'] }],
+    debt: () => [{ before: () => goTab('debts'), el: pickSel('.w-main .act'), click: true,
+      say: ['Tap + Add and write down who borrowed from you, or whom you borrowed from.', 'กด "+ เพิ่ม" แล้วบันทึกว่าใครยืมเงินเรา หรือเรายืมใคร'] }],
+    qr: () => [{ before: () => showHome(), el: pickTxt('.w-qa, .w-side-set', 'Receive', 'Receive money (QR)'), click: true,
+      say: ['Tap here for your PromptPay QR. Type an amount and your friend scans it to pay you.', 'กดตรงนี้เพื่อเปิด QR พร้อมเพย์ ใส่ยอดแล้วให้เพื่อนสแกนจ่ายได้เลย'] }],
+    quarter: () => [{ before: () => sumView('summary'), el: pickTxt('.w-main button', 'Quarter'), click: true, say: ['Tap Quarter to see three months together.', 'แตะ "ไตรมาส" เพื่อดูรวม 3 เดือน'] }],
+    balance: () => [{ before: () => goTab('summary'), el: pickTxt('.w-main button', 'Balance'), click: true, say: ['Tap Balance: every account, what you own and your net worth.', 'แตะ "ยอดคงเหลือ" ดูเงินทุกบัญชี ทรัพย์สิน และความมั่งคั่งสุทธิ'] }],
+    daily: () => [{ before: () => act('settings'), el: () => pickRe('.w-main *', /^(เตือนให้จดทุกวัน|Remind me to write things down)$/)(), click: true,
+      say: ['Turn this on and pick a time. It only reminds you on days with nothing written down.', 'เปิดสวิตช์นี้แล้วเลือกเวลา จะเตือนเฉพาะวันที่ยังไม่ได้จดเท่านั้น'] }],
+    csv: () => [{ before: () => sumView('summary'), el: () => pickRe('.w-main *', /^(ส่งออกช่วงนี้เป็นตาราง \(Excel\)|Export this period \(Excel\))$/)(), click: true,
+      say: ['At the bottom of Summary: tap Export this period to get a table for Excel or Google Sheets.', 'ล่างสุดของหน้า Summary กด "ส่งออกช่วงนี้เป็นตาราง" จะได้ไฟล์เปิดใน Excel หรือ Google Sheets'] }]
+  };
+  function misGo(id) { const f = MIS_GO[id]; if (f) coach(f()); }
+  if (/--/.test(location.hostname) || location.hostname === 'app.test') window.__misGo = misGo;   // previews and tests
+  let misOpen = false;
+  function misCard(M) {
+    if (!M) return null;
+    const th = isTh(), i = th ? 1 : 0, n = MIS.filter(x => M.done[x[1]]).length, tot = MIS.length, all = n === tot;
+    const hide = () => { if (window.LMMISSION) window.LMMISSION.hide(); showToast(th ? 'ซ่อนแล้ว เปิดอีกได้ที่ โปรไฟล์ → วิธีใช้' : 'Hidden. Bring it back in Profile → How to use.'); };
+    const row = x => h('button', { class: 'w-mis-row' + (M.done[x[1]] ? ' done' : ''), onclick: () => misGo(x[1]) },
+      h('span', { class: 'ic', text: M.done[x[1]] ? '✓' : x[2] }), h('span', { class: 't', text: x[3][i] }), M.done[x[1]] ? null : svg('right', false, 14));
+    const list = misOpen ? Object.keys(MIS_G).flatMap(g => { const it = MIS.filter(x => x[0] === g); return [h('div', { class: 'w-mis-g', text: MIS_G[g][i] + ' · ' + it.filter(x => M.done[x[1]]).length + '/' + it.length })].concat(it.map(row)); })
+      : MIS.filter(x => !M.done[x[1]]).slice(0, 3).map(row);
+    return h('section', { class: 'w-mis' + (all ? ' all' : '') },
+      h('div', { class: 'w-mis-h' }, h('span', { class: 'lmw' }, lemon(all ? 'sparkle' : 'smile', 44)),
+        h('div', { class: 'tx' }, h('b', { text: th ? 'ภารกิจน้องเลมอน' : "Lemon's missions" }),
+          h('small', { text: all ? (th ? 'ครบทุกภารกิจแล้ว เก่งมาก! 🏆' : 'All done. Brilliant! 🏆') : (th ? 'ทำแล้ว ' + n + ' จาก ' + tot + ' · ลองทำทีละข้อนะ' : n + ' of ' + tot + ' done · one at a time') })),
+        h('button', { class: 'w-ib x', 'aria-label': th ? 'ซ่อนภารกิจ' : 'Hide missions', onclick: hide }, svg('x', false, 16))),
+      h('div', { class: 'w-mis-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(tot), 'aria-valuenow': String(n) }, h('i', { style: 'width:' + (n / tot * 100).toFixed(1) + '%' })),
+      all ? null : h('div', { class: 'w-mis-list' + (misOpen ? ' open' : '') }, ...list),
+      all ? h('button', { class: 'w-mis-more', text: th ? 'ซ่อนการ์ดนี้' : 'Hide this card', onclick: hide })
+        : h('button', { class: 'w-mis-more', text: misOpen ? (th ? 'ย่อ' : 'Show less') : (th ? 'ดูภารกิจทั้งหมด' : 'See all missions'), onclick: () => { misOpen = !misOpen; renderHome(); } }));
+  }
+  window.LMMIS = {
+    done(id, d, all) {
+      const m = MIS.find(x => x[1] === id); if (!m) return;
+      const th = isTh(), gDone = MIS.filter(x => x[0] === m[0]).every(x => d[x[1]]);
+      setTimeout(() => {
+        showToast((th ? 'ภารกิจสำเร็จ: ' : 'Mission done: ') + m[3][th ? 1 : 0] + ' 🎉', null, 'sparkle', 'ok');
+        hopAll('lm-cheer');
+        if (all || gDone) confetti();
+        if (all) setTimeout(() => showToast(th ? 'ครบทุกภารกิจแล้ว! น้องเลมอนภูมิใจมาก 🏆' : 'Every mission done! Your lemon is so proud 🏆', null, 'love', 'ok'), 2600);
+        else if (gDone) setTimeout(() => showToast((th ? 'ครบหมวด "' : 'All of "') + MIS_G[m[0]][th ? 1 : 0] + (th ? '" แล้ว! 🌟' : '" done! 🌟'), null, 'love', 'ok'), 2600);
+      }, id === 'first' ? 1800 : 400);
+    }
+  };
+  // the first-run walk-through (new accounts), and Profile → How to use → Show the intro tour again
+  function tour(force) {
+    if (coachEl) return;
+    coach(coreAdd(true), fin => { tourMark(); const d = D(); if (!force && window.LMMISSION && !(d && d.missions)) window.LMMISSION.start(); if (!force || fin) showHome(); });
+  }
   const tourMark = () => { store.set('lm.tour', '1'); try { if (window.LMTOUR) window.LMTOUR.done(); } catch (e) { /* ignore */ } };
   function maybeTour(m) {
-    if (tourChecked || tourEl) return;
-    if (m.auth || m.setup || m.lock || m.page !== 'entry') return;
+    if (tourChecked || coachEl) return;
+    if (m.auth || m.setup || m.lock || m.page !== 'entry' || coachEl) return;
     const d0 = D();
     if (d0 && d0.tourDone) { tourChecked = true; store.set('lm.tour', '1'); return; }
     if (store.get('lm.tour', '')) { tourChecked = true; tourMark(); return; }   // seen on this device before the account kept it: save it there too
@@ -2804,7 +2958,7 @@
     if (m.sync !== 'ok' && !(m.sync && m.sync.state === 'ok')) { if (!maybeTour.t0) maybeTour.t0 = Date.now(); if (Date.now() - maybeTour.t0 < 8000) return; }
     tourChecked = true;
     setTimeout(() => {
-      if (tourEl || store.get('lm.tour', '')) return;
+      if (coachEl || store.get('lm.tour', '')) return;
       const d = D(), lm = lastModel || {};
       if (d && (d.tourDone || (d.tx && d.tx.length))) { tourMark(); return; }   // already using the app: no tour (it is still in Profile → How to use)
       if (!authEl.hidden || !setupEl.hidden || lm.auth || lm.setup) { tourChecked = false; return; }
@@ -2812,7 +2966,7 @@
     }, 1200);
   }
   // the iPhone app's native tab bar and top bar call these
-  window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL,
+  window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL, home: () => showHome(), coach,
     tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
   // a preview site (each pull request gets one): a small tag, so it is never mistaken for the real app
   if (/--/.test(location.hostname)) {

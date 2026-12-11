@@ -177,7 +177,7 @@ window.LMDATA = () => {
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
     subs: dueList(), fixedPlan,
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
-    tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
+    tourDone: !!settings.tourDone, setupDone: !!settings.setupDone, missions: missionsData(),
     budget: budgets().total, weekBudget: budgets().week, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
     baht, money
   };
@@ -1071,7 +1071,7 @@ function txAction(kind, v) {
 /* the web's Duplicate button: the Add page filled in like this entry, dated today */
 function dupTx(id) {
   const t = txById(id); if (!t) return;
-  fillFromTx(t); showPage('entry'); renderEntry();
+  fillFromTx(t); showPage('entry'); renderEntry(); missionDone('again');
 }
 /* the Add page filled in like an earlier entry (amount, category, account, note), dated today */
 function fillFromTx(t) {
@@ -2050,7 +2050,7 @@ function statAdd(src, n = 1, noHour) {   // entries saved: where from, and the h
   if (!noHour) statInc('h' + new Date().getHours(), n);
   statDays[dayKey()] = (statDays[dayKey()] || 0) + n; LS.set('statDays', statDays);
 }
-function statUse(f) { if (STAT_OFF) return; const u = LS.get('statUse', {}); u[f] = dayKey(); LS.set('statUse', u); }
+function statUse(f) { missionDone(f); if (STAT_OFF) return; const u = LS.get('statUse', {}); u[f] = dayKey(); LS.set('statUse', u); }
 window.LMSTAT = { use: statUse };
 window.addEventListener('error', () => statInc('err'));
 statInc('open');
@@ -2168,7 +2168,7 @@ function exportReport(prev) {
   h.postMessage({ pdf: { name: 'lemoney-report-' + pre + '.pdf', title, sub: 'Lemoney', kpis: [[th ? 'รายรับ' : 'Income', baht(incSum)], [th ? 'รายจ่าย' : 'Expenses', baht(expSum)], [th ? 'คงเหลือ' : 'Balance', baht(net)]], blocks,
     footer: th ? 'สร้างโดย Lemoney · ' + todayStr() : 'Made with Lemoney · ' + todayStr() } });
 }
-function exportEntries() { const b = exrBounds(ui.exRange || 'all'); shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.filter(t => (!b.s || t.date >= b.s) && (!b.e || t.date <= b.e)).sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); }
+function exportEntries() { const b = exrBounds(ui.exRange || 'all'); shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.filter(t => (!b.s || t.date >= b.s) && (!b.e || t.date <= b.e)).sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); missionDone('csv'); }
 // a readable table for Excel / Sheets: one period, the names as the app shows them, spending as negative numbers
 const EXR = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' };
 function exrBounds(k) {
@@ -2199,6 +2199,7 @@ function exportReadable(s, e, tag) {
   const r = readableCsv(s, e);
   if (!r.n) { toast(curLang() === 'th' ? 'ช่วงนี้ยังไม่มีรายการ' : 'No entries in this period'); return; }
   shareFile('lemoney-' + tag + '.csv', r.text, true);
+  missionDone('csv');
 }
 function exportDebts() {
   const rows = debtsList().map(e => Object.assign({}, e, { with: (e.with || []).join('; '), paid: e.paid ? 1 : 0 }));
@@ -2606,6 +2607,39 @@ function initNative() {
   new MutationObserver(pushChrome).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   scheduleReminders();
 }
+
+/* ================= Lemon's missions: a checklist on Home that walks a new account through every feature =================
+   settings.mis = { on, d: { id: 1 }, hide, fin, at }: kept in the account, so another device carries on where this one left off.
+   fin is when the last one was done (a reward can be given for it later). Things the account already shows (a goal, a bill…)
+   count by themselves; the rest are marked where they happen (missionDone). The words and the guides live in webui.js. */
+const MIS_IDS = ['first', 'budget', 'pin', 'slip', 'fare', 'transfer', 'again', 'goal', 'bill', 'card', 'friend', 'split', 'debt', 'qr', 'quarter', 'balance', 'daily', 'csv'];
+const misSt = () => settings.mis || {};
+function misAuto() {
+  const b = budgets();
+  return { first: tx.length > 0, budget: b.total > 0 || Object.keys(b.cats).some(k => Number(b.cats[k]) > 0), pin: Object.values(settings.fav || {}).some(a => Array.isArray(a) && a.length),
+    transfer: tx.some(t => t.type === 'transfer'), goal: goalsList().length > 0, bill: subsList().length > 0, card: cardsList().length > 0,
+    friend: (frState.list || []).length > 0, split: (grState.list || []).length > 0 || debtsList().some(x => x.kind === 'split'), debt: debtsList().length > 0, daily: !!cfg.daily };
+}
+function missionsData() {
+  const m = misSt(); if (!m.on || m.hide) return null;
+  const a = misAuto(), d = m.d || {};
+  return { done: Object.fromEntries(MIS_IDS.map(k => [k, !!(d[k] || a[k])])), fin: m.fin || 0 };
+}
+function misSave(m) { settings = Object.assign({}, settings, { mis: m }); pushSettings(); if (fbUser) setTimeout(() => sync(), 0); }
+function missionStart() {   // a new account (after the first-run setup), or Profile → How to use: what is already done counts
+  const m = misSt(), a = misAuto(), d = Object.assign({}, m.d || {});
+  MIS_IDS.forEach(k => { if (a[k]) d[k] = 1; });
+  misSave(Object.assign({}, m, { on: 1, hide: 0, d, at: m.at || Date.now() }));
+}
+function missionDone(id) {
+  const m = misSt();
+  if (!m.on || !MIS_IDS.includes(id) || (m.d && m.d[id])) return;
+  const d = Object.assign({}, m.d || {}, { [id]: 1 }), n = MIS_IDS.filter(k => d[k]).length, all = n === MIS_IDS.length;
+  misSave(Object.assign({}, m, { d, fin: all ? (m.fin || Date.now()) : (m.fin || 0) }));
+  if (!m.hide && window.LMMIS && window.LMMIS.done) setTimeout(() => window.LMMIS.done(id, d, all), 250);
+}
+function missionSweep() { const m = misSt(); if (!m.on) return; const a = misAuto(); MIS_IDS.forEach(k => { if (a[k] && !(misSt().d || {})[k]) missionDone(k); }); }
+window.LMMISSION = { start: missionStart, done: missionDone, hide() { misSave(Object.assign({}, misSt(), { hide: 1 })); render(); } };
 
 /* ================= daily reminder: "nothing written down today yet" =================
    The iPhone app schedules it on the phone for the next 7 days at the chosen hour, and skips today once something is written down.
@@ -3582,6 +3616,7 @@ function topSections(exp) {
 
 const kb = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? sg + (a / 1e6).toFixed(1) + 'M' : a >= 1000 ? sg + (a / 1000).toFixed(1) + 'k' : sg + Math.round(a); };   // short numbers for the year table
 function summaryModel(colors) {
+  if (ui.range === 'quarter') missionDone('quarter');
   const p = periodOf(ui.range, ui.anchor);
   const inRange = tx.filter(t => t.date >= p.s && t.date <= p.e);
   const inc = inRange.filter(t => t.type === 'income');
@@ -3828,7 +3863,7 @@ function helpModel(base) {
   const secs = [{ footer: th ? 'แตะหัวข้อด้านล่างเพื่ออ่านทีละเรื่อง' : '', rows: [{ type: 'note', text: th ? 'วิธีใช้ Lemoney แบบสั้นๆ' : 'A short guide to Lemoney.', nk: 'help' }] }];
   HELP.forEach(h => secs.push({ header: { title: h.t[i] }, rows: [{ type: 'note', text: h.b[i], nk: 'help' }] }));
   secs[0].footer = '';
-  secs.push({ rows: [{ type: 'button', id: 'tour', title: th ? 'ดูแนะนำการใช้งานอีกครั้ง' : 'Show the intro tour again', glass: true }] });
+  secs.push({ rows: [{ type: 'button', id: 'tour', title: th ? 'ดูแนะนำการใช้งานอีกครั้ง' : 'Show the intro tour again', glass: true }, { type: 'button', id: 'mis', title: th ? 'ภารกิจน้องเลมอน 🍋' : "Lemon's missions 🍋" }] });
   return Object.assign({ page: 'settings:help', sections: secs }, base);
 }
 function settingsModel(colors) {
@@ -5039,6 +5074,7 @@ function setupStart() {
 }
 function setupFinish() {
   setup = null; LS.set('setupState', null);
+  setTimeout(missionStart, 0);   // a new account: Lemon's missions on Home
   settings = Object.assign({}, settings, { setupDone: true });   // saved in the account, so another device does not ask again
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
@@ -5481,7 +5517,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'subs') { if (String(v).startsWith('pc:')) payCard(String(v).slice(3)); else if (v === 'addplan') { ui.billTab = 'card'; openSub(''); } else payTap(v); }
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
-    else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
+    else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); else if (v === 'mis') { missionStart(); if (window.WEBUI && window.WEBUI.home) window.WEBUI.home(); } }
     else if (ui.page === 'person' && v === 'offset') offsetPerson(ui.person);
     else if (ui.page === 'person' && v === 'plink') linkPersonToFriend(ui.person);
     else if (ui.page === 'person' && v === 'fpayall') { const p = peopleStat().find(x => x.key === ui.person); if (p && p.fuid) openFriendPay(p.fuid, p.bal, ''); }
@@ -5540,7 +5576,7 @@ function screenAction(kind, v) {
     if (o.id === 'btab') { ui.billTab = ['bill', 'sub', 'card', 'income'].includes(o.v) ? o.v : 'all'; render(); }
     else if (o.id === 'amode') { acct.mode = o.v === 'up' ? 'up' : 'in'; acct.msg = ''; }
     else if (o.id === 'dview') { ui.debtView = o.v === 'item' ? 'item' : 'person'; render(); }
-    else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; render(); }
+    else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; if (ui.sumView === 'balance') missionDone('balance'); render(); }
     else if (o.id === 'range') { ui.range = o.v; ui.budEdit = false; renderSummary(); }
     else if (o.id === 'exr') { ui.exRange = EXR[o.v] ? o.v : 'all'; render(); }
     else if (o.id === 'cmp') { ui.cmpMode = o.v === 'full' ? 'full' : 'same'; render(); }
@@ -7121,7 +7157,7 @@ function render() {
   else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();
   else if (ui.page === 'subs') renderSubs();
-  else if (ui.page === 'balance') renderBalance();
+  else if (ui.page === 'balance') { renderBalance(); missionDone('balance'); }
   else if (ui.page === 'debts') renderDebtsWeb();
   else if (ui.page === 'goal') { if (!goalById(ui.goal)) { showPage('summary'); return; } }
   else if (ui.page === 'txn') { if (!txById(ui.txn)) { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; } }
@@ -7131,6 +7167,7 @@ function render() {
   else renderSummary();
   renderDue();
   if (!hasBackend()) setSync('unset');
+  if (settings.mis && settings.mis.on) missionSweep();
   pushChrome();
 }
 
