@@ -1862,7 +1862,7 @@ function fbInit() {
       fbReady = true;
       LS.set('fbWas', !!fbUser);
       if (fbUser && !was) { if (cfg.url) { cfg.sheetUrl = cfg.url; cfg.url = ''; saveCfg(); } sync(); setTimeout(() => frRefresh(true), 1500); }
-      if (!fbUser && was) { frState = { list: [], reqs: [], got: 0 }; frOut = []; frSave(); LS.set('frPub', ''); }
+      if (!fbUser && was) { frState = { list: [], reqs: [], got: 0 }; frOut = []; frSave(); LS.set('frPub', ''); grState = { list: [], got: 0 }; grSave(); }
       render();
     });
   } catch (e) { fb = null; fbReady = true; }
@@ -2994,6 +2994,7 @@ function sheetAction() {
   if (pf) { paySheetAction(); return; }
   if (gf) { goalSheetAction(); return; }
   if (ie || df) { debtSheetAction(); return; }
+  if (gx) { gxSheetAction(); return; }
   if (sb && !$('#subSheet').hidden) subAction();
   else if (ed && !$('#editSheet').hidden) editAction();
 }
@@ -3099,6 +3100,7 @@ function sheetInfo() {
   if (gf) return { title: gf.id ? 'Edit goal' : 'New goal', action: gfComplete() ? 'confirm' : 'close' };
   if (ie) return { title: 'Edit item', action: ieComplete() ? 'confirm' : 'close' };
   if (df) return { title: dfTitle(), action: dfComplete() ? 'confirm' : 'close' };
+  if (gx) return { title: gxTitle(), action: gxComplete() ? 'confirm' : 'close' };
   if (!$('#subSheet').hidden && sb) return { title: $('#subTitle').textContent, action: subComplete() ? 'confirm' : 'close' };
   if (!$('#editSheet').hidden && ed) return { title: $('#editTitle').textContent, action: editComplete() ? 'confirm' : 'close' };
   return null;
@@ -3924,6 +3926,10 @@ function debtsModel(colors) {
     { header: { title: 'You owe' }, footer: 'Tap a person to see what it is for, mark items paid or edit them. Use “+ Add” for a loan or a split bill.',
       rows: owe.length ? owe.map(p => rowOf(p, 'expense')) : [{ type: 'empty', text: 'You’re debt-free with friends' }] }
   ];
+  { const th = curLang() === 'th';   // groups: a trip, a flat
+    secs.push({ header: { title: th ? 'กลุ่ม' : 'Groups', action: { id: 'gnew', title: th ? '+ สร้างกลุ่ม' : '+ New' } },
+      footer: grState.list.length ? '' : (th ? 'หารค่าใช้จ่ายทั้งทริปหรือห้องเช่า ใครจ่ายอะไรก็ใส่ไว้ มีกองกลางได้ แล้วดูว่าใครต้องจ่ายใครเท่าไหร่' : 'Share a trip’s or a flat’s spending: whoever pays adds it, keep a pot if you like, and see who owes what.'),
+      rows: grState.list.length ? grRows(th) : [{ type: 'empty', text: th ? 'ยังไม่มีกลุ่ม' : 'No groups yet' }] }); }
   if (done.length) secs.push({ header: { title: 'Settled' }, rows: done.map(p => rowOf(p, 'muted')) });
   return { page: 'debts', colors, sections: secs };
 }
@@ -5038,6 +5044,7 @@ function formModel() {
   if (gf) return goalForm();
   if (ie) return itemForm();
   if (df) return debtForm();
+  if (gx) return gxForm();
   if (!$('#subSheet').hidden && sb) return subForm();
   if (!$('#editSheet').hidden && ed) return editForm();
   return null;
@@ -5129,6 +5136,7 @@ function formAction(kind, v) {
   if (gf) { gfAction(kind, v); pushChrome(); return; }
   if (ie) { ieAction(kind, v); pushChrome(); return; }
   if (df) { dfAction(kind, v); pushChrome(); return; }
+  if (gx) { gxAction(kind, v); pushChrome(); return; }
   const o = (v && typeof v === 'object') ? v : {};
   if (sb && !$('#subSheet').hidden) {
     if (kind === 'seg') {
@@ -5195,8 +5203,8 @@ function addDraftItem(key, raw) {
 
 function screenAction(kind, v) {
   if (kind === 'pav') { setPersonAv((v && typeof v === 'object') ? v : {}); render(); return; }   // also from Settings → People while its form is open
-  if (ui.page === 'txn' && !(lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
-  if (lf || cf || af || pf || gf || ie || df || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
+  if (ui.page === 'txn' && !(lf || cf || af || pf || gf || ie || df || gx || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden))) { txAction(kind, v); pushChrome(); return; }
+  if (lf || cf || af || pf || gf || ie || df || gx || (sb && !$('#subSheet').hidden) || (ed && !$('#editSheet').hidden)) { formAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {};
   if (setupActive()) { setupAction(kind, v, o); pushChrome(); return; }
   if (ui.page === 'home') { homeAction(kind, v); return; }
@@ -5211,7 +5219,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
-    else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); }
+    else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); else if (String(v).startsWith('g:')) openGroup(String(v).slice(2)); }
     else if (ui.page === 'person') showItemDetail(String(v));
     else if (ui.page === 'profile') {
       if (v === 'photo') { const hh = chromeH(); if (hh) hh.postMessage({ photo: 1 }); }
@@ -5276,6 +5284,7 @@ function screenAction(kind, v) {
     else if (v === 'addasset' && (ui.page === 'balance' || ui.page === 'summary')) openAssetForm('');
     else if (ui.page === 'summary' && v === 'bud') $('#budEdit').click();
     else if (ui.page === 'debts' && v === 'add') openDebtForm('split');
+    else if (ui.page === 'debts' && v === 'gnew') openGxGroup('');
     else if (ui.page === 'recent' && v === 'recno') { const r = recSuggestion(); if (r) LS.set('recNo', LS.get('recNo', []).concat(r.key).slice(-200)); pushChrome(); }
     else if (ui.page === 'settings' && v === 'editlist') { ui.listEdit = ui.listEdit === ui.settingsSub ? '' : ui.settingsSub; pushChrome(); }
   }
@@ -5360,7 +5369,7 @@ function screenAction(kind, v) {
      fr/{uid}/f/{fid}      { at }                   uid's friend list; a pair is written together when a request is accepted
    Nothing else about the account (entries, balances, settings) is shared. This device keeps a copy in LS 'fr', and the requests
    it sent in LS 'frOut', so the pages open at once and refresh in the background. */
-const FR_PAGES = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1 };
+const FR_PAGES = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, group: 1 };
 const FR_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const FR_LINK = 'https://lemoney-72d41.web.app/#f=';
 let frState = Object.assign({ list: [], reqs: [], got: 0 }, LS.get('fr', {}));
@@ -5369,16 +5378,20 @@ const frSave = () => { LS.set('fr', frState); LS.set('frOut', frOut); };
 const frMine = () => String((settings.profile && settings.profile.fcode) || '');
 const frFmt = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
 const frClean = c => String(c || '').toUpperCase().replace(/^.*#F=/, '').replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const frBadge = () => frState.reqs.length + (typeof shUnseen === 'function' ? shUnseen().length + shClaims().length + shDeclinedNew().length : 0);
+const frBadge = () => frState.reqs.length + (typeof shUnseen === 'function' ? shUnseen().length + shClaims().length + shDeclinedNew().length + grUnseen().length : 0);
 const fsDocPath = p => 'projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents/' + p;
+const fsVal = v => typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : typeof v === 'boolean' ? { booleanValue: v }
+  : Array.isArray(v) ? { arrayValue: { values: v.filter(x => x != null).map(fsVal) } } : (v && typeof v === 'object') ? { mapValue: { fields: fsFields(v) } } : { stringValue: String(v) };
 function fsFields(o) {
   const f = {};
-  Object.keys(o).forEach(k => { const v = o[k]; if (v == null) return; f[k] = typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: String(v) }; });
+  Object.keys(o).forEach(k => { const v = o[k]; if (v == null) return; f[k] = fsVal(v); });
   return f;
 }
+const fsUnval = v => v.stringValue != null ? v.stringValue : v.integerValue != null ? Number(v.integerValue) : v.doubleValue != null ? v.doubleValue : v.booleanValue != null ? v.booleanValue
+  : v.arrayValue ? (v.arrayValue.values || []).map(fsUnval) : v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fsUnval(x)])) : null;
 function fsPlain(d) {
   const o = {}, f = (d && d.fields) || {};
-  Object.keys(f).forEach(k => { const v = f[k]; o[k] = v.stringValue != null ? v.stringValue : v.integerValue != null ? Number(v.integerValue) : v.doubleValue != null ? v.doubleValue : null; });
+  Object.keys(f).forEach(k => { o[k] = fsUnval(f[k]); });
   if (d && d.name) o._id = d.name.split('/').pop();
   return o;
 }
@@ -5456,6 +5469,7 @@ async function frRefresh(force) {
     frSave();
     await shPull().catch(() => {});
     await shSync();
+    await grRefresh();
     if (LS.get('fPend', '') && FR_PAGES[ui.page] !== 1) { frCodeIn = frFmt(LS.get('fPend', '')); LS.set('fPend', ''); showPage('fadd'); return; }
     render();
   } catch (e) { /* offline: keep the copy we have */ }
@@ -5634,6 +5648,9 @@ function notifsModel(colors) {
   if (declined.length) secs.push({ header: { title: th ? 'เพื่อนบอกว่าไม่ใช่ของเขา' : 'Friends said not theirs' }, footer: th ? 'รายการยังอยู่ในหน้าหนี้ของคุณ แก้หรือลบได้' : 'They stay in your Debts; edit or delete them there.',
     rows: declined.map(e => { const f = frState.list.find(x => x.uid === e.fuid) || { name: e.person };
       return frRow(f, { id: 'sd:' + e.id, tap: true, title: (newNo.has(e.id) ? '• ' : '') + itemTitle(e) + ' · ' + baht(Math.abs(e.owed)), sub: e.date ? F_DM.format(parseYmd(e.date)) : '' }); }) });
+  const gnew = grUnseen();
+  if (gnew.length) secs.push({ header: { title: th ? 'กลุ่ม' : 'Groups' }, rows: gnew.map(g => { const n = grNew(g), f = frState.list.find(x => x.uid === g.o) || { name: (g.mem['u' + g.o] || {}).n || '' };
+    return frRow(f, { id: 'gn:' + g.id, tap: true, title: '• ' + (n < 0 ? (th ? (f.name || '') + ' เพิ่มคุณเข้ากลุ่ม ' + g.name : (f.name || 'Someone') + ' added you to ' + g.name) : (th ? g.name + ' มีรายการใหม่ ' + n + ' รายการ' : g.name + ': ' + n + ' new')), chevron: 'right' }); }) });
   if (!secs.length) secs.push({ rows: [{ type: 'empty', text: th ? 'ยังไม่มีแจ้งเตือน' : 'Nothing new', mascot: 'sleepy' }] });
   return { page: 'notifs', colors, sections: secs };
 }
@@ -5642,6 +5659,7 @@ function friendsScreen(colors) {
   if (ui.page === 'fadd') return faddModel(colors);
   if (ui.page === 'friend') return friendModel(colors);
   if (ui.page === 'fpay') return fpayModel(colors);
+  if (ui.page === 'group') return groupModel(colors);
   return notifsModel(colors);
 }
 function openFriendsPage(name) {
@@ -5650,6 +5668,7 @@ function openFriendsPage(name) {
   showPage(name);
 }
 async function friendsAction(kind, v) {
+  if (ui.page === 'group') { groupAction(kind, v); return; }
   const o = (v && typeof v === 'object') ? v : {}, s = String(typeof v === 'string' ? v : o.id || '');
   if (kind === 'field' && o.id === 'fcodein') { frCodeIn = String(o.v || ''); return; }
   if (kind === 'action' && v === 'fadd') { openFriendsPage('fadd'); return; }
@@ -5667,6 +5686,7 @@ async function friendsAction(kind, v) {
   if (kind === 'row') {
     if (s.indexOf('f:') === 0) { frSel = s.slice(2); showPage('friend'); return; }
     if (s.indexOf('sc:') === 0) { shConfirmClaim(s.slice(3)); return; }
+    if (s.indexOf('gn:') === 0) { openGroup(s.slice(3)); return; }
     if (s.indexOf('sd:') === 0) { showItemDetail(s.slice(3)); return; }
     if (s.indexOf('sh:') === 0) { const v = shVirtual().find(x => x.sid === s.slice(3)); if (v) shItemDetail(v); return; }
     if (s.indexOf('fr:') === 0) {
@@ -5943,6 +5963,277 @@ async function shConfirmClaim(id) {
 async function shSendLater(id) {
   saveDebts(debtsList().map(x => x.id === id ? Object.assign({}, x, { fs: 1 }) : x)); render(); sync(); shSoon();
   toast(curLang() === 'th' ? '✓ ส่งให้เพื่อนแล้ว' : '✓ Sent to your friend');
+}
+
+
+/* ---------- groups (Friends, part 6): a trip or a flat shares its spending, and can keep a pot ----------
+   groups/{gid}        { o: owner, name, mem: { mid: { n: name, u: uid or '' } }, pot: per person (0 = none), tr: who holds the pot (a mid), at }
+   groups/{gid}/x/{id} { t: 'e' (someone paid, split) | 'c' (someone paid into the pot) | 's' (paid from the pot, split), by: uid, what, amt, pay: mid, sp: [mid], date, cat, at }
+   gm/{uid}/g/{gid}    { o, at }: the groups a person is in (only the owner adds people, and only friends)
+   A member is 'u' + uid for someone in the app, 'n' + id for a name typed in. The pot is money its holder (tr) keeps, so paying in
+   moves a debt to the holder, and spending from it is the holder paying: everyone's balance comes out right by itself. */
+let grState = LS.get('grp', { list: [], got: 0 }), grSel = '', grBusy = false, gx = null;
+const grMe = () => fbUser ? 'u' + fbUser.uid : '';
+const grSave = () => LS.set('grp', grState);
+const grById = id => grState.list.find(g => g.id === id);
+const grName = (g, m) => { const x = g && g.mem && g.mem[m]; if (!x) return '?'; if (m === grMe()) return curLang() === 'th' ? 'คุณ' : 'You'; return (x.u && frName(x.u)) || x.n || '?'; };
+const grMids = g => Object.keys((g && g.mem) || {});
+async function grRefresh() {
+  if (!fbUser || grBusy) return;
+  grBusy = true;
+  try {
+    const ids = (await fsList('gm/' + fbUser.uid + '/g')).map(d => d._id), old = {}; grState.list.forEach(g => { old[g.id] = g; });
+    const list = [];
+    await Promise.all(ids.map(async id => {
+      try {
+        const d = await fsRest('GET', 'groups/' + id); if (!d) return;
+        const g = Object.assign({ mem: {}, pot: 0, tr: '' }, fsPlain(d), { id });
+        g.x = (await fsList('groups/' + id + '/x')).map(x => Object.assign({ sp: [] }, x, { id: x._id }));
+        list.push(g);
+      } catch (e) { if (!/firestore (403|404)/.test(String(e.message)) && old[id]) list.push(old[id]); }
+    }));
+    list.sort((a, b) => (grLast(b) - grLast(a)));
+    grState = { list, got: Date.now() }; grSave();
+  } catch (e) { /* offline: keep the copy we have */ }
+  finally { grBusy = false; }
+}
+const grLast = g => Math.max(Number(g.at) || 0, ...(g.x || []).map(x => Number(x.at) || 0));
+// equal shares; the odd cents go to the first person
+function grShares(x, g) {
+  const sp = (x.sp || []).filter(m => g.mem[m]); if (!sp.length) return [];
+  const each = Math.floor(x.amt / sp.length * 100) / 100, rem = r2(x.amt - each * sp.length);
+  return sp.map((m, i) => [m, i === 0 ? r2(each + rem) : each]);
+}
+function grCalc(g) {
+  const b = {}, paid = {}, share = {}, inPot = {};
+  grMids(g).forEach(m => { b[m] = 0; paid[m] = 0; share[m] = 0; inPot[m] = 0; });
+  let total = 0, collected = 0, spent = 0;
+  const tr = g.mem[g.tr] ? g.tr : grMids(g)[0];
+  (g.x || []).forEach(x => {
+    const a = Number(x.amt) || 0; if (!a) return;
+    if (x.t === 'c') { if (b[x.pay] == null) return; b[x.pay] += a; b[tr] -= a; inPot[x.pay] += a; collected += a; return; }
+    const payer = x.t === 's' ? tr : x.pay; if (b[payer] == null) return;
+    b[payer] += a; if (x.t === 'e') paid[payer] += a;
+    grShares(x, g).forEach(([m, v]) => { b[m] -= v; share[m] += v; });
+    total += a; if (x.t === 's') spent += a;
+  });
+  Object.keys(b).forEach(m => { b[m] = r2(b[m]); paid[m] = r2(paid[m]); share[m] = r2(share[m]); inPot[m] = r2(inPot[m]); });
+  return { b, paid, share, inPot, total: r2(total), collected: r2(collected), spent: r2(spent), left: r2(collected - spent), tr };
+}
+// new items from others, and groups you were just added to, until the group is opened
+const grSeen = () => LS.get('grSeen', {});
+const grNew = g => { const s = grSeen()[g.id]; if (s == null) return g.o !== (fbUser && fbUser.uid) ? -1 : 0; return (g.x || []).filter(x => x.by !== fbUser.uid && (Number(x.at) || 0) > s).length; };
+const grUnseen = () => fbUser ? grState.list.filter(g => grNew(g) !== 0) : [];
+const grMarkSeen = id => { const s = grSeen(), g = grById(id); s[id] = g ? grLast(g) : Date.now(); LS.set('grSeen', s); };
+function grRows(th) {
+  return grState.list.map(g => {
+    const c = grCalc(g), me = c.b[grMe()] || 0, n = grNew(g);
+    return { type: 'row', id: 'g:' + g.id, tap: true, title: (n ? '• ' : '') + g.name, chevron: 'right',
+      sub: grMids(g).length + (th ? ' คน · ใช้ไป ' : ' people · spent ') + baht(c.total) + (g.pot ? (th ? ' · มีกองกลาง' : ' · pot') : ''),
+      value: me ? baht(Math.abs(me)) : (th ? 'ลงตัว' : 'Even'), vk: me > 0 ? 'income' : me < 0 ? 'expense' : 'muted',
+      caption: me > 0 ? (th ? 'คุณได้คืน' : 'you get back') : me < 0 ? (th ? 'คุณต้องจ่าย' : 'you pay') : '' };
+  });
+}
+function openGroup(id) { grSel = id; grMarkSeen(id); showPage('group'); grRefresh().then(() => { grMarkSeen(id); if (ui.page === 'group') render(); }); }
+function groupModel(colors) {
+  const th = curLang() === 'th', g = grById(grSel);
+  if (!g) return { page: 'group', colors, sections: [{ rows: [{ type: 'empty', text: th ? 'ไม่พบกลุ่มนี้' : 'Group not found' }] }] };
+  const c = grCalc(g), me = grMe(), mb = c.b[me] || 0, owner = g.o === fbUser.uid;
+  const secs = [{ rows: [{ type: 'hero', mas: mb >= 0 ? 'smile' : 'wonder', small: g.name, big: baht(c.total),
+    sub: (th ? 'ใช้ไปทั้งหมด · ' : 'Spent in all · ') + (mb > 0 ? (th ? 'คุณได้คืน ' : 'you get back ') + baht(mb) : mb < 0 ? (th ? 'คุณต้องจ่าย ' : 'you pay ') + baht(-mb) : (th ? 'คุณลงตัว' : 'you’re even')) }] }];
+  const btns = [{ type: 'button', id: 'gadd', title: th ? '+ เพิ่มรายจ่าย' : '+ Add spending', glass: true }];
+  if (g.pot || c.collected) btns.push({ type: 'button', id: 'gpay', title: th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot' }, { type: 'button', id: 'gspend', title: th ? 'ใช้เงินกองกลาง' : 'Spend from the pot' });
+  secs.push({ bare: true, rows: btns });
+  if (g.pot || c.collected) {
+    const target = r2((Number(g.pot) || 0) * grMids(g).length);
+    secs.push({ header: { title: (th ? 'กองกลาง' : 'Pot') + (g.pot ? (th ? ' · คนละ ' : ' · each ') + baht(g.pot) : '') },
+      footer: (th ? 'เก็บได้ ' : 'Collected ') + baht(c.collected) + (target ? (th ? ' จาก ' : ' of ') + baht(target) : '') + (th ? ' · ใช้ไป ' : ' · spent ') + baht(c.spent) + (th ? ' · เหลือ ' : ' · left ') + baht(c.left)
+        + (th ? ' (อยู่กับ ' + grName(g, c.tr) + ')' : ' (held by ' + grName(g, c.tr) + ')') + (th ? ' · แตะชื่อเพื่อบันทึกว่าจ่ายเข้ากองแล้ว' : ' · Tap a name to record what they paid in.'),
+      rows: grMids(g).map(m => { const p = c.inPot[m], due = g.pot ? r2(g.pot - p) : 0;
+        return { type: 'row', id: 'gc:' + m, tap: true, title: grName(g, m), value: baht(p), vk: due > 0 ? 'muted' : 'income',
+          caption: g.pot ? (due > 0 ? (th ? 'ขาด ' : 'owes ') + baht(due) : (th ? '✓ ครบ' : '✓ paid')) : '' }; }) });
+  }
+  secs.push({ header: { title: th ? 'ใครได้คืน ใครต้องจ่าย' : 'Who gets back, who pays' },
+    footer: th ? 'จ่ายไปมากกว่าส่วนของตัวเอง = ได้คืน · น้อยกว่า = ต้องจ่ายเพิ่ม' + (g.pot || c.collected ? ' · เงินกองกลางที่เหลือนับว่าอยู่กับคนถือกอง' : '') : 'Paid more than your share: you get it back. Less: you pay the rest.' + (g.pot || c.collected ? ' The pot’s money counts as held by whoever holds it.' : ''),
+    rows: grMids(g).map(m => { const v = c.b[m];
+      return { type: 'row', id: 'gm:' + m, title: grName(g, m), sub: (th ? 'จ่ายไป ' : 'paid ') + baht(c.paid[m]) + (th ? ' · ส่วนของตัวเอง ' : ' · own share ') + baht(c.share[m]) + (c.inPot[m] ? (th ? ' · เข้ากอง ' : ' · into pot ') + baht(c.inPot[m]) : ''),
+        value: v ? (v > 0 ? '+' : '−') + baht(Math.abs(v)) : (th ? 'ลงตัว' : 'Even'), vk: v > 0 ? 'income' : v < 0 ? 'expense' : 'muted' }; }) });
+  const xs = (g.x || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (Number(b.at) || 0) - (Number(a.at) || 0));
+  if (!xs.length) secs.push({ rows: [{ type: 'empty', text: th ? 'ยังไม่มีรายการ กด + เพิ่มรายจ่าย' : 'Nothing yet. Tap + Add spending.' }] });
+  const days = []; xs.forEach(x => { let d = days[days.length - 1]; if (!d || d.date !== x.date) { d = { date: x.date, items: [] }; days.push(d); } d.items.push(x); });
+  days.forEach(d => secs.push({ header: { title: dateLabel(d.date) }, rows: d.items.map(x => grItemRow(g, x, th)) }));
+  secs.push({ bare: true, rows: [owner ? { type: 'button', id: 'gedit', title: th ? 'แก้ไขกลุ่ม' : 'Edit group' } : { type: 'button', id: 'gleave', title: th ? 'ออกจากกลุ่ม' : 'Leave group', style: 'danger' }] });
+  return { page: 'group', colors, sections: secs };
+}
+function grItemRow(g, x, th) {
+  const mine = (grShares(x, g).find(([m]) => m === grMe()) || [])[1] || 0;
+  const sub = x.t === 'c' ? grName(g, x.pay) + (th ? ' จ่ายเข้ากองกลาง' : ' paid into the pot')
+    : (x.t === 's' ? (th ? 'จากกองกลาง' : 'from the pot') : grName(g, x.pay) + (th ? ' จ่าย' : ' paid')) + (th ? ' · หาร ' + (x.sp || []).length + ' คน' : ' · split ' + (x.sp || []).length);
+  return { type: 'row', id: 'gx:' + x.id, tap: true, title: x.what || (x.t === 'c' ? (th ? 'เงินเข้ากองกลาง' : 'Into the pot') : (th ? 'รายจ่าย' : 'Spending')), sub,
+    value: baht(x.amt), vk: x.t === 'c' ? 'income' : 'muted', caption: mine ? (th ? 'ส่วนคุณ ' : 'yours ') + baht(mine) : '' };
+}
+async function grItemDetail(xid) {
+  const g = grById(grSel), x = g && (g.x || []).find(y => y.id === xid); if (!x) return;
+  const th = curLang() === 'th', mine = (grShares(x, g).find(([m]) => m === grMe()) || [])[1] || 0, can = x.by === fbUser.uid || g.o === fbUser.uid;
+  const lines = [grItemRow(g, x, th).sub, F_FULL.format(parseYmd(x.date))];
+  if (x.t !== 'c') lines.push(grShares(x, g).map(([m, v]) => grName(g, m) + ' ' + baht(v)).join(' · '));
+  const btns = [];
+  if (mine > 0) btns.push({ id: 'exp', title: th ? 'บันทึกส่วนของฉันเป็นรายจ่าย' : 'Record my share as an expense' });
+  if (can) btns.push({ id: 'edit', title: th ? 'แก้ไข' : 'Edit' }, { id: 'del', title: th ? 'ลบ' : 'Delete', style: 'destructive' });
+  btns.push({ id: 'x', title: th ? 'ปิด' : 'Close', style: 'cancel' });
+  const r = await askAlert(x.what || grItemRow(g, x, th).title, lines.join('\n'), btns);
+  if (r === 'exp') { const cats = settings.expense.map(y => parseItem(y).name); fillFromTx({ type: 'expense', amount: mine, category: cats.includes(x.cat) ? x.cat : NONE, note: (x.what || '') + ' · ' + g.name, method: 'account', account: ui.account }); showPage('entry'); renderEntry(); }
+  else if (r === 'edit') openGxItem(x.t, x);
+  else if (r === 'del') {
+    const q = await askAlert(th ? 'ลบรายการนี้?' : 'Delete this?', th ? 'ทุกคนในกลุ่มจะไม่เห็นรายการนี้อีก' : 'It goes for everyone in the group.', [{ id: 'd', title: th ? 'ลบ' : 'Delete', style: 'destructive' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+    if (q !== 'd') return;
+    try { await fsRest('DELETE', 'groups/' + g.id + '/x/' + x.id); g.x = g.x.filter(y => y.id !== x.id); grSave(); render(); } catch (e) { toast(th ? 'ลบไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t delete it. Try again.'); }
+  }
+}
+/* ---- forms: a group (name, people, pot) and an item ---- */
+function openGxGroup(id) {
+  const g = id ? grById(id) : null, me = grMe();
+  if (!fbUser) { toast(curLang() === 'th' ? 'เข้าสู่ระบบก่อน แล้วค่อยสร้างกลุ่มกับเพื่อน' : 'Sign in first to make a group with friends'); openSettings('account'); return; }
+  gx = { kind: 'group', id: id || '', name: g ? g.name : '', mem: g ? JSON.parse(JSON.stringify(g.mem)) : { [me]: { n: profileName() || '', u: fbUser.uid } },
+    pot: g && g.pot ? String(g.pot) : '', potOn: !!(g && (g.pot || (g.x || []).some(x => x.t !== 'e'))), tr: g ? g.tr : me };
+  formSession++; pushChrome();
+}
+function openGxItem(t, x) {
+  const g = grById(grSel); if (!g) return;
+  const me = grMe(), c = grCalc(g);
+  gx = { kind: 'item', gid: g.id, id: x ? x.id : '', t: x ? x.t : t, amount: x ? String(x.amt) : '', what: x ? x.what || '' : '', pay: x ? x.pay : (t === 'c' ? me : me),
+    sp: x ? (x.sp || []).slice() : grMids(g), date: x ? x.date : todayStr(), cat: x ? x.cat || '' : '' };
+  if (!x && t === 'c' && g.pot) { const due = r2(g.pot - (c.inPot[me] || 0)); if (due > 0) gx.amount = String(due); }
+  formSession++; pushChrome();
+}
+function gxComplete() {
+  if (!gx) return false;
+  if (gx.kind === 'group') return !!gx.name.trim() && Object.keys(gx.mem).length >= 2 && (!gx.potOn || !gx.pot || parseAmount(gx.pot) >= 0);
+  const a = parseAmount(gx.amount); if (!(a > 0)) return false;
+  return gx.t === 'c' ? !!gx.pay : (gx.sp.length > 0 && (gx.t === 's' || !!gx.pay));
+}
+function gxTitle() { const th = curLang() === 'th'; return gx.kind === 'group' ? (gx.id ? (th ? 'แก้ไขกลุ่ม' : 'Edit group') : (th ? 'สร้างกลุ่ม' : 'New group')) : gx.t === 'c' ? (th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot') : gx.t === 's' ? (th ? 'ใช้เงินกองกลาง' : 'Spend from the pot') : (th ? 'รายจ่ายในกลุ่ม' : 'Group spending'); }
+function gxForm() {
+  const th = curLang() === 'th', secs = [], me = grMe();
+  if (gx.kind === 'group') {
+    secs.push({ header: { title: th ? 'ชื่อกลุ่ม' : 'Name' }, rows: [{ type: 'field', id: 'gname', kbd: 'text', value: gx.name, placeholder: th ? 'เช่น ทริปเชียงใหม่ ห้องเช่า' : 'e.g. Chiang Mai trip, the flat' }] });
+    const names = Object.keys(gx.mem).filter(m => m[0] === 'n').map(m => ({ v: m, n: gx.mem[m].n }));
+    const items = frState.list.map(f => ({ v: 'u' + f.uid, n: '👥 ' + (f.name || '?') })).concat(names);
+    const sels = Object.keys(gx.mem).filter(m => m !== me);
+    secs.push({ header: { title: th ? 'คนในกลุ่ม · แตะชื่อเพื่อเลือก' : 'People · tap a name to pick' }, footer: th ? 'คุณอยู่ในกลุ่มเสมอ · 👥 คือเพื่อนในแอป เขาจะเห็นกลุ่มและเพิ่มรายการเองได้ · คนนอกแอปพิมพ์ชื่อใส่ไว้ คุณบันทึกแทนเขา' : 'You are always in it. 👥 friends see the group and add to it; type a name for anyone not in the app, and record for them.',
+      rows: [{ type: 'chips', id: 'gmem', sels, items: chipItems(items) }, { type: 'field', id: 'gaddn', commit: true, title: th ? 'เพิ่ม' : 'Add', kbd: 'text', value: '', placeholder: th ? 'ชื่อคนนอกแอป แล้วกด Done' : 'A name, then press Done' }] });
+    secs.push({ header: { title: th ? 'กองกลาง' : 'Pot' }, footer: gx.potOn ? (th ? 'เก็บเงินเข้ากองก่อนแล้วใช้จากกอง ใส่ยอดต่อคนไว้เพื่อดูว่าใครยังขาด (ไม่ใส่ก็ได้)' : 'Collect money first and spend from it. A per-person amount shows who still owes (optional).') : (th ? 'ปิด: ใครจ่ายอะไรก็ใส่ แล้วหารกัน' : 'Off: whoever pays adds it, and it’s split.'),
+      rows: [{ type: 'switch', id: 'gpot', title: th ? 'มีกองกลาง' : 'Keep a pot', on: !!gx.potOn }].concat(gx.potOn ? [{ type: 'field', id: 'gpotamt', title: th ? 'คนละ' : 'Each', kbd: 'decimal', value: gx.pot, placeholder: '0.00' }] : []) });
+    if (gx.potOn) secs.push({ header: { title: th ? 'ใครถือเงินกองกลาง' : 'Who holds the pot' }, rows: [{ type: 'chips', id: 'gtr', sel: gx.mem[gx.tr] ? gx.tr : me, items: chipItems(Object.keys(gx.mem).map(m => ({ v: m, n: m === me ? (th ? 'คุณ' : 'You') : (gx.mem[m].u && frName(gx.mem[m].u)) || gx.mem[m].n }))) }] });
+    if (gx.id) secs.push({ rows: [{ type: 'button', id: 'gdelete', title: th ? 'ลบกลุ่มนี้' : 'Delete this group', style: 'danger' }] });
+    return { page: 'form-group-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
+  }
+  const g = grById(gx.gid); if (!g) return { page: 'form-gx-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: [] };
+  const mi = grMids(g).map(m => ({ v: m, n: grName(g, m) }));
+  if (g.pot || (g.x || []).some(x => x.t !== 'e')) secs.push({ rows: [{ type: 'seg', id: 'gt', plain: true, sel: gx.t, items: segItems([['e', th ? 'รายจ่าย' : 'Spending'], ['c', th ? 'เข้ากอง' : 'Pay in'], ['s', th ? 'ใช้จากกอง' : 'From pot']]) }] });
+  secs.push({ header: { title: th ? 'ยอด' : 'Amount' }, rows: [{ type: 'field', id: 'gamt', big: true, kbd: 'decimal', value: gx.amount, placeholder: '0.00' }] });
+  if (gx.t === 'e' || gx.t === 'c') secs.push({ header: { title: gx.t === 'c' ? (th ? 'ใครจ่ายเข้ากอง' : 'Who paid in') : (th ? 'ใครจ่าย' : 'Who paid') }, rows: [{ type: 'chips', id: 'gpayer', sel: gx.pay, items: chipItems(mi) }] });
+  if (gx.t !== 'c') {
+    const a = parseAmount(gx.amount), each = gx.sp.length && a > 0 ? Math.floor(a / gx.sp.length * 100) / 100 : 0;
+    secs.push({ header: { title: th ? 'หารกับใคร' : 'Split between' }, footer: each ? (th ? 'คนละ ' : 'Each ') + baht(each) : '', rows: [{ type: 'chips', id: 'gsp', sels: gx.sp, items: chipItems(mi) }] });
+  }
+  secs.push({ header: { title: th ? 'โน้ต' : 'Note' }, rows: [{ type: 'field', id: 'gwhat', kbd: 'text', value: gx.what, placeholder: th ? 'เช่น ค่าที่พัก' : 'e.g. Hotel' }] });
+  if (gx.t !== 'c') { const cats = settings.expense.map(x => parseItem(x).name); secs.push({ header: { title: 'Category (optional)' }, rows: [{ type: 'chips', id: 'gcat', sel: gx.cat, items: chipItems(cats.map(n => ({ v: n, n }))) }] }); }
+  secs.push({ rows: [{ type: 'date', id: 'gdate', title: 'Date', value: gx.date }] });
+  return { page: 'form-gx-' + formSession, colors: formColors('trv'), nonce: screenNonce, sections: secs };
+}
+function gxAction(kind, v) {
+  const o = (v && typeof v === 'object') ? v : {};
+  if (gx.kind === 'group') {
+    if (kind === 'field') { if (o.id === 'gname') gx.name = String(o.v); else if (o.id === 'gpotamt') gx.pot = numOnly(String(o.v)); }
+    else if (kind === 'commit' && o.id === 'gaddn') { const n = String(o.v || '').trim().slice(0, 40); if (n && !Object.values(gx.mem).some(x => !x.u && pkey(x.n) === pkey(n))) gx.mem['n' + uid().slice(-8)] = { n, u: '' }; }
+    else if (kind === 'chip' && o.id === 'gtr') gx.tr = o.v;
+    else if (kind === 'chip' && o.id === 'gmem') {
+      const m = String(o.v);
+      if (gx.mem[m]) { const g = gx.id && grById(gx.id); if (g && (g.x || []).some(x => x.pay === m || (x.sp || []).includes(m))) { toast(curLang() === 'th' ? 'คนนี้มีรายการในกลุ่มแล้ว ลบรายการก่อนถึงจะเอาออกได้' : 'They have items in this group. Delete those first.'); return; } delete gx.mem[m]; if (gx.tr === m) gx.tr = grMe(); }
+      else if (m[0] === 'u') { const f = frState.list.find(x => 'u' + x.uid === m); if (f) gx.mem[m] = { n: f.name || '', u: f.uid }; }
+    }
+    else if (kind === 'toggle' && o.id === 'gpot') gx.potOn = !!o.on;
+    else if (kind === 'button' && v === 'gdelete') grDelete(gx.id);
+    return;
+  }
+  if (kind === 'seg' && o.id === 'gt') { gx.t = o.v; if (o.v === 'c') gx.pay = gx.pay || grMe(); }
+  else if (kind === 'field') { if (o.id === 'gamt') gx.amount = numOnly(String(o.v)); else if (o.id === 'gwhat') gx.what = String(o.v); else if (o.id === 'gdate') gx.date = String(o.v) || todayStr(); }
+  else if (kind === 'chip') {
+    if (o.id === 'gpayer') gx.pay = o.v;
+    else if (o.id === 'gcat') gx.cat = gx.cat === o.v ? '' : o.v;
+    else if (o.id === 'gsp') gx.sp = gx.sp.includes(o.v) ? gx.sp.filter(m => m !== o.v) : gx.sp.concat(o.v);
+  }
+}
+async function gxSheetAction() {
+  const th = curLang() === 'th';
+  if (gxComplete()) {
+    const r = await askAlert(gxTitle(), gx.kind === 'group' ? gx.name : baht(parseAmount(gx.amount)) + (gx.what ? ' · ' + gx.what : ''),
+      [{ id: 'ok', title: 'Save', style: 'default' }, { id: 'discard', title: 'Discard', style: 'destructive' }, { id: 'keep', title: 'Keep editing', style: 'cancel' }]);
+    if (r === 'ok') gxSave(); else if (r === 'discard') { gx = null; pushChrome(); }
+  } else {
+    const r = await askAlert('Discard this?', gx.kind === 'group' && Object.keys(gx.mem).length < 2 ? (th ? 'กลุ่มต้องมีอย่างน้อย 2 คน' : 'A group needs at least 2 people.') : 'Nothing will be saved.',
+      [{ id: 'discard', title: 'Discard', style: 'destructive' }, { id: 'keep', title: 'Keep editing', style: 'cancel' }]);
+    if (r === 'discard') { gx = null; pushChrome(); }
+  }
+}
+async function gxSave() {
+  const th = curLang() === 'th', f = gx, now = Date.now();
+  try {
+    if (f.kind === 'group') {
+      const id = f.id || uid(), old = f.id ? grById(f.id) : null;
+      const doc = { o: old ? old.o : fbUser.uid, name: f.name.trim().slice(0, 60), mem: f.mem, pot: f.potOn ? r2(parseAmount(f.pot) || 0) : 0, tr: f.mem[f.tr] ? f.tr : grMe(), at: old ? Number(old.at) || now : now };
+      const before = new Set(old ? grMids(old).filter(m => old.mem[m].u).map(m => old.mem[m].u) : []), after = new Set(Object.values(f.mem).filter(x => x.u).map(x => x.u));
+      const writes = [{ update: { name: fsDocPath('groups/' + id), fields: fsFields(doc) } }];
+      after.forEach(u => { if (!before.has(u)) writes.push({ update: { name: fsDocPath('gm/' + u + '/g/' + id), fields: fsFields({ o: doc.o, at: now }) } }); });
+      before.forEach(u => { if (!after.has(u)) writes.push({ delete: fsDocPath('gm/' + u + '/g/' + id) }); });
+      await fsRest('POST', ':commit', { writes });
+      const g = Object.assign({}, old || { x: [] }, doc, { id });
+      grState.list = [g].concat(grState.list.filter(x => x.id !== id)); grSave();
+      gx = null; grMarkSeen(id);
+      if (!f.id) { grSel = id; showPage('group'); } else render();
+      toast(f.id ? (th ? '✓ บันทึกแล้ว' : '✓ Saved') : (th ? '✓ สร้างกลุ่มแล้ว' : '✓ Group made'));
+      return;
+    }
+    const g = grById(f.gid); if (!g) return;
+    const id = f.id || uid(), old = f.id ? (g.x || []).find(x => x.id === f.id) : null;
+    const doc = { t: f.t, by: old ? old.by : fbUser.uid, what: f.what.trim().slice(0, 80), amt: r2(parseAmount(f.amount)), pay: f.t === 's' ? '' : f.pay, sp: f.t === 'c' ? [] : f.sp.filter(m => g.mem[m]),
+      date: f.date || todayStr(), cat: f.t === 'c' ? '' : (f.cat || ''), at: now };
+    await fsRest('PATCH', 'groups/' + g.id + '/x/' + id, { fields: fsFields(doc) });
+    g.x = (g.x || []).filter(x => x.id !== id).concat([Object.assign({ id }, doc)]); grSave(); grMarkSeen(g.id);
+    gx = null; render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Saved');
+  } catch (e) { toast(th ? 'บันทึกไม่สำเร็จ ต้องต่อเน็ต ลองใหม่อีกครั้ง' : 'Couldn’t save. You need to be online. Try again.'); }
+}
+async function grDelete(id) {
+  const th = curLang() === 'th', g = grById(id); if (!g) return;
+  const r = await askAlert(th ? 'ลบกลุ่ม ' + g.name + '?' : 'Delete ' + g.name + '?', th ? 'ทุกคนในกลุ่มจะไม่เห็นกลุ่มนี้และรายการทั้งหมดอีก' : 'It goes for everyone, with all its items.', [{ id: 'd', title: th ? 'ลบ' : 'Delete', style: 'destructive' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (r !== 'd') return;
+  try {
+    const writes = (g.x || []).map(x => ({ delete: fsDocPath('groups/' + id + '/x/' + x.id) }))
+      .concat(Object.values(g.mem).filter(x => x.u).map(x => ({ delete: fsDocPath('gm/' + x.u + '/g/' + id) })), [{ delete: fsDocPath('groups/' + id) }]);
+    for (let i = 0; i < writes.length; i += 400) await fsRest('POST', ':commit', { writes: writes.slice(i, i + 400) });
+    grState.list = grState.list.filter(x => x.id !== id); grSave(); gx = null; showPage('debts'); toast(th ? 'ลบกลุ่มแล้ว' : 'Group deleted');
+  } catch (e) { toast(th ? 'ลบไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t delete it. Try again.'); }
+}
+async function grLeave(id) {
+  const th = curLang() === 'th', g = grById(id); if (!g) return;
+  const r = await askAlert(th ? 'ออกจาก ' + g.name + '?' : 'Leave ' + g.name + '?', th ? 'รายการเดิมยังอยู่ในกลุ่ม คนอื่นยังเห็นชื่อคุณ' : 'Your items stay; the others still see your name.', [{ id: 'l', title: th ? 'ออก' : 'Leave', style: 'destructive' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  if (r !== 'l') return;
+  try { await fsRest('DELETE', 'gm/' + fbUser.uid + '/g/' + id); grState.list = grState.list.filter(x => x.id !== id); grSave(); showPage('debts'); }
+  catch (e) { toast(th ? 'ไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t do that. Try again.'); }
+}
+function groupAction(kind, v) {
+  const o = (v && typeof v === 'object') ? v : {}, s = String(typeof v === 'string' ? v : o.id || '');
+  if (kind === 'button') {
+    if (s === 'gadd') openGxItem('e');
+    else if (s === 'gpay') openGxItem('c');
+    else if (s === 'gspend') openGxItem('s');
+    else if (s === 'gedit') openGxGroup(grSel);
+    else if (s === 'gleave') grLeave(grSel);
+  } else if (kind === 'row') {
+    if (s.indexOf('gx:') === 0) grItemDetail(s.slice(3));
+    else if (s.indexOf('gc:') === 0) { openGxItem('c'); if (gx) { gx.pay = s.slice(3); const g = grById(grSel), c = g && grCalc(g); if (g && g.pot) { const due = r2(g.pot - (c.inPot[gx.pay] || 0)); gx.amount = due > 0 ? String(due) : ''; } pushChrome(); } }
+  }
 }
 
 const alertWaiters = {};
@@ -6461,8 +6752,8 @@ window.__chrome = {
 };
 
 /* ================= navigation / render ================= */
-const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', fpay: 'Pay', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
+const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', fpay: 'Pay', group: 'Group', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
+const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, group: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
   if (prevPage === 'notifs' && name !== 'notifs' && typeof shMarkSeen === 'function') shMarkSeen();   // leaving Notifications: what was there has been seen
@@ -6607,6 +6898,7 @@ const goBack = () => {
   if (ui.page === 'txn') { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; }
   if (ui.page === 'import') { meowAction('button', 'mj:cancel'); return; }
   if (ui.page === 'fadd' || ui.page === 'friend') { showPage('friends'); return; }
+  if (ui.page === 'group') { showPage('debts'); return; }
   if (ui.page === 'fpay') { const f = fpay || {}; if (f.person) ui.person = f.person; showPage(f.from && f.from !== 'fpay' ? f.from : 'debts'); return; }
   if (ui.page === 'goal' && ui.goalFrom === 'profile') { ui.goalFrom = ''; showPage('profile'); return; }
   showPage(ui.backTo && !SUBPAGE[ui.backTo] ? ui.backTo : (IOSN ? 'home' : 'entry'));
