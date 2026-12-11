@@ -45,7 +45,7 @@
     'Transfer': 'โอนเงิน', 'Account': 'บัญชี', 'Cash': 'เงินสด', 'Amount': 'จำนวนเงิน', 'From': 'จาก', 'To': 'ถึง', 'Swap': 'สลับ', 'Today': 'วันนี้',
     'Unlock': 'ปลดล็อก', 'OK': 'ตกลง', 'Cancel': 'ยกเลิก', 'Sync data': 'ซิงก์ข้อมูล', 'Recent entries': 'รายการล่าสุด', 'Settings': 'ตั้งค่า',
     'Or sign in with': 'หรือเข้าสู่ระบบด้วย', 'Or sign up with': 'หรือสมัครด้วย', 'Continue with Google': 'ดำเนินการต่อด้วย Google',
-    'Receive money (QR)': 'รับเงิน (QR)', 'Amount (optional)': 'จำนวนเงิน (ไม่ใส่ก็ได้)', 'Share': 'แชร์', 'PromptPay isn’t set up yet': 'ยังไม่ได้ตั้งค่าพร้อมเพย์', 'Open Settings': 'ไปที่ตั้งค่า',
+    'Receive money (QR)': 'รับเงิน (QR)', 'Expand sidebar': 'ขยายแถบเมนู', 'Collapse sidebar': 'ย่อแถบเมนู', 'Amount (optional)': 'จำนวนเงิน (ไม่ใส่ก็ได้)', 'Share': 'แชร์', 'PromptPay isn’t set up yet': 'ยังไม่ได้ตั้งค่าพร้อมเพย์', 'Open Settings': 'ไปที่ตั้งค่า',
     'Add your PromptPay number in Settings to show a QR for receiving money.': 'ใส่เลขพร้อมเพย์ในตั้งค่า เพื่อแสดง QR สำหรับรับเงิน', 'Received': 'ได้รับเงินแล้ว', 'Shop / app': 'ร้านค้า/แอพ', 'Scan with any banking app': 'สแกนด้วยแอพธนาคารใดก็ได้',
     'Recent stations': 'สถานีล่าสุด', 'All stations': 'ทุกสถานี', 'Calculate train fare': 'คำนวณค่าโดยสารรถไฟฟ้า', 'MRT · BTS fares': 'ค่าโดยสาร MRT · BTS', 'Choose station': 'เลือกสถานี', 'Search station': 'ค้นหาสถานี',
     'Use this fare': 'ใช้ค่าโดยสารนี้', 'Swap stations': 'สลับต้นทาง/ปลายทาง', 'Choose two different stations': 'เลือกสถานีต้นทางและปลายทางที่ต่างกัน', 'Fare type: General': 'ประเภทผู้โดยสาร: บุคคลทั่วไป',
@@ -191,6 +191,19 @@
 
   const brand = h('div', { class: 'w-brand' }, h('span', { class: 'lg', text: 'L' }), h('div', null, h('b', { text: 'Lemoney' }), h('small', { text: 'Personal Wealth' })));
   tabBar.appendChild(brand);
+  // desktop: the sidebar folds down to a strip of icons (remembered on this device)
+  const sideTog = h('button', { class: 'w-side-tog', onclick: () => setMini(!root.classList.contains('side-mini')) }, svg('back', false, 18));
+  brand.appendChild(sideTog);
+  function setMini(on) {
+    root.classList.toggle('side-mini', on);
+    try { localStorage.setItem('sideMini', on ? '1' : ''); } catch (err) { /* ignore */ }
+    sideTog.setAttribute('aria-label', L(on ? 'Expand sidebar' : 'Collapse sidebar'));
+    // the yellow pill follows its button while the column changes width
+    const t0 = performance.now(); tabFirst = true;
+    const step = () => { tabFirst = true; moveTabInd(); if (performance.now() - t0 < 420) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  try { root.classList.toggle('side-mini', localStorage.getItem('sideMini') === '1'); } catch (err) { /* ignore */ }
   const TABS = [['home', 'home', 'Home'], ['summary', 'chart', 'Summary'], ['entry', 'plus', 'Add'], ['debts', 'people', 'Debts'], ['subs', 'repeat', 'Bills'], ['recent', 'clock', 'Recent']];
   const tabBtns = {};
   TABS.forEach(([page, icon, label]) => {
@@ -400,12 +413,15 @@
       const b = tabBtns[page];
       b.classList.toggle('on', onHome ? page === 'home' : page !== 'home' && (m.page === page || (page === 'summary' && m.page === 'balance')));
       b.querySelector('.tl').textContent = L(label);
+      b.dataset.tip = L(label);
       b.querySelector('.wdot').hidden = !(page === 'subs' && m.due);
     });
     requestAnimationFrame(moveTabInd);
 
     sideSet.querySelector('.sl').textContent = L('Profile');
     sideQr.querySelector('.sl').textContent = L('Receive money (QR)');
+    sideSet.dataset.tip = L('Profile'); sideQr.dataset.tip = L('Receive money (QR)');
+    sideTog.setAttribute('aria-label', L(root.classList.contains('side-mini') ? 'Expand sidebar' : 'Collapse sidebar'));
     sideSet.classList.toggle('on', m.page === 'profile' || String(m.page || '').indexOf('settings') === 0);
     try { renderDesk(m); } catch (e) { rail.textContent = ''; }
     // body

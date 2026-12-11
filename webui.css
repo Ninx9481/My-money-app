@@ -1983,3 +1983,33 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
   #webui .w-tab .wdot { border-color: #232019; }
   #webui .w-side-set .w-av-mini { background: rgba(255, 244, 214, .12); color: #D8CDB6; }
 }
+
+/* ===== v202 — the desktop sidebar folds to icons ===== */
+.w-side-tog { display: none; }
+@media (min-width: 900px) {
+  #webui { transition: grid-template-columns var(--t-base) var(--ease); }
+  #webui .w-tabs { overflow-x: clip; overflow-y: visible; }
+  #webui .w-tab, #webui .w-side-set { white-space: nowrap; position: relative; }
+  #webui .w-brand { position: relative; }
+  #webui .w-brand > div { min-width: 0; overflow: hidden; white-space: nowrap; }
+  #webui .w-side-tog { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; margin-left: auto; border-radius: 50%;
+    color: #BDB4A2; background: rgba(255, 244, 214, .07); transition: background var(--t-fast), color var(--t-fast), transform var(--t-base) var(--ease); }
+  #webui .w-side-tog:hover { background: rgba(255, 244, 214, .14); color: #FFF4D6; }
+
+  #webui.side-mini { grid-template-columns: 96px minmax(0, 1fr); }
+  #webui.side-mini.has-rail { grid-template-columns: 96px minmax(0, 1fr) 360px; }
+  #webui.side-mini .w-tabs { padding: 18px 10px 14px; overflow: visible; }
+  #webui.side-mini .w-brand { flex-direction: column; gap: 10px; padding: 0 0 18px; }
+  #webui.side-mini .w-brand > div { display: none; }
+  #webui.side-mini .w-side-tog { margin: 0; transform: rotate(180deg); }
+  #webui.side-mini .w-tab, #webui.side-mini .w-side-set { justify-content: center; gap: 0; padding: 13px 0; }
+  #webui.side-mini .w-tab .tl, #webui.side-mini .w-side-set .sl, #webui.side-mini .w-tab::after { display: none; }
+  #webui.side-mini .w-tab .wdot { left: calc(50% + 4px); }
+  #webui.side-mini .w-tab-ind::before { left: 50%; margin-left: -6px; }
+  /* the name pops out beside the icon on hover */
+  #webui.side-mini .w-tab[data-tip]:hover::before, #webui.side-mini .w-side-set[data-tip]:hover::before {
+    content: attr(data-tip); position: absolute; left: calc(100% + 16px); top: 50%; transform: translateY(-50%); z-index: 30;
+    padding: 7px 12px; border-radius: 12px; background: #232019; color: #FFF4D6; font-size: 13px; font-weight: 600; white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(58, 42, 18, .22); pointer-events: none; animation: wfade var(--t-fast) var(--ease); }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) { #webui { transition: none; } }
