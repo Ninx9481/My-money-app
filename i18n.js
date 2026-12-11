@@ -189,6 +189,7 @@ const TH = {
 "This week": "สัปดาห์นี้",
 "This month": "เดือนนี้",
 "This year": "ปีนี้",
+"Last month": "เดือนก่อน", "All time": "ทั้งหมด",
 "Any time": "ทุกช่วงเวลา",
 "Last 3 months": "3 เดือนล่าสุด",
 "All types": "ทุกประเภท",

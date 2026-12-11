@@ -2165,7 +2165,38 @@ function exportReport(prev) {
   h.postMessage({ pdf: { name: 'lemoney-report-' + pre + '.pdf', title, sub: 'Lemoney', kpis: [[th ? 'รายรับ' : 'Income', baht(incSum)], [th ? 'รายจ่าย' : 'Expenses', baht(expSum)], [th ? 'คงเหลือ' : 'Balance', baht(net)]], blocks,
     footer: th ? 'สร้างโดย Lemoney · ' + todayStr() : 'Made with Lemoney · ' + todayStr() } });
 }
-function exportEntries() { shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.slice().sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); }
+function exportEntries() { const b = exrBounds(ui.exRange || 'all'); shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.filter(t => (!b.s || t.date >= b.s) && (!b.e || t.date <= b.e)).sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); }
+// a readable table for Excel / Sheets: one period, the names as the app shows them, spending as negative numbers
+const EXR = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' };
+function exrBounds(k) {
+  const now = new Date();
+  if (k === 'month') return periodOf('month', now);
+  if (k === 'last') { const p = periodOf('month', now); return periodOf('month', addDays(parseYmd(p.s), -1)); }
+  if (k === 'year') return periodOf('year', now);
+  return { s: '', e: '' };
+}
+function readableCsv(s, e) {
+  const th = curLang() === 'th', nm = x => T(tn(x));
+  const end = (cash, name) => cash ? T('Cash') : (nm(acctLabel(name)) || T('Account'));
+  const rows = tx.filter(t => (!s || t.date >= s) && (!e || t.date <= e))
+    .sort((p, q) => String(p.date).localeCompare(String(q.date)) || String(p.createdAt).localeCompare(String(q.createdAt)));
+  const head = th ? ['วันที่', 'ประเภท', 'จำนวนเงิน', 'บัญชี', 'หมวด', 'หมวดย่อย', 'โน้ต', 'สกุลเงินต่างประเทศ']
+                  : ['Date', 'Type', 'Amount', 'Account', 'Category', 'Subcategory', 'Note', 'Foreign currency'];
+  const kind = t => t.type === 'income' ? (th ? 'รายรับ' : 'Income') : t.type === 'transfer' ? (th ? 'โอน' : 'Transfer') : (th ? 'รายจ่าย' : 'Expense');
+  const lines = rows.map(t => {
+    const acc = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
+    const cat = t.type === 'transfer' ? '' : t.travel ? T(TRAVEL) : t.splits ? t.splits.map(x => nm(x.c) + ' ' + x.a).join('; ') : (nm(t.category) || (t.type === 'income' ? T('Income') : ''));
+    const sub = t.type === 'transfer' ? '' : nm(t.sub);
+    const amt = t.type === 'expense' ? -Math.abs(t.amount) : Math.abs(t.amount);
+    return [t.date, kind(t), amt, acc, cat, sub, t.note, t.fc ? t.fc + ' ' + t.fa : ''].map(csvCell).join(',');
+  });
+  return { n: rows.length, text: head.join(',') + '\r\n' + lines.join('\r\n') + (lines.length ? '\r\n' : '') };
+}
+function exportReadable(s, e, tag) {
+  const r = readableCsv(s, e);
+  if (!r.n) { toast(curLang() === 'th' ? 'ช่วงนี้ยังไม่มีรายการ' : 'No entries in this period'); return; }
+  shareFile('lemoney-' + tag + '.csv', r.text, true);
+}
 function exportDebts() {
   const rows = debtsList().map(e => Object.assign({}, e, { with: (e.with || []).join('; '), paid: e.paid ? 1 : 0 }));
   shareFile('lemoney-debts-' + stamp() + '.csv', toCsv(rows, DEBT_COLS), true);
@@ -2413,8 +2444,11 @@ async function importData(name, text) {
 }
 function backupModel(base) {
   const secs = [];
-  secs.push({ header: { title: 'Export' }, footer: 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. CSV opens in Excel, Numbers or Google Sheets.',
-    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
+  const exr = ui.exRange || 'all', thx = curLang() === 'th';
+  secs.push({ header: { title: 'Export' }, footer: (IOS ? 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. ' : '') + (thx ? '"ตารางอ่านง่าย" ใช้ชื่อหมวดและบัญชีแบบที่เห็นในแอป รายจ่ายเป็นเลขติดลบ เปิดใน Excel, Numbers หรือ Google Sheets ได้เลย ส่วน "Entries (CSV)" เป็นแบบสำรองข้อมูล นำกลับเข้าแอปได้' : '"Readable table" uses the names you see in the app, with spending as negative numbers. "Entries (CSV)" is the backup format, which can be imported back.'),
+    rows: [{ type: 'seg', id: 'exr', plain: true, sel: exr, items: segItems(Object.entries(EXR)) },
+      { type: 'button', id: 'ex-read', title: thx ? 'ตารางอ่านง่าย (Excel)' : 'Readable table (Excel)', glass: true },
+      { type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
       .concat(NATIVE ? [{ type: 'button', id: 'ex-pdf', title: 'This month report (PDF)' }, { type: 'button', id: 'ex-pdf-prev', title: 'Last month report (PDF)' }] : []) });
   secs.push({ header: { title: 'Full backup' }, footer: 'Everything in one file: entries, accounts, categories, starting balances, budgets, subscriptions, people and debts. Keep a copy somewhere safe.',
     rows: [{ type: 'button', id: 'ex-json', title: 'Save full backup', glass: true }, { type: 'button', id: 'restore', title: 'Restore from file…' }] });
@@ -3609,6 +3643,7 @@ function summaryModel(colors) {
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
   if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: iconOut('✨'), title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
+  if (inRange.length) secs.push({ rows: [{ type: 'row', id: 'excsv', tap: true, icon: iconOut('📊'), title: curLang() === 'th' ? 'ส่งออกช่วงนี้เป็นตาราง (Excel)' : 'Export this period (Excel)', sub: periodLabel(ui.range, p), chevron: 'right' }] });
 
   /* entries (collapsible) / monthly table */
   const open = !!ui.entriesOpen;
@@ -5243,6 +5278,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
+    else if (ui.page === 'summary' && v === 'excsv') { const p = periodOf(ui.range, ui.anchor); exportReadable(p.s, p.e, ui.range === 'year' ? String(p.y) : p.s + '_' + p.e); }
     else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
     else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); else if (String(v).startsWith('g:')) openGroup(String(v).slice(2)); }
@@ -5291,6 +5327,7 @@ function screenAction(kind, v) {
       else if (v === 'delacct') acctDelete();
       else if (v === 'syncnow') sync(true);
       else if (v === 'ex-tx') exportEntries();
+      else if (v === 'ex-read') { const k = ui.exRange || 'all', b = exrBounds(k); exportReadable(b.s, b.e, k === 'all' ? 'all-' + stamp() : b.s.slice(0, k === 'year' ? 4 : 7)); }
       else if (v === 'ex-debts') exportDebts();
       else if (v === 'ex-pdf') exportReport(false);
       else if (v === 'ex-pdf-prev') exportReport(true);
@@ -5331,6 +5368,7 @@ function screenAction(kind, v) {
     else if (o.id === 'dview') { ui.debtView = o.v === 'item' ? 'item' : 'person'; render(); }
     else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; render(); }
     else if (o.id === 'range') { ui.range = o.v; ui.budEdit = false; renderSummary(); }
+    else if (o.id === 'exr') { ui.exRange = EXR[o.v] ? o.v : 'all'; render(); }
     else if (o.id === 'cmp') { ui.cmpMode = o.v === 'full' ? 'full' : 'same'; render(); }
     else if (o.id === 'topm') { ui.topMode = ['count', 'big'].includes(o.v) ? o.v : 'total'; render(); }
     else if (o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; markSettingsSegs(); render(); scheduleReminders(); }
