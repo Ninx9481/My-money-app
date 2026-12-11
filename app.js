@@ -1947,6 +1947,7 @@ async function acctSignOut() {
   const r = await askAlert('Sign out?', (pend ? pend + ' changes have not synced yet and will be lost. ' : '') + 'Your data stays in your account. It is removed from this iPhone until you sign in again.',
     [{ id: 'ok', title: 'Sign out', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'ok') return;
+  if (cfg.daily) { try { await remWebSub(false); } catch (e) {} cfg.daily = false; saveCfg(); LS.set('remLast', ''); }
   try { await fb.signOut(); } catch (e) { toast("Couldn't sign out"); return; }
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
   prefsLive = false; settingsPulled = false;
@@ -1988,6 +1989,7 @@ async function acctDelete() {
     for (const sid of Object.values(payLinks())) { try { await fsRest('DELETE', 'shares/' + sid); } catch (e) {} }
     for (const t of tx.filter(x => x.rc)) { try { await fsRest('DELETE', 'users/' + uid + '/receipts/' + t.id); } catch (e) {} }
     try { await fsRest('DELETE', 'act/' + uid); } catch (e) {}
+    try { await fsRest('DELETE', 'rem/' + uid); } catch (e) {}
     await fb.deleteDoc(fb.settingsDoc(uid));
     await u.delete();
   } catch (e) {
@@ -1998,7 +2000,7 @@ async function acctDelete() {
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
   prefsLive = false; settingsPulled = false;
   saveTx(); saveQueue(); saveSettingsLocal();
-  cfg.faceLock = false; cfg.notify = false; saveCfg(); scheduleReminders();
+  cfg.faceLock = false; cfg.notify = false; cfg.daily = false; saveCfg(); scheduleReminders();
   ui.settingsSub = '';
   acct.step = 'welcome'; acct.msg = ''; acct.pass = '';
   setup = null; LS.set('setupState', null);
@@ -2042,6 +2044,7 @@ function statInc(k, n = 1) {
   b[k] = (b[k] || 0) + n; LS.set('statBuf', statBuf);
 }
 function statAdd(src, n = 1, noHour) {   // entries saved: where from, and the hour (not for imports)
+  if (n > 0 && !noHour) remMark();
   if (STAT_OFF || !(n > 0)) return;
   statInc('e_' + src, n);
   if (!noHour) statInc('h' + new Date().getHours(), n);
@@ -2445,7 +2448,7 @@ async function importData(name, text) {
 function backupModel(base) {
   const secs = [];
   const exr = ui.exRange || 'all', thx = curLang() === 'th';
-  secs.push({ header: { title: 'Export' }, footer: (IOS ? 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. ' : '') + (thx ? '"ตารางอ่านง่าย" ใช้ชื่อหมวดและบัญชีแบบที่เห็นในแอป รายจ่ายเป็นเลขติดลบ เปิดใน Excel, Numbers หรือ Google Sheets ได้เลย ส่วน "Entries (CSV)" เป็นแบบสำรองข้อมูล นำกลับเข้าแอปได้' : '"Readable table" uses the names you see in the app, with spending as negative numbers. "Entries (CSV)" is the backup format, which can be imported back.'),
+  secs.push({ header: { title: 'Export' }, keepFoot: true, footer: (IOS ? 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. ' : '') + (thx ? '"ตารางอ่านง่าย" ใช้ชื่อหมวดและบัญชีแบบที่เห็นในแอป รายจ่ายเป็นเลขติดลบ เปิดใน Excel, Numbers หรือ Google Sheets ได้เลย ส่วน "Entries (CSV)" เป็นแบบสำรองข้อมูล นำกลับเข้าแอปได้' : '"Readable table" uses the names you see in the app, with spending as negative numbers. "Entries (CSV)" is the backup format, which can be imported back.'),
     rows: [{ type: 'seg', id: 'exr', plain: true, sel: exr, items: segItems(Object.entries(EXR)) },
       { type: 'button', id: 'ex-read', title: thx ? 'ตารางอ่านง่าย (Excel)' : 'Readable table (Excel)', glass: true },
       { type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
@@ -2498,6 +2501,7 @@ async function scheduleReminders() {
     const out = [];
     const now = Date.now();
     summaryNotifs(now).forEach(n => out.push(n));
+    remNotifs(now).forEach(n => out.push(n));
     if (cfg.notify) subsList().forEach(x => {
       if (x.remind < 0 || isInc(x) || onCard(x)) return;      // the Add page asks about income on the day; installments on a card are paid with the card's bill
       let d = parseYmd(x.next);
@@ -2602,6 +2606,106 @@ function initNative() {
   new MutationObserver(pushChrome).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   scheduleReminders();
 }
+
+/* ================= daily reminder: "nothing written down today yet" =================
+   The iPhone app schedules it on the phone for the next 7 days at the chosen hour, and skips today once something is written down.
+   The web app uses Web Push: this browser's push address and the hour go in rem/{uid}. .github/workflows/remind.yml looks every hour
+   and sends one only if the account has nothing written down that day. All it learns is `last`, the date something was last saved
+   (no amounts, names or notes). The public VAPID key is at prices/push, written by that workflow; until it is there the web keeps to
+   a reminder inside the app (a toast when it is opened after the hour). */
+const REM_HOURS = [12, 18, 19, 20, 21, 22];
+const remHour = () => REM_HOURS.includes(cfg.dailyH) ? cfg.dailyH : 20;
+const wroteToday = () => { const d = todayStr(); return tx.some(t => t.createdAt && ymd(new Date(t.createdAt)) === d) || LS.get('remLast', '') === d; };
+const iosSafariTab = () => !IOS && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+const webPushable = () => !IOS && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let vapidKey = null;
+async function remVapid() {
+  if (vapidKey) return vapidKey;
+  try { const j = await fetchJson(fsBase() + 'prices/push', { cache: 'no-store' }, 8000); vapidKey = (j && j.fields && j.fields.vapid && j.fields.vapid.stringValue) || ''; }
+  catch (e) { vapidKey = ''; }
+  return vapidKey;
+}
+const b64u = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function remDoc() { if (!fbUser) return null; const d = await fsRest('GET', 'rem/' + fbUser.uid); return d ? fsPlain(d) : {}; }
+async function remPatch(o) {
+  const q = Object.keys(o).map(k => 'updateMask.fieldPaths=' + k).join('&');
+  await fsRest('PATCH', 'rem/' + fbUser.uid + '?' + q, { fields: fsFields(o) });
+}
+const remBase = () => ({ h: remHour(), tz: new Date().getTimezoneOffset(), lang: curLang(), last: LS.get('remLast', '') || (wroteToday() ? todayStr() : '') });
+// this browser's push address: added when the reminder is turned on, removed when it is turned off
+async function remWebSub(on) {
+  if (!webPushable() || !fbUser) return 'none';
+  const key = await remVapid();
+  if (!key) return 'nokey';
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (on) {
+    if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return 'denied';
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  }
+  const j = sub ? sub.toJSON() : null, d = await remDoc() || {};
+  let list = (Array.isArray(d.s) ? d.s : []).filter(x => x && x.e && (!j || x.e !== j.endpoint));
+  if (on && j) list = list.concat([{ e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }]).slice(-5);
+  await remPatch(Object.assign(remBase(), { s: list }));
+  if (!on && sub) { try { await sub.unsubscribe(); } catch (e) {} }
+  if (!!settings.remPush !== list.length > 0) { settings = Object.assign({}, settings, { remPush: list.length > 0 }); pushSettings(); }
+  return on ? 'ok' : 'off';
+}
+async function setDaily(on) {
+  const th = curLang() === 'th';
+  if (on && IOS) {
+    try { const r = await nat('LocalNotifications', 'requestPermissions'); if (!r || r.display !== 'granted') { toast('Allow notifications for Money in iPhone Settings'); return; } }
+    catch (err) { toast('Notifications unavailable'); return; }
+  }
+  if (on && !fbUser && !IOS) { toast(th ? 'เข้าสู่ระบบก่อน เพื่อให้แจ้งเตือนตอนปิดเว็บได้' : 'Sign in first, so reminders can reach you when the app is closed'); }
+  cfg.daily = !!on; saveCfg(); render();
+  if (IOS) { scheduleReminders(); if (on) toast(th ? 'จะเตือนทุกวันตอน ' + remHour() + ':00 ถ้ายังไม่ได้จด' : 'A reminder at ' + remHour() + ':00 on days with nothing written down'); return; }
+  let r = 'none';
+  try { r = await remWebSub(!!on); } catch (e) { r = 'err'; }
+  if (!on) return;
+  if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน ' + remHour() + ':00 ถ้าวันนั้นยังไม่ได้จด' : 'On: a reminder at ' + remHour() + ':00 on days with nothing written down');
+  else if (r === 'denied') toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.');
+  else toast(th ? 'ตอนนี้จะเตือนตอนเปิดแอป ถ้าเลย ' + remHour() + ':00 แล้วยังไม่ได้จด' : 'For now you will be reminded in the app after ' + remHour() + ':00');
+}
+async function setDailyHour(h) {
+  if (!REM_HOURS.includes(h)) return;
+  cfg.dailyH = h; saveCfg(); render();
+  if (IOS) { scheduleReminders(); return; }
+  if (fbUser && settings.remPush) { try { await remPatch(remBase()); } catch (e) {} }
+}
+// something was written down: today needs no reminder (one small write a day, only when a reminder is on somewhere)
+function remMark() {
+  const d = todayStr();
+  if (LS.get('remLast', '') === d) return;
+  LS.set('remLast', d);
+  if (IOS && cfg.daily) scheduleReminders();
+  if (fbUser && settings.remPush) remPatch({ last: d }).catch(() => LS.set('remLast', ''));
+}
+function remNotifs(now) {
+  if (!cfg.daily) return [];
+  const th = curLang() === 'th', out = [], done = wroteToday();
+  const T1 = th ? ['วันนี้ยังไม่ได้จดเลยนะ 🍋', 'น้องเลมอนรออยู่นะ 🍋', 'จดก่อนนอนกันเถอะ 🌙'] : ["Nothing written down today 🍋", 'Your lemon is waiting 🍋', 'A quick one before bed? 🌙'];
+  const B1 = th ? ['ใช้อะไรไปบ้าง มาจดกันหน่อย แป๊บเดียวเสร็จ', 'วันนี้ยังไม่มีรายการเลย จดก่อนลืมกัน', 'ใช้ 10 วินาที แล้วจะรู้ว่าเงินไปไหน'] : ['What did you spend today? It takes a second.', 'No entries yet today. Jot them down before you forget.', 'Ten seconds now, and you will know where it went.'];
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k); d.setHours(remHour(), 0, 0, 0);
+    if (d.getTime() <= now + 60000 || (k === 0 && done)) continue;
+    out.push({ title: T1[k % 3], body: B1[k % 3], schedule: { at: d, allowWhileIdle: true }, at: d.getTime() });
+  }
+  return out;
+}
+// the web, when the app is open: after the hour, once a day, if nothing is written down yet
+function remNudge() {
+  if (IOS || !cfg.daily || !NATIVE || setupActive() || document.visibilityState !== 'visible') return;
+  const d = todayStr();
+  if (new Date().getHours() < remHour() || LS.get('remNudge', '') === d || wroteToday()) return;
+  LS.set('remNudge', d);
+  toast(curLang() === 'th' ? 'วันนี้ยังไม่ได้จดเลยนะ 🍋' : 'Nothing written down today yet 🍋', null, 'wonder');
+}
+setTimeout(remNudge, 5000);
+document.addEventListener('visibilitychange', () => setTimeout(remNudge, 1200));
+// opened from a reminder: go straight to Add
+if (/[?&]go=entry\b/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage('entry'); render(); } }, 600); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.go === 'entry' && !setupActive()) { showPage('entry'); render(); } });
 
 /* ================= subscriptions ================= */
 const subsList = () => Array.isArray(settings.subs) ? settings.subs : [];
@@ -3753,6 +3857,11 @@ function settingsModel(colors) {
       secs.push({ footer: 'Reminds you to open your summary: on the last day of your week at 19:00, and on the 1st of each month at 9:00. The notification has no numbers; the summary is worked out when you open the app.',
         rows: [{ type: 'switch', id: 'sumw', title: 'Weekly summary', on: !!cfg.sumWeek }, { type: 'switch', id: 'summ', title: 'Monthly summary', on: !!cfg.sumMonth }] });
     }
+    { const th = curLang() === 'th', on = !!cfg.daily;
+      const foot = iosSafariTab() ? (th ? 'บน iPhone/iPad: กดปุ่มแชร์ใน Safari → "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอนนั้น การแจ้งเตือนถึงจะเด้งได้ตอนปิดแอป' : 'On iPhone or iPad: tap Share in Safari → "Add to Home Screen" and open it from there, so reminders can arrive while it is closed.')
+        : (th ? 'เตือนเฉพาะวันที่ยังไม่ได้จดอะไรเลย การแจ้งเตือนไม่มียอดเงินหรือรายละเอียดรายการ' : 'Only on days with nothing written down. The notification has no amounts or details.');
+      secs.push({ header: { title: th ? 'เตือนให้จด' : 'Reminder' }, footer: foot, keepFoot: true, rows: [{ type: 'switch', id: 'daily', title: th ? 'เตือนให้จดทุกวัน' : 'Remind me to write things down', on }]
+        .concat(on ? [{ type: 'chips', id: 'dailyh', sel: String(remHour()), items: REM_HOURS.map(h => ({ v: String(h), n: h + ':00' })) }] : []) }); }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
@@ -5424,6 +5533,7 @@ function screenAction(kind, v) {
   else if (kind === 'chip') {
     if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); }
     else if (o.id === 'outfit' && ['auto', 'none', 'santa', 'party', 'scarf', 'beanie', 'headphones'].includes(o.v)) { cfg.outfit = o.v; saveCfg(); refreshScreen(); }
+    else if (o.id === 'dailyh') setDailyHour(Number(o.v));
     else if (o.id === 'skin' && SKINS[o.v]) { cfg.skin = o.v; saveCfg(); applyTheme(); colorCache.key = ''; refreshScreen(); }
   }
   else if (kind === 'seg') {
@@ -5478,6 +5588,7 @@ function screenAction(kind, v) {
     if (o.id === 'haptics') { cfg.haptics = !!o.on; saveCfg(); refreshScreen(); }
     else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') setNotify(!!o.on).then(refreshScreen);
+    else if (o.id === 'daily') setDaily(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
     else if (String(o.id).startsWith('broll:')) {      // Set budget › Carry over: kept as a draft until "Done"

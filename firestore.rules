@@ -159,6 +159,21 @@ service cloud.firestore {
       allow delete: if signedIn() && (me() == uid || resource.data.o == me());
     }
 
+    // the daily reminder (web): this person's browser push addresses, the hour they chose, and the date they last saved
+    // something. Only the person reads or changes it; .github/workflows/remind.yml (a service account) sends the reminders.
+    match /rem/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['s', 'h', 'tz', 'lang', 'last', 'sent'])
+        && (!('s' in request.resource.data) || (request.resource.data.s is list && request.resource.data.s.size() <= 5))
+        && (!('h' in request.resource.data) || (request.resource.data.h is int && request.resource.data.h >= 0 && request.resource.data.h <= 23))
+        && (!('tz' in request.resource.data) || request.resource.data.tz is int)
+        && (!('lang' in request.resource.data) || request.resource.data.lang in ['th', 'en'])
+        && (!('last' in request.resource.data) || (request.resource.data.last is string && request.resource.data.last.size() <= 10))
+        && (!('sent' in request.resource.data) || (request.resource.data.sent is string && request.resource.data.sent.size() <= 10));
+    }
+    // srv/{doc} (the reminder's VAPID key pair) matches no rule here, so no app user can read or write it
+
     // usage, one document per person: counts and dates only (no amounts, notes or names)
     // the person writes their own; only the admin reads them
     match /act/{uid} {
