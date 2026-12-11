@@ -116,6 +116,7 @@ function trDeep(o, k) {
   if (o && typeof o === 'object') { const r = {}, raw = o.type === 'field'; for (const kk in o) r[kk] = (raw && kk === 'value') ? o[kk] : trDeep(o[kk], kk); return r; }
   return o;
 }
+const EG = n => (curLang() === 'th' ? 'เช่น ' : 'e.g. ') + n;   // placeholders like "e.g. 25" have no word for the translator to match
 window.T = T; window.curLang = curLang;
 // the "how to use" tour is remembered in the account (settings.tourDone), so a new phone or browser does not show it again
 window.LMTOUR = {
@@ -2391,10 +2392,10 @@ async function importData(name, text) {
 function backupModel(base) {
   const secs = [];
   secs.push({ header: { title: 'Export' }, footer: 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. CSV opens in Excel, Numbers or Google Sheets.',
-    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)', glass: true }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)', glass: true }]
-      .concat(NATIVE ? [{ type: 'button', id: 'ex-pdf', title: 'This month report (PDF)', glass: true }, { type: 'button', id: 'ex-pdf-prev', title: 'Last month report (PDF)', glass: true }] : []) });
+    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
+      .concat(NATIVE ? [{ type: 'button', id: 'ex-pdf', title: 'This month report (PDF)' }, { type: 'button', id: 'ex-pdf-prev', title: 'Last month report (PDF)' }] : []) });
   secs.push({ header: { title: 'Full backup' }, footer: 'Everything in one file: entries, accounts, categories, starting balances, budgets, subscriptions, people and debts. Keep a copy somewhere safe.',
-    rows: [{ type: 'button', id: 'ex-json', title: 'Save full backup', glass: true }, { type: 'button', id: 'restore', title: 'Restore from file…', glass: true }] });
+    rows: [{ type: 'button', id: 'ex-json', title: 'Save full backup', glass: true }, { type: 'button', id: 'restore', title: 'Restore from file…' }] });
   return Object.assign({ page: 'settings:backup', sections: secs }, base);
 }
 
@@ -2712,8 +2713,8 @@ function cardForm() {
     { header: { title: 'Card name' }, footer: cf.id ? 'The name can’t be changed after the card is created.' : '',
       rows: cf.id ? [{ type: 'row', title: cf.name }] : [{ type: 'field', id: 'cname', left: true, kbd: 'text', value: cf.name, placeholder: 'e.g. KTC Visa' }] },
     { header: { title: 'Credit limit' }, rows: [{ type: 'field', id: 'climit', big: true, kbd: 'decimal', value: cf.limit, placeholder: '0.00' }] },
-    { header: { title: 'Statement cut-off day' }, footer: 'The day of the month your statement closes (1–31). Optional.', rows: [{ type: 'field', id: 'ccut', kbd: 'number', value: cf.cutoff, placeholder: 'e.g. 25' }] },
-    { header: { title: 'Payment due day' }, footer: 'The day of the month you must pay by (1–31). Optional. You get a reminder before it.', rows: [{ type: 'field', id: 'cdue', kbd: 'number', value: cf.due, placeholder: 'e.g. 10' }] },
+    { header: { title: 'Statement cut-off day' }, footer: 'The day of the month your statement closes (1–31). Optional.', rows: [{ type: 'field', id: 'ccut', kbd: 'number', value: cf.cutoff, placeholder: EG('25') }] },
+    { header: { title: 'Payment due day' }, footer: 'The day of the month you must pay by (1–31). Optional. You get a reminder before it.', rows: [{ type: 'field', id: 'cdue', kbd: 'number', value: cf.due, placeholder: EG('10') }] },
     { header: { title: 'Used so far' }, footer: 'What you already owe on this card before your first entry here. Optional.', rows: [{ type: 'field', id: 'copen', kbd: 'decimal', value: cf.open, placeholder: '0.00' }] }
   ];
   if (cf.id) secs.push({ rows: [{ type: 'button', id: 'cdel', title: 'Delete this card', style: 'danger' }] });
@@ -3913,7 +3914,7 @@ function debtsModel(colors) {
     const isec = [hero, viewSeg, { header: { title: 'Items', action: { id: 'add', title: '+ Add' } }, rows: [] }];
     const open = all.filter(e => !e.paid), paid = all.filter(e => e.paid).slice(0, 30);
     if (!open.length) isec.push({ header: { title: 'Unpaid' }, rows: [{ type: 'empty', text: 'No unpaid items' }] });
-    group(open).forEach(g => isec.push({ header: { title: dateLabel(g.date) }, rows: g.items.map(mk) }));
+    group(open).forEach(g => isec.push({ header: { title: dateLabel(g.date) }, mini: true, rows: g.items.map(mk) }));
     if (paid.length) {
       group(paid).forEach((g, i) => isec.push({ header: { title: (i === 0 ? 'Paid · ' : '') + dateLabel(g.date) }, rows: g.items.map(mk) }));
     }
@@ -4091,7 +4092,7 @@ function personModel(colors) {
     if (!g || g.date !== e.date) { g = { date: e.date, items: [] }; days.push(g); }
     g.items.push(e);
   });
-  days.forEach(g => secs.push({ header: { title: dateLabel(g.date) }, rows: g.items.map(e => ({
+  days.forEach(g => secs.push({ header: { title: dateLabel(g.date) }, mini: true, rows: g.items.map(e => ({
     type: 'row', id: e.id, tap: true, title: itemTitle(e), sub: itemSub(e), value: baht(Math.abs(e.owed)),
     vk: e.paid ? 'muted' : e.owed > 0 ? 'income' : 'expense', caption: e.paid ? 'Paid' + (e.paidDate ? ' · ' + F_DM.format(parseYmd(e.paidDate)) : '') : '' })) }));
   if (!p.fuid && fbUser && frState.list.length) secs.push({ footer: th ? 'ถ้า ' + p.name + ' ใช้แอปนี้และเป็นเพื่อนกันแล้ว ผูกไว้เพื่อให้รายการทั้งหมดไปอยู่กับเพื่อนคนนั้น' : 'If ' + p.name + ' uses this app and is your friend, link them so these items go with that friend.',
@@ -4546,11 +4547,11 @@ function assetForm() {
   if (stock) {
     secs.push({ header: { title: 'Symbol' }, footer: 'The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.',
       rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: 'e.g. NVDA' }] });
-    secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: 'e.g. 12.5' }] });
+    secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: EG('12.5') }] });
   } else if (gold) {
     secs.push({ header: { title: 'Weight' }, footer: 'Leave it empty to type the value yourself instead.', rows: [
       { type: 'chips', id: 'agu', sel: goldUnit(af.gu), items: chipItems(GOLD_UNITS.map(([v, n]) => ({ v, n }))) },
-      { type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: goldUnit(af.gu) === 'g' ? 'e.g. 15.2' : goldUnit(af.gu) === 'oz' ? 'e.g. 1' : 'e.g. 2' }] });
+      { type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: EG(goldUnit(af.gu) === 'g' ? '15.2' : goldUnit(af.gu) === 'oz' ? '1' : '2') }] });
     secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
   }
   const sym = cleanSym(af.sym);
@@ -5110,7 +5111,7 @@ function subForm() {
   secs.push({ header: { title: 'Type' }, rows: [{ type: 'seg', id: 'skind', sel: sb.kind, items: segItems([['bill', 'Bill'], ['sub', 'Subscription'], ['card', 'Installment'], ['income', 'Income']]) }] });
   secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'name', kbd: 'text', value: sb.name, placeholder: card ? 'e.g. iPhone installment' : inc ? (th ? 'เช่น เงินเดือน' : 'e.g. Salary') : sb.kind === 'bill' ? 'e.g. Electricity' : 'e.g. Netflix' }] });
   if (card) {
-    secs.push({ header: { title: 'Installments left' }, rows: [{ type: 'field', id: 'n', lazy: true, kbd: 'number', value: String(sb.plan.length), placeholder: 'e.g. 6' }] });
+    secs.push({ header: { title: 'Installments left' }, rows: [{ type: 'field', id: 'n', lazy: true, kbd: 'number', value: String(sb.plan.length), placeholder: EG('6') }] });
     secs.push({ header: { title: 'Amount of each installment' }, rows: [
       { type: 'field', id: 'fill', kbd: 'decimal', value: subFillVal, placeholder: 'Same amount for all' },
       { type: 'button', id: 'fillall', title: 'Fill all' }
@@ -5544,7 +5545,7 @@ async function frShare() {
   try { await navigator.clipboard.writeText(text + ' ' + FR_LINK + c); toast(th ? '✓ คัดลอกลิงก์แล้ว' : '✓ Link copied'); } catch (e) { toast(frFmt(c)); }
 }
 const frQR = data => { try { if (typeof window.qrcode !== 'function') return ''; const q = window.qrcode(0, 'M'); q.addData(data, 'Byte'); q.make(); return q.createDataURL(8, 2); } catch (e) { return ''; } };
-const frRow = (x, extra) => Object.assign({ type: 'row', title: x.name || (curLang() === 'th' ? 'ไม่มีชื่อ' : 'No name') }, x.pic ? { logo: x.pic } : { icon: String(x.name || '?').trim().slice(0, 1).toUpperCase() || '?' }, extra || {});
+const frRow = (x, extra) => Object.assign({ type: 'row', title: x.name || (curLang() === 'th' ? 'ไม่มีชื่อ' : 'No name') }, x.pic ? { logo: x.pic } : { av: x.name || '?' }, extra || {});
 const frSignIn = th => [{ rows: [{ type: 'empty', text: th ? 'เข้าสู่ระบบก่อน ถึงจะแอดเพื่อนได้' : 'Sign in to add friends', mascot: 'wonder' }, { type: 'button', id: 'fsignin', title: th ? 'เข้าสู่ระบบ' : 'Sign in', glass: true }] }];
 function friendsModel(colors) {
   const th = curLang() === 'th';
@@ -6085,7 +6086,7 @@ function groupModel(colors) {
   const xs = (g.x || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (Number(b.at) || 0) - (Number(a.at) || 0));
   if (!xs.length) secs.push({ rows: [{ type: 'empty', text: th ? 'ยังไม่มีรายการ กด + เพิ่มรายจ่าย' : 'Nothing yet. Tap + Add spending.' }] });
   const days = []; xs.forEach(x => { let d = days[days.length - 1]; if (!d || d.date !== x.date) { d = { date: x.date, items: [] }; days.push(d); } d.items.push(x); });
-  days.forEach(d => secs.push({ header: { title: dateLabel(d.date) }, rows: d.items.map(x => grItemRow(g, x, th)) }));
+  days.forEach(d => secs.push({ header: { title: dateLabel(d.date) }, mini: true, rows: d.items.map(x => grItemRow(g, x, th)) }));
   secs.push({ bare: true, rows: [owner ? { type: 'button', id: 'gedit', title: th ? 'แก้ไขกลุ่ม' : 'Edit group' } : { type: 'button', id: 'gleave', title: th ? 'ออกจากกลุ่ม' : 'Leave group', style: 'danger' }] });
   return { page: 'group', colors, sections: secs };
 }
