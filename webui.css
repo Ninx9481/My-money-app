@@ -1812,3 +1812,147 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 /* chips you pick from inside a white card (forms, settings): grey until picked, black once picked, so they read as buttons */
 #webui .w-chiprow .w-chip { background: var(--chip); color: var(--text); }
 #webui .w-chiprow .w-chip.on { background: var(--text); color: var(--bg); }
+
+/* ===================================================================================================
+   v199 — one system for the whole app. Everything below wins over the older layers above.
+   Radius: cards 24 · hero cards 28 · things inside a card 16 · buttons and chips are pills.
+   Type: 11 · 12 · 13 · 14 · 15 · 16 · 18 · 20 · 22 · 28 · 34 · 44 (no half sizes).
+   List rows: 40px icon, title 15/600, second line 12, amount 16/700. Detail rows: label 15 muted, value 15/600.
+   Buttons: one height (52), 16/700. Danger is one red, outlined. Selected chips and rings are black.
+   Motion: one curve; quick (.15s) for presses and colours, normal (.3s) for indicators, sheets and toasts.
+   =================================================================================================== */
+#webui { --r-card: 24px; --r-hero: 28px; --r-inner: 16px; --btn-h: 52px; --danger: #D2483C;
+  --ease: cubic-bezier(.32, .72, 0, 1); --t-fast: .15s; --t-base: .3s; }
+
+/* --- cards --- */
+#webui .w-totals .wcol, #webui .w-nwpart, #webui .w-pstats > div, #webui .w-week, #webui .w-taxtiles > div, #webui .w-today-card,
+#webui .w-spark, #webui .w-hlist, #webui .w-hempty, #webui .w-tcard, #webui .w-splitc, #webui .w-pgoals .g, #webui .w-pgoal-empty,
+#webui .w-flist, #webui .w-imp-card, #webui .w-tile, #webui .w-hc { border-radius: var(--r-card); }
+#webui .w-totals .wcol, #webui .w-nwcard, #webui .w-nwpart { box-shadow: none; }
+#webui .w-card.wentry, #webui.on-entry .w-card.wentry { border-radius: var(--r-card); }
+/* hero cards: one radius, flat (no drop shadow on one page only) */
+#webui .w-main[data-page] .w-lcard, #webui .w-main[data-page] .w-hero, #webui .w-nwcard, #webui .w-txhero, #webui .w-taxhero, #webui .w-farecard,
+.w-qrfull.v2 .w-qrcard, .w-imp-hero, #webui .w-main[data-page] .w-pcenter { border-radius: var(--r-hero); box-shadow: none !important; }
+/* things inside a card */
+#webui .w-card.wentry .w-pick, #webui .w-photo, #webui .w-main[data-page="txn"] .w-photo { border-radius: var(--r-inner); }
+
+/* --- separators: one colour, inset 16px from both sides, on every list --- */
+@media (max-width: 899px) {
+  #webui :is(.w-main:not([data-page="txn"]):not([data-page^="settings"]), .w-sheet) .w-sec:not(.dash) > .w-group:not(.bare) > * + *:not(.w-swipe):not(.w-btnrow):not(.w-nav):not(.w-segrow.plain),
+  #webui :is(.w-main:not([data-page="txn"]):not([data-page^="settings"]), .w-sheet) .w-sec:not(.dash) > .w-group:not(.bare) > * + .w-swipe,
+  #webui :is(.w-main:not([data-page="txn"]):not([data-page^="settings"]), .w-sheet) .w-sec:not(.dash) > .w-group:not(.bare) > .w-swipe + * { border-top: 0 !important; }
+  #webui :is(.w-main:not([data-page="txn"]):not([data-page^="settings"]), .w-sheet) .w-sec:not(.dash) > .w-group:not(.bare) > * + :is(.w-row, .w-bar, .w-goal, .w-share, .w-note-t, .w-chiprow, .w-segrow:not(.plain), .w-empty, .w-stack, .w-photorow),
+  #webui :is(.w-main:not([data-page="txn"]):not([data-page^="settings"]), .w-sheet) .w-sec:not(.dash) > .w-group:not(.bare) > * + .w-swipe > .w-row {
+    background-image: linear-gradient(var(--line), var(--line)); background-size: calc(100% - 32px) 1px; background-position: 16px 0; background-repeat: no-repeat; }
+}
+#webui .w-swipe { background: transparent !important; }   /* no red hairline round the card corners; the red Delete sits behind the row */
+#webui .w-del { background: var(--danger); }
+#webui .w-main[data-page="txn"] .w-group, #webui .w-main[data-page^="settings"] .w-group:not(.bare) { padding-left: 16px; padding-right: 16px; }
+#webui .w-main[data-page="txn"] .w-group .w-row + .w-row, #webui .w-main[data-page^="settings"] .w-group .w-row + .w-row,
+#webui .w-trow + .w-trow, #webui .w-hrow + .w-hrow, #webui .w-segrow.labeled + .w-segrow.labeled { border-top-color: var(--line); }
+#webui .w-tcard, #webui .w-hlist { padding-left: 16px; padding-right: 16px; }
+/* inside the padded settings cards, chip rows, colour rows and help text line up with the rows (no second inset) */
+#webui .w-main[data-page^="settings"] .w-group:not(.bare) > :is(.w-chiprow, .w-skins, .w-note-t, .w-segrow:not(.labeled), .w-photorow, .w-swatch, .w-symgrid, .w-icprev) { padding-left: 0; padding-right: 0; }
+#webui .w-main[data-page^="settings"] .w-skins.scroll { scroll-padding: 0; }
+
+/* --- list rows: one size everywhere (Home, Recent, Debts, Bills, a group, Friends, Notifications) --- */
+#webui .w-main .w-row .ic.tile, #webui .w-main .w-row .ic.auto, #webui .w-main .w-row .ic.tile.lg, #webui .w-sheet .w-row .ic.tile, #webui .w-hrow .ti,
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .ic.tile { width: 40px; height: 40px; border-radius: 13px; font-size: 19px; }
+#webui .w-main .w-row .ic.tile.owe, #webui .w-sheet .w-row .ic.tile.owe { border-radius: 50%; }
+#webui .w-main:not([data-page="settings"]):not([data-page="profile"]) .w-row .wmid .ti:not(.light), #webui .w-hlist .w-row .ti, #webui .w-hrow .m b,
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row .wmid .ti { font-size: 15px; font-weight: 600; }
+#webui .w-main .w-row .wmid .su, #webui .w-hrow .m small, #webui .w-main[data-page="recent"] .w-sec.mini .w-row .wmid .su, #webui .w-blist .su { font-size: 12px; }
+#webui .w-main:not([data-page="settings"]) .w-row .rt .va, #webui .w-hrow .a, #webui .w-main[data-page="recent"] .w-sec.mini .w-row .va { font-size: 16px; font-weight: 700; }
+#webui .w-main[data-page="recent"] .w-sec.mini .w-row, #webui .w-hrow { min-height: 62px; }
+/* settings and profile rows (they open a page): 30px icon, 15 regular title, muted value */
+#webui .w-main[data-page="settings"] .w-row .wmid .ti, #webui .w-trow .n { font-size: 15px; font-weight: 400; }
+#webui .w-main[data-page="settings"] .w-row .va, #webui .w-trow .v { font-size: 14px; }
+#webui .w-row.w-dragrow .ti { font-size: 15px; }
+/* detail rows (label on the left, value on the right; an entry, a goal, a friend, tax): the same on every page */
+#webui .w-main .w-row:not(.tap):not(.field) .ti.light { color: var(--muted); font-size: 15px; font-weight: 400; }
+#webui .w-main .w-row:not(.tap):not(.field):has(.ti.light) .rt .va:not(.exp):not(.inc):not(.trf) { color: var(--text); font-size: 15px; font-weight: 600; }
+/* a form field with no label of its own starts at the left, like the other text boxes */
+#webui .w-row.field > .w-field:first-child { text-align: left; }
+
+/* --- small date headers (Recent, a group): 13 muted, the day's total on the right --- */
+#webui .w-main .w-sec.mini > .w-sec-h { margin-bottom: 0; padding: 4px 8px 10px; align-items: baseline; }
+#webui .w-main .w-sec.mini > .w-sec-h span { font-size: 13px; font-weight: 600; color: var(--muted); }
+#webui .w-main .w-sec.mini > .w-sec-h .tr { font-size: 12px; font-weight: 500; }
+#webui .w-main .w-sec.mini > .w-sec-h .tr::before { content: none; }
+
+/* --- buttons: one height and type size; danger is one red, outlined --- */
+#webui .w-btn.g, #webui .w-btnrow:not(.glass) .w-btn, #webui .w-save, #webui .w-big, #webui .w-twin .tw, #webui .w-twin.txb .tw, #webui .w-pout, #webui .w-redo,
+#webui .w-imp-go, #webui .w-qrbtns .w-btn, #webui .w-fareuse, #webui .w-tour-next, #webui .w-entry > .w-save-row .w-save, #webui.on-entry .w-save-row .w-save,
+#webui .w-main[data-page="settings"] .w-btn {
+  box-sizing: border-box; min-height: var(--btn-h); height: var(--btn-h); padding-top: 0; padding-bottom: 0; border-radius: 999px;
+  font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#webui .w-btnrow:not(.glass) .w-btn, #webui .w-btn.g { width: 100%; }
+#webui .w-btn.danger, #webui .w-btn.g.danger, #webui .w-btnrow:not(.glass) .w-btn.danger, #webui .w-twin.txb .tw.del {
+  background: transparent !important; color: var(--danger) !important; border: 0 !important; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--danger) 60%, transparent) !important; }
+#webui .w-menu button.bad { color: var(--danger); }
+#webui .w-alert-btns .bad { background: var(--danger); color: #fff; }
+/* sections that only hold buttons sit on the page, not in a white card */
+#webui .w-group.bare > .w-btnrow { background: transparent; padding: 4px 0; }
+
+/* --- alert and menu: white like the cards, pill buttons --- */
+#webui .w-alert { background: var(--card); border-radius: var(--r-card); }
+#webui .w-alert h3 { font-size: 18px; }
+#webui .w-alert-btns button { min-height: 48px; padding: 0 12px; border-radius: 999px; font-size: 16px; font-weight: 600; }
+#webui .w-alert-btns button:not(.main):not(.bad) { background: var(--chip); }
+#webui .w-menu { background: var(--card); border-radius: 18px; }
+#webui .w-menu button { border-radius: 12px; }
+
+/* --- selection: chips, filter chips, colour rings and quick amounts are black when picked --- */
+#webui .w-chip.on, #webui .w-chiprow .w-chip.on, #webui .w-card.wentry .w-chip.on, .w-qrquick button.on { background: var(--text); color: var(--bg); box-shadow: none; }
+#webui .w-skin.on, #webui .w-swatch button.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--text); }
+/* segmented controls: long labels get the room they need instead of being cut off */
+@media (max-width: 899px) {
+  #webui .w-seg:not(.labeled) > button { flex: 1 1 0; min-width: max-content; padding-left: 8px; padding-right: 8px; }
+}
+
+/* --- type: no half sizes; titles and big numbers on the shared steps --- */
+#webui .w-week .wd small, #webui .w-plot .wlb, #webui .w-cal .wk, #webui .w-imp-hero .kp small, #webui .w-imp-card .new { font-size: 11px; }
+#webui .w-chart.dense .w-plot .wlb { font-size: 10px; }
+#webui .w-hc.bud .sw-pg .tl, #webui .w-today-row .ts, #webui .w-today-m, #webui .w-slipbusy .s, #webui .w-sec-f, #webui .w-imp-card .cm .from small, #webui .w-imp-body h3 small { font-size: 12px; }
+#webui .w-fchip, #webui .w-imp-in, #webui .w-imp-in span, #webui .w-imp-card .cm .from, #webui .w-imp-card .tr .m b { font-size: 13px; }
+#webui .w-note-t.help { font-size: 14px; }
+#webui .w-blist .va { font-size: 15px; }
+#webui .w-nav .ttl { font-size: 16px; }
+#webui .w-totals .v { font-size: 20px; }
+#webui .w-home-hi { font-size: 28px; }
+#webui .w-lcard.bill .lc-n { font-size: 28px; }
+#webui .w-avatar .nm, #webui .w-prof .w-avatar .nm { font-family: var(--disp); font-size: 22px; font-weight: 600; letter-spacing: -.2px; }
+#webui .w-sheet-top h2 { font-size: 22px; }
+@media (min-width: 900px) { #webui .w-home-hi { font-size: 32px; } }
+
+/* --- motion: one curve, two speeds --- */
+:where(#webui) button, #webui .w-tab, #webui .w-btn, #webui .w-pill, #webui .w-ib, #webui .w-round, #webui .w-chip, #webui .w-fchip, #webui .w-qchip, #webui .w-menu button {
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) ease, color var(--t-fast) ease, box-shadow var(--t-fast) ease, opacity var(--t-fast) ease; }
+:where(#webui) button:not(:disabled):active, #webui .w-tab:active, #webui .w-btn:active, #webui .w-pill:active, #webui .w-ib:active, #webui .w-round:active, #webui .w-chip:active,
+#webui .w-fchip:active, #webui .w-qchip:active, #webui .w-seg button:not(:disabled):active, #webui .w-save:not(:disabled):active, #webui .w-big:not(:disabled):active { transform: scale(.96); opacity: 1; }
+#webui .w-qa:active .qi, #webui .w-quick .q:active .qi { transform: scale(.94); }
+/* cards that open something shrink a little; full-width rows only tint (shrinking leaves strips at the sides) */
+#webui .w-hc:active, #webui .w-tile:active, #webui .w-fpill:active, #webui .w-pgoals .g:active, #webui .w-pick:active { transform: scale(.98); }
+#webui :is(.w-hrow, .w-trow, button.w-row, .w-blist .w-row, .dli, .w-picker .opt, .w-frow):not(:disabled):active { transform: none; background-color: color-mix(in srgb, var(--text) 6%, transparent); }
+#webui .w-hc.w-sw:active { transform: none; }
+#webui .w-seg-ind { transition: left var(--t-base) var(--ease), width var(--t-base) var(--ease), opacity var(--t-fast); }
+#webui .w-tab-ind { transition: transform var(--t-base) var(--ease), width var(--t-base) var(--ease), height var(--t-base) var(--ease), opacity var(--t-fast); }
+#webui .w-switch { transition: background-color var(--t-base) var(--ease); } #webui .w-switch::after { transition: transform var(--t-base) var(--ease); }
+#webui .w-sheet-wrap.enter .w-sheet { animation: wup var(--t-base) var(--ease); }
+#webui .w-sheet-wrap.enter .w-backdrop { animation: wfade var(--t-base) ease; }
+#webui .w-menu { animation: wpop .2s var(--ease); }
+#webui .w-alert { animation: wpop .22s var(--ease); }
+@media (min-width: 900px) { #webui .w-sheet-wrap.enter .w-sheet { animation: wpop .24s var(--ease); } }
+@media (prefers-reduced-motion: reduce) {
+  :where(#webui) button, #webui .w-seg-ind, #webui .w-tab-ind, #webui .w-switch, #webui .w-switch::after { transition: none !important; }
+  #webui .w-sheet-wrap.enter .w-sheet, #webui .w-sheet-wrap.enter .w-backdrop, #webui .w-menu, #webui .w-alert { animation: none !important; }
+}
+
+/* --- page tops: the first card sits at the same height on every page --- */
+#webui .w-prof { padding-top: 10px; }
+/* detail cards with dashed lines (an entry, a goal): the same 16px inset on both */
+#webui .w-main .w-sec.dash > .w-group:not(.bare) { padding: 2px 16px; }
+#webui .w-main .w-sec.dash > .w-group:not(.bare) > .w-row { padding-left: 0; padding-right: 0; background-color: transparent; }
+/* rows of chips and segmented controls inside a card start 16px in, like every row */
+#webui .w-chiprow { padding-left: 16px; padding-right: 16px; }
+#webui .w-segrow:not(.plain):not(.labeled) { padding-left: 16px; padding-right: 16px; }

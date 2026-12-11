@@ -1949,7 +1949,7 @@
       const special = edit ? null : buildSpecial(model, sec, si);
       if (special === false) return;
       if (special) { list.appendChild(special); return; }
-      const wrap = h('section', { 'data-si': si, class: 'w-sec' + (isBal ? ' bal' : '') + (model.page === 'recent' ? ' mini' : '') + (/^(txn|goal)$/.test(model.page) ? ' dash' : '') });
+      const wrap = h('section', { 'data-si': si, class: 'w-sec' + (isBal ? ' bal' : '') + (model.page === 'recent' || sec.mini ? ' mini' : '') + (/^(txn|goal)$/.test(model.page) ? ' dash' : '') });
       const rows = sec.rows || [];
       // Balance: accounts and other assets can be shown as tiles or as a list (kept on this device)
       const tileSec = isBal && !edit && rows.length && (rows.every(r => String(r.id || '').indexOf('as:') === 0) || si === heroIdx + 1 + sparkOn);
@@ -1971,7 +1971,7 @@
         if (tileSec) hd.appendChild(tools);
         wrap.appendChild(hd);
       }
-      const bare = sec.bare || (rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass)));
+      const bare = sec.bare || (rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || r.type === 'button'));
       const pg = model.page;
       const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit && !asList;
       const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');
@@ -2155,6 +2155,7 @@
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
     if (ctx.model && ctx.model.page === 'settings:people' && r.type === 'row' && r.title) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
+    else if (r.av) inner.push(personAv('span', 'ic tile owe', r.av));
     else if (r.icon) inner.push(isSym(r.icon) ? icTile(r.icon, 'ic tile', r.tint, 20) : h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
     else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (!ctx.edit && ctx.model && ctx.model.page === 'settings' && r.chevron && r.title) inner.push(SET_IC[id] ? h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title) }, svg(SET_IC[id], false, 17)) : h('span', { class: 'ic tile dl', style: '--tile:' + dcol(r.title), text: initialOf(r.title) }));
@@ -2257,7 +2258,13 @@
     wrap.append(del, row);
     let x0 = 0, dx = 0, drag = false, open = false, moved = false;
     const W = 88;
-    const set = (v, anim) => { row.style.transition = anim ? 'transform .2s' : 'none'; row.style.transform = 'translateX(' + v + 'px)'; };
+    del.style.visibility = 'hidden';   // only there while the row is pulled aside: otherwise its red shows as a hairline round the card's corners
+    const set = (v, anim) => {
+      row.style.transition = anim ? 'transform .3s cubic-bezier(.32,.72,0,1)' : 'none'; row.style.transform = 'translateX(' + v + 'px)';
+      if (v < 0) del.style.visibility = 'visible';
+      else if (!anim) del.style.visibility = 'hidden';
+      else row.addEventListener('transitionend', () => { if (!open && !drag) del.style.visibility = 'hidden'; }, { once: true });
+    };
     row.addEventListener('pointerdown', e => { if (e.button > 0) return; drag = true; moved = false; x0 = e.clientX - (open ? -W : 0); dx = open ? -W : 0; });
     row.addEventListener('pointermove', e => {
       if (!drag) return;
