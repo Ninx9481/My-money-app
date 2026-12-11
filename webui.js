@@ -259,7 +259,10 @@
     { title: L('Edit goal'), icon: 'pencil', run: () => act('goal-edit') },
     { title: L('Delete goal'), icon: 'trash', bad: true, run: () => act('goal-delete') }]) }, svg('more', false, 22));
   const sideQr = h('button', { class: 'w-side-set', onclick: () => openQR() }, svg('qr'), h('span', { class: 'sl' }));
-  tabBar.append(h('span', { class: 'w-grow' }), sideQr, sideSet);
+  // desktop has no top-bar icons, so Friends and Notifications live in the sidebar too
+  const sideFr = h('button', { class: 'w-side-set', onclick: () => act('friends') }, svg('people'), h('span', { class: 'sl' }));
+  const sideNt = h('button', { class: 'w-side-set', onclick: () => act('notifs') }, svg('bell'), h('span', { class: 'sl' }), h('i', { class: 'wdot', hidden: true }));
+  tabBar.append(h('span', { class: 'w-grow' }), sideFr, sideNt, sideQr, sideSet);
 
   let last = {}, lastPage = '', lastView = '', queued = null;
   const scrollMem = {}, viewStack = [];   // each page's scroll position, and the pages walked through (to know a step back)
@@ -421,6 +424,11 @@
     sideSet.querySelector('.sl').textContent = L('Profile');
     sideQr.querySelector('.sl').textContent = L('Receive money (QR)');
     sideSet.dataset.tip = L('Profile'); sideQr.dataset.tip = L('Receive money (QR)');
+    sideFr.querySelector('.sl').textContent = sideFr.dataset.tip = L('Friends');
+    sideNt.querySelector('.sl').textContent = sideNt.dataset.tip = L('Notifications');
+    sideNt.querySelector('.wdot').hidden = !(Number(m.fnote) > 0);
+    sideFr.classList.toggle('on', ['friends', 'fadd', 'friend', 'fpay'].includes(m.page));
+    sideNt.classList.toggle('on', m.page === 'notifs');
     sideTog.setAttribute('aria-label', L(root.classList.contains('side-mini') ? 'Expand sidebar' : 'Collapse sidebar'));
     sideSet.classList.toggle('on', m.page === 'profile' || String(m.page || '').indexOf('settings') === 0);
     try { renderDesk(m); } catch (e) { rail.textContent = ''; }

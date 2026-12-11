@@ -2013,3 +2013,9 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
     box-shadow: 0 6px 18px rgba(58, 42, 18, .22); pointer-events: none; animation: wfade var(--t-fast) var(--ease); }
 }
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) { #webui { transition: none; } }
+
+/* ===== v203 — Friends and Notifications in the desktop sidebar ===== */
+@media (min-width: 900px) {
+  #webui .w-side-set .wdot { position: absolute; top: 9px; left: 31px; width: 8px; height: 8px; border-radius: 50%; background: #E0603A; border: 2px solid #232019; box-sizing: content-box; }
+  #webui.side-mini .w-side-set .wdot { left: calc(50% + 3px); }
+}
