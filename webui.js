@@ -1971,7 +1971,7 @@
         if (tileSec) hd.appendChild(tools);
         wrap.appendChild(hd);
       }
-      const bare = rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass));
+      const bare = sec.bare || (rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || (r.type === 'button' && r.glass)));
       const pg = model.page;
       const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit && !asList;
       const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');

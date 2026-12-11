@@ -6043,7 +6043,7 @@ function groupModel(colors) {
     sub: (th ? 'ใช้ไปทั้งหมด · ' : 'Spent in all · ') + (mb > 0 ? (th ? 'คุณได้คืน ' : 'you get back ') + baht(mb) : mb < 0 ? (th ? 'คุณต้องจ่าย ' : 'you pay ') + baht(-mb) : (th ? 'คุณลงตัว' : 'you’re even')) }] }];
   const btns = [{ type: 'button', id: 'gadd', title: th ? '+ เพิ่มรายจ่าย' : '+ Add spending', glass: true }];
   if (g.pot || c.collected) btns.push({ type: 'button', id: 'gpay', title: th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot' }, { type: 'button', id: 'gspend', title: th ? 'ใช้เงินกองกลาง' : 'Spend from the pot' });
-  secs.push({ rows: btns });
+  secs.push({ bare: true, rows: btns });
   if (g.pot || c.collected) {
     const target = r2((Number(g.pot) || 0) * grMids(g).length);
     secs.push({ header: { title: (th ? 'กองกลาง' : 'Pot') + (g.pot ? (th ? ' · คนละ ' : ' · each ') + baht(g.pot) : '') },
@@ -6062,7 +6062,7 @@ function groupModel(colors) {
   if (!xs.length) secs.push({ rows: [{ type: 'empty', text: th ? 'ยังไม่มีรายการ กด + เพิ่มรายจ่าย' : 'Nothing yet. Tap + Add spending.' }] });
   const days = []; xs.forEach(x => { let d = days[days.length - 1]; if (!d || d.date !== x.date) { d = { date: x.date, items: [] }; days.push(d); } d.items.push(x); });
   days.forEach(d => secs.push({ header: { title: dateLabel(d.date) }, rows: d.items.map(x => grItemRow(g, x, th)) }));
-  secs.push({ rows: [owner ? { type: 'button', id: 'gedit', title: th ? 'แก้ไขกลุ่ม' : 'Edit group' } : { type: 'button', id: 'gleave', title: th ? 'ออกจากกลุ่ม' : 'Leave group', style: 'danger' }] });
+  secs.push({ bare: true, rows: [owner ? { type: 'button', id: 'gedit', title: th ? 'แก้ไขกลุ่ม' : 'Edit group' } : { type: 'button', id: 'gleave', title: th ? 'ออกจากกลุ่ม' : 'Leave group', style: 'danger' }] });
   return { page: 'group', colors, sections: secs };
 }
 function grItemRow(g, x, th) {
@@ -6120,7 +6120,7 @@ function gxForm() {
     const names = Object.keys(gx.mem).filter(m => m[0] === 'n').map(m => ({ v: m, n: gx.mem[m].n }));
     const items = frState.list.map(f => ({ v: 'u' + f.uid, n: '👥 ' + (f.name || '?') })).concat(names);
     const sels = Object.keys(gx.mem).filter(m => m !== me);
-    secs.push({ header: { title: th ? 'คนในกลุ่ม' : 'People' }, footer: th ? 'คุณอยู่ในกลุ่มเสมอ · 👥 คือเพื่อนในแอป เขาจะเห็นกลุ่มและเพิ่มรายการเองได้ · คนนอกแอปพิมพ์ชื่อใส่ไว้ คุณบันทึกแทนเขา' : 'You are always in it. 👥 friends see the group and add to it; type a name for anyone not in the app, and record for them.',
+    secs.push({ header: { title: th ? 'คนในกลุ่ม · แตะชื่อเพื่อเลือก' : 'People · tap a name to pick' }, footer: th ? 'คุณอยู่ในกลุ่มเสมอ · 👥 คือเพื่อนในแอป เขาจะเห็นกลุ่มและเพิ่มรายการเองได้ · คนนอกแอปพิมพ์ชื่อใส่ไว้ คุณบันทึกแทนเขา' : 'You are always in it. 👥 friends see the group and add to it; type a name for anyone not in the app, and record for them.',
       rows: [{ type: 'chips', id: 'gmem', sels, items: chipItems(items) }, { type: 'field', id: 'gaddn', commit: true, title: th ? 'เพิ่ม' : 'Add', kbd: 'text', value: '', placeholder: th ? 'ชื่อคนนอกแอป แล้วกด Done' : 'A name, then press Done' }] });
     secs.push({ header: { title: th ? 'กองกลาง' : 'Pot' }, footer: gx.potOn ? (th ? 'เก็บเงินเข้ากองก่อนแล้วใช้จากกอง ใส่ยอดต่อคนไว้เพื่อดูว่าใครยังขาด (ไม่ใส่ก็ได้)' : 'Collect money first and spend from it. A per-person amount shows who still owes (optional).') : (th ? 'ปิด: ใครจ่ายอะไรก็ใส่ แล้วหารกัน' : 'Off: whoever pays adds it, and it’s split.'),
       rows: [{ type: 'switch', id: 'gpot', title: th ? 'มีกองกลาง' : 'Keep a pot', on: !!gx.potOn }].concat(gx.potOn ? [{ type: 'field', id: 'gpotamt', title: th ? 'คนละ' : 'Each', kbd: 'decimal', value: gx.pot, placeholder: '0.00' }] : []) });

@@ -1808,3 +1808,7 @@ body[data-page="fadd"] #webui .w-photo, body[data-page="friend"] #webui .w-photo
 body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-photo img, body[data-page="fpay"] #webui .w-photo img { width: 190px; height: 190px; image-rendering: pixelated; border-radius: 0; object-fit: contain; }
 /* the balance card is pressed and held to hide amounts: no iOS callout or text selection */
 #webui .w-hc.bal { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* chips you pick from inside a white card (forms, settings): grey until picked, black once picked, so they read as buttons */
+#webui .w-chiprow .w-chip { background: var(--chip); color: var(--text); }
+#webui .w-chiprow .w-chip.on { background: var(--text); color: var(--bg); }
