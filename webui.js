@@ -568,7 +568,7 @@
   const D = () => (typeof window.LMDATA === 'function' ? window.LMDATA() : null);
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const card = (title, right, ...kids) => h('section', { class: 'w-rc' }, (title || right) ? h('div', { class: 'rh' }, h('b', { text: title || '' }), right || null) : null, ...kids);
-  const stat = (l, v, cls, sub) => h('div', { class: 'w-st' }, h('span', { class: 'l', text: l }), h('b', { class: cls || '', text: v }), sub ? h('small', { text: sub }) : null);
+  const stat = (l, v, cls, sub, wide) => h('div', { class: 'w-st' + (wide ? ' wide' : '') }, h('span', { class: 'l', text: l }), h('b', { class: cls || '', text: v }), sub ? h('small', { text: sub }) : null);
   function trendSvg(vals, w, hgt) {
     const mn = Math.min(...vals), mx = Math.max(...vals), span = (mx - mn) || 1, pad = 6;
     const pts = vals.map((v, i) => [pad + (w - 2 * pad) * i / (vals.length - 1 || 1), hgt - pad - (hgt - 2 * pad) * (v - mn) / span]);
@@ -599,11 +599,11 @@
       const monTx = txs.filter(t => String(t.date).slice(0, 7) === mon);
       if (p === 'entry') {
         const td = txs.filter(t => t.date === today);
-        add(card(L('Today'), null, h('div', { class: 'w-sts' }, stat(L('Entries'), String(td.length)), stat(L('Spent'), B(sum(td, 'expense')), 'exp'), stat(L('Income'), B(sum(td, 'income')), 'inc'))));
+        add(card(L('Today'), null, h('div', { class: 'w-sts two lead' }, stat(L('Entries'), String(td.length), '', null, true), stat(L('Spent'), B(sum(td, 'expense')), 'exp'), stat(L('Income'), B(sum(td, 'income')), 'inc'))));
         const cats = {}; monTx.filter(t => t.type === 'expense').forEach(t => { cats[t.category] = (cats[t.category] || 0) + t.amount; });
         const top = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 4);
         const net = sum(monTx, 'income') - sum(monTx, 'expense');
-        add(card(L('This month'), null, h('div', { class: 'w-sts' }, stat(L('Income'), B(sum(monTx, 'income')), 'inc'), stat(L('Spent'), B(sum(monTx, 'expense')), 'exp'), stat(L('Net'), B(net), net < 0 ? 'exp' : 'inc')),
+        add(card(L('This month'), null, h('div', { class: 'w-sts two lead' }, stat(L('Net'), B(net), net < 0 ? 'exp' : 'inc', null, true), stat(L('Income'), B(sum(monTx, 'income')), 'inc'), stat(L('Spent'), B(sum(monTx, 'expense')), 'exp')),
           top.length ? share(top.map(([n, v]) => ({ n: tr(n), v })), B) : h('div', { class: 'w-rn', text: L('No spending yet this month') })));
         const rec = txs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5);
         add(card(L('Latest entries'), h('button', { class: 'lk', text: L('See all'), onclick: () => act('recent') }),
