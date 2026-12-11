@@ -2025,3 +2025,10 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
   #webui .w-main .w-sec:has(> .w-lcard) { background: transparent; padding: 0; box-shadow: none; border: 0; }
   #webui .w-main .w-sec > .w-lcard { padding: 24px 26px; }
 }
+
+/* ===== v207 — the sidebar lemon sits on a cream badge, so its dark arms and legs show on the dark sidebar ===== */
+@media (min-width: 900px) {
+  #webui .w-brand .lg.has-lm { width: 46px; height: 46px; border-radius: 50%; background: #FFF4D6; display: grid; place-items: center; overflow: hidden;
+    box-shadow: inset 0 0 0 2px rgba(247, 210, 74, .55); overflow: visible; }
+  #webui .w-brand .lg.has-lm .lm-wrap { width: 30px !important; margin-top: 3px; }
+}
