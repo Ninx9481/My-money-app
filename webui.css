@@ -2160,3 +2160,140 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 /* cash: a banknote instead of a letter */
 .w-cashav { display: inline-flex; align-items: center; justify-content: center; color: #1F8A5E; }
 .w-cashav .wi, .w-cashav svg { color: #1F8A5E; }
+
+/* ===== v212 — desktop: laid out for a wide screen, not a phone made bigger =====
+   denser rows and controls, content in columns where it fits, tabs that size to their words, a header row on Home */
+@media (min-width: 900px) {
+  /* frame: one content width for every page, the page title a little smaller */
+  #webui .w-main > * { max-width: 860px; }
+  #webui.has-rail .w-main > *, #webui .w-main:is([data-view="settings"], [data-page="recent"], [data-page="profile"]) > * { max-width: 1120px; }
+  #webui .w-ph { padding: 30px 40px 6px; }
+  #webui .w-ph h1 { font-size: 30px; }
+  #webui .w-main { padding: 16px 40px 72px; }
+  #webui.has-rail .w-rail { padding-top: 30px; }
+
+  /* segmented tabs size to their labels, left-aligned, instead of a bar stretched across the page */
+  #webui .w-main .w-segrow:not(.labeled) .w-seg, #webui .w-main .w-emode .w-seg, #webui .w-main > .w-list > .w-sec > .w-group > .w-seg {
+    display: inline-flex; width: auto; max-width: 100%; }
+  #webui .w-main .w-segrow:not(.labeled) .w-seg > button, #webui .w-main .w-emode .w-seg > button, #webui .w-main > .w-list > .w-sec > .w-group > .w-seg > button {
+    flex: none !important; min-width: 96px; padding: 0 20px; height: 38px; font-size: 13.5px; }
+  #webui .w-main .w-segrow:not(.labeled) .w-group, #webui .w-main .w-emode { display: block; }
+
+  /* cards: a softer radius, the rows inside them flat with a hairline between, highlighted on hover */
+  #webui .w-list { gap: 16px; }
+  #webui .w-list > .w-sec:not(:has(.w-hero, .w-nav, .w-segrow, .w-totals, .w-chart, .w-stack)) { border-radius: 18px; padding: 16px 18px; }
+  #webui .w-list > .w-sec:not(:has(.w-hero, .w-nav, .w-segrow, .w-totals, .w-chart, .w-stack)) .w-group { gap: 0; }
+  #webui .w-list > .w-sec:not(:has(.w-hero, .w-nav, .w-segrow, .w-totals, .w-chart, .w-stack)) .w-group > :is(.w-row, .w-swipe) { background: transparent; border-radius: 12px; }
+  #webui .w-list > .w-sec:not(:has(.w-hero, .w-nav, .w-segrow, .w-totals, .w-chart, .w-stack)) .w-group > :is(.w-row, .w-swipe) + :is(.w-row, .w-swipe) { box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 12px 12px; }
+  #webui .w-sec .w-row { background: transparent; min-height: 54px; padding: 10px 12px; }
+  #webui .w-swipe > .w-row { background: var(--card); }
+  #webui .w-row.tap:hover, #webui .w-swipe > .w-row.tap:hover { background: color-mix(in srgb, var(--card) 88%, var(--text) 5%) !important; }
+  #webui .w-sec .w-row .ic { width: 36px; height: 36px; border-radius: 11px; }
+  #webui .w-sec .w-row .ti { font-size: 14.5px; } #webui .w-sec .w-row .va { font-size: 15px; }
+  #webui .w-sec .w-sec-h { padding: 0 2px 10px; font-size: 15px; }
+
+  /* period totals: side by side */
+  #webui .w-main .w-totals { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  #webui .w-main .w-totals > .wcol { grid-column: auto !important; }
+  /* account tiles: as many across as fit */
+  #webui .w-main .w-tiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  #webui .w-main .w-tile { transition: box-shadow var(--t-fast); } #webui .w-main .w-tile:hover { box-shadow: 0 0 0 1px var(--muted); }
+  /* the yellow hero cards stand on their own (as v206), less tall */
+  #webui .w-list > .w-sec:has(> .w-lcard) { padding: 0 !important; background: transparent !important; box-shadow: none !important; }
+  #webui .w-main .w-sec > .w-lcard { padding: 20px 24px; min-height: 0; }
+
+  /* Home: the greeting and the quick actions share a header row; the actions are buttons, not phone circles */
+  #webui .w-home { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 16px; align-items: center; }
+  #webui .w-home > * { grid-column: 1 / -1; margin: 0; }
+  #webui .w-home > .w-home-hi { grid-column: 1; grid-row: 1; }
+  #webui .w-home > .w-qas { grid-column: 2; grid-row: 1; display: flex; gap: 8px; }
+  #webui .w-home .w-qa { flex-direction: row; gap: 8px; height: 40px; padding: 0 16px 0 6px; border-radius: 99px; background: var(--card); box-shadow: 0 0 0 1px var(--line); transition: background var(--t-fast), box-shadow var(--t-fast); }
+  #webui .w-home .w-qa:hover { box-shadow: 0 0 0 1px var(--muted); }
+  #webui .w-home .w-qa .qi { width: 30px; height: 30px; }
+  #webui .w-home .w-qa .qi svg { width: 17px; height: 17px; }
+  #webui .w-home .w-qa .ql { font-size: 13.5px; white-space: nowrap; }
+  #webui .w-home .w-qa.y { background: var(--lem); box-shadow: none; } #webui .w-home .w-qa.y .qi { background: rgba(255, 255, 255, .5); }
+  #webui .w-home .w-week { padding: 10px 12px; }
+  #webui .w-home .w-week .wd { padding: 8px 0; }
+  #webui .w-home .w-week .grab { display: none; }
+  #webui .w-home .w-hgrid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  #webui .w-home .w-hc { transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast); }
+  #webui .w-home button.w-hc:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(58, 42, 18, .1); }
+  #webui .w-home > .w-sec-h { margin-top: 6px; margin-bottom: -6px; }
+  #webui .w-home .w-hlist { border-radius: 18px; padding: 4px 8px; }
+  #webui .w-home .w-hrow { padding: 0 8px; border-radius: 12px; min-height: 54px; }
+  #webui .w-home .w-hrow:hover { background: color-mix(in srgb, var(--card) 88%, var(--text) 5%); }
+  #webui .w-home .w-mis { margin: 0; }
+
+  /* Add: the amount and the account/date pickers side by side; the save button sits at the end of the card's row, not a full-width bar */
+  #webui .w-card.wentry { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 14px; padding: 18px !important; }
+  #webui .w-card.wentry > .w-quick { justify-content: flex-start; gap: 8px; }
+  #webui .w-card.wentry > * { grid-column: 1 / -1; }
+  #webui .w-card.wentry > .w-amount-row { grid-column: 1; }
+  #webui .w-card.wentry > .w-amount-row + .w-picks { grid-column: 2; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  #webui .w-card.wentry > .w-amount-row + .w-picks > .w-pick { width: 100%; flex: none; }
+  #webui .w-save-row { display: flex; justify-content: flex-end; gap: 10px; }
+  #webui .w-entry > .w-save-row .w-save, #webui.on-entry .w-save-row .w-save { width: 280px; flex: none; }
+
+  /* History: the days run as one list, each day a sticky header over its rows */
+  #webui .w-main[data-page="recent"] .w-list { gap: 0; }
+  #webui .w-main[data-page="recent"] .w-list > :is(.w-search, .w-filters) { margin-bottom: 14px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)) { border-radius: 0; box-shadow: 1px 0 0 var(--line), -1px 0 0 var(--line); padding: 0 18px 8px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:has(.w-sec-h .act) { margin-bottom: 14px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:has(.w-sec-h .act) + .w-sec.mini, #webui .w-main[data-page="recent"] .w-list > :is(.w-filters, .w-search) + .w-sec.mini:not(:has(.w-sec-h .act)) { border-radius: 18px 18px 0 0; box-shadow: 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); padding-top: 8px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)):not(:has(+ .w-sec.mini)) { border-radius: 0 0 18px 18px; box-shadow: 0 1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); padding-bottom: 12px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)) .w-sec-h { position: sticky; top: -16px; z-index: 2; background: var(--card); padding: 14px 12px 8px; margin: 0 -6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)) .w-sec-h > span:first-child { color: var(--text); font-weight: 700; }
+  #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)) .w-group { padding-top: 4px; }
+  #webui .w-main[data-page="recent"] .w-list > .w-search { max-width: 560px; }
+
+  /* Settings and Profile: the section cards in two columns */
+  #webui .w-main[data-view="settings"] > .w-list { display: block; columns: 2 330px; column-gap: 16px; }
+  #webui .w-main[data-view="settings"] > .w-list > * { break-inside: avoid; margin: 0 0 16px; display: block; }
+  #webui .w-main[data-view="settings"] > .w-list > .w-sec:has(> .w-sec-h + .w-group .w-seg) { display: block; }
+  #webui .w-prof { max-width: 1120px; margin: 0; padding: 0 0 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; align-items: start; }
+  #webui .w-prof > * { margin: 0 !important; }
+  #webui .w-prof > .w-avatar { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 18px; row-gap: 4px; align-items: center; text-align: left;
+    background: var(--card); border-radius: 18px; padding: 18px 20px; box-shadow: 0 0 0 1px var(--line); height: 100%; box-sizing: border-box; }
+  #webui .w-prof > .w-avatar .w-av-hold { grid-column: 1; grid-row: 1 / -1; }
+  #webui .w-prof > .w-avatar .nm { grid-column: 2; grid-row: 2; display: inline-flex; align-items: center; gap: 6px; justify-content: flex-start; padding: 0; font-size: 22px; }
+  #webui .w-prof > .w-avatar .nm .w-pen { position: static; transform: none; margin: 0; }
+  #webui .w-prof > .w-avatar .sb { grid-column: 2; grid-row: 3; text-align: left; }
+  #webui .w-prof > .w-avatar .w-av-big { width: 76px; height: 76px; font-size: 32px; }
+  #webui .w-prof > .w-pstats { grid-column: 2; grid-row: 1; height: 100%; }
+  #webui .w-prof > .w-pstats > div { justify-content: center; padding: 16px 18px; }
+  #webui .w-prof > .w-pstats b { font-size: 26px; }
+  #webui .w-prof > :nth-child(3) { grid-column: 1; grid-row: 2; margin-top: 10px !important; }
+  #webui .w-prof > :nth-child(4) { grid-column: 1; grid-row: 3; }
+  #webui .w-prof > :nth-child(5) { grid-column: 2; grid-row: 2; margin-top: 10px !important; }
+  #webui .w-prof > :nth-child(6) { grid-column: 2; grid-row: 3; }
+  #webui .w-prof > .w-pout { grid-column: 1 / -1; justify-self: start; width: auto; padding-left: 28px; padding-right: 28px; }
+  #webui .w-tcard { border-radius: 18px; padding: 4px 8px; }
+  #webui .w-trow { border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+  #webui .w-trow:hover { background: color-mix(in srgb, var(--card) 88%, var(--text) 5%); }
+
+  /* sheets: a wider dialog, fields in two columns where they are short */
+  #webui .w-sheet, #webui .w-modal .w-sheet { width: 640px; max-width: calc(100vw - 48px); }
+  #webui .w-sheet .w-list { gap: 10px; }
+  #webui .w-sheet .w-list > .w-sec:not(:has(.w-hero, .w-nav, .w-segrow, .w-totals, .w-chart, .w-stack)) { padding: 14px 16px; }
+  #webui .w-sheet .w-sec .w-sec-h { padding-bottom: 8px; font-size: 14px; }
+
+  /* pointer affordances */
+  #webui :is(.w-row.tap, .w-hrow, .w-trow, .w-qa, .w-hc, .w-chip, .w-fchip, .w-pick) { cursor: pointer; }
+  #webui :is(button, [role="button"], input, .w-pick):focus-visible { outline: 2px solid var(--trv); outline-offset: 2px; }
+}
+/* a narrow desktop or a tablet on its side: the page gets the room and the rail (a summary of what the pages show) steps aside */
+@media (min-width: 900px) and (max-width: 1279px) {
+  #webui.has-rail { grid-template-columns: 260px minmax(0, 1fr); }
+  #webui.side-mini.has-rail { grid-template-columns: 96px minmax(0, 1fr); }
+  #webui.has-rail .w-rail { display: none; }
+}
+/* Home's header: the quick actions drop under the greeting when the column is narrow */
+@media (min-width: 900px) and (max-width: 1099px) {
+  #webui .w-home > .w-qas { grid-column: 1 / -1; grid-row: 2; }
+}
+/* a wide desktop: a little more room for the rail */
+@media (min-width: 1600px) {
+  #webui.has-rail { grid-template-columns: 260px minmax(0, 1fr) 380px; }
+  #webui.side-mini.has-rail { grid-template-columns: 96px minmax(0, 1fr) 380px; }
+}
