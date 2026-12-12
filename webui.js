@@ -256,6 +256,14 @@
   function closeMenu() { menuEl.hidden = true; menuEl.textContent = ''; }
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menuEl.hidden) closeMenu(); });
+  // desktop shortcuts: N adds an entry, / searches the history (not while typing, and not with a sheet, dialog or the coach open)
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !matchMedia('(min-width: 900px)').matches) return;
+    const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (root.querySelector('.w-sheet-wrap:not([hidden]), .w-alert-wrap:not([hidden]), .w-coach, .w-calpage') || !root.querySelector('.w-tabs:not(.off)')) return;
+    if (e.key === 'n' || e.key === 'N' || e.key === 'ด') { e.preventDefault(); goTab('entry'); }
+    else if (e.key === '/') { e.preventDefault(); goTab('recent'); setTimeout(() => { const s = root.querySelector('.w-main .w-search'); if (s) s.focus(); }, 120); }
+  });
   root.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON') { e.preventDefault(); t.click(); } });
   const goalMenu = () => h('button', { class: 'w-ib w-more', 'aria-label': L('Goal options'), onclick: ev => openMenu(ev.currentTarget, [
     { title: L('Edit goal'), icon: 'pencil', run: () => act('goal-edit') },
@@ -561,7 +569,7 @@
   function eyebrow(m) {
     const p = String(m.page || '');
     const d = new Date().toLocaleDateString(isTh() ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    const k = p === 'entry' ? 'Record a transaction' : p === 'subs' ? 'Recurring commitments' : p === 'debts' ? 'Ledger / people' : p === 'recent' ? 'History' : p.indexOf('settings') === 0 ? 'Preferences' : p === 'profile' ? 'Your account' : p === 'goal' ? 'Savings goal' : 'Overview';
+    const k = p === 'entry' ? 'Record a transaction' : p === 'subs' ? 'Recurring commitments' : p === 'debts' ? 'Ledger / people' : (p === 'recent' || p === 'txn') ? 'History' : p.indexOf('settings') === 0 ? 'Preferences' : p === 'profile' ? 'Your account' : p === 'goal' ? 'Savings goal' : 'Overview';
     return L(k) + ' · ' + d;
   }
 
