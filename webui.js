@@ -79,6 +79,7 @@
     return el;
   }
   const ICON = {
+    cash: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>',
     ik_user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
     ik_bank: '<path d="M3 9.5L12 4l9 5.5"/><path d="M5 10v8M9.7 10v8M14.3 10v8M19 10v8"/><path d="M3 20.5h18"/>',
     ik_card: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
@@ -1145,7 +1146,7 @@
       const accCard = h('div', { class: 'w-imp-card' });
       d.accounts.forEach(a => {
         const target = opts.acc[a.name], isNew = !target;
-        accCard.appendChild(h('div', { class: 'ar' }, h('span', { class: 'lt', text: initialOf(a.name) }),
+        accCard.appendChild(h('div', { class: 'ar' }, isCash(a.name) ? cashAv('lt', 16) : h('span', { class: 'lt', text: initialOf(a.name) }),
           h('span', { class: 'm' }, h('b', null, a.name, isNew ? h('span', { class: 'new', text: T('ใหม่', 'New') }) : null), h('small', { text: a.count + T(' รายการ', ' entries') })),
           pill(target, [['', T('สร้างใหม่', 'Add as new')]].concat(d.existingAccounts.map(n => [n, (n === a.name ? '' : T('รวมกับ ', 'Merge into ')) + n])), v => { opts.acc[a.name] = v; }, a.name)));
         if (isNew) {
@@ -1893,8 +1894,12 @@
   }
 
   /* a bank logo (user supplied) when there is one, else the first letter of the name */
+  // cash has no bank logo: a banknote on mint instead of a letter
+  const isCash = n => { const t = String(n || '').trim(); return t === 'Cash' || t === 'เงินสด' || t === L('Cash'); };
+  const cashAv = (cls, px) => h('span', { class: cls + ' w-cashav', style: 'background:#D7F2E3;--tav-bg:#D7F2E3' }, svg('cash', false, px));
   const bankAv = (cls, name, logo, bg) => logo
     ? h('span', { class: cls + ' lg', style: 'background:#fff' }, h('img', { src: logo, alt: '' }))
+    : isCash(name) ? cashAv(cls, 18)
     : h('span', { class: cls, style: 'background:' + bg + ';--tav-bg:' + bg, text: initialOf(name) });
   // a person's picture: a DiceBear face (Jonna, or Jonna Kids) drawn on this device from the name, or the person's own pick; initials until avatars.js has loaded
   const avCfg = name => (window.LMPAV ? window.LMPAV(name) : null) || { seed: String(name || '').trim().toLowerCase(), kids: false };
@@ -2194,6 +2199,7 @@
     if (ctx.edit && r.del) inner.push(h('button', { class: 'w-minus', 'aria-label': L('Delete'), onclick: ev => { ev.stopPropagation(); send('screen', 'delete', r.del); } }, svg('x', false, 14)));
     if (ctx.model && ctx.model.page === 'settings:people' && r.type === 'row' && r.title) inner.push(personAv('span', 'ic tile owe', r.title));
     else if (r.logo && typeof r.logo === 'string') inner.push(h('span', { class: 'ic tile lg' }, h('img', { src: r.logo, alt: '' })));
+    else if (!r.icon && !r.av && isCash(r.title) && ctx.model && (ctx.model.page === 'settings:accounts' || (!ctx.edit && r.value != null && !r.light))) inner.push(cashAv('ic tile', 20));
     else if (r.av) inner.push(personAv('span', 'ic tile owe', r.av));
     else if (r.icon) inner.push(isSym(r.icon) ? icTile(r.icon, 'ic tile', r.tint, 20) : h('span', { class: 'ic tile', style: '--tile:' + (r.tint || pastel(r.title)), text: r.icon }));
     else if (ctx.model && ctx.model.page === 'debts' && r.vk === 'expense' && String(id).indexOf('p:') === 0) inner.push(personAv('span', 'ic tile owe', r.title));
