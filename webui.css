@@ -2118,3 +2118,45 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 @media (prefers-reduced-motion: reduce) {
   .lm :is(.lm-armR, .lm-armL, .lm-coinh, .lm-pkr, .lm-legl, .lm-legr), #webui .w-empty .lm .lm-hopg, #webui.lm-sync .w-brand .lm .lm-bob { animation: none !important; }
 }
+
+/* ===== v210 — the coach (first-run walk-through and mission guides) and Lemon's missions ===== */
+.w-coach { position: fixed; inset: 0; z-index: 92; pointer-events: none; }
+.w-coach-blk { position: fixed; background: rgba(28, 22, 8, .58); pointer-events: auto; transition: all .22s ease; }
+.w-coach-hole { position: fixed; border-radius: 16px; pointer-events: none; box-shadow: 0 0 0 3px #F7D84A, 0 0 0 9px rgba(247, 216, 74, .35); animation: wcoachp 1.6s ease-in-out infinite; transition: all .22s ease; }
+@keyframes wcoachp { 50% { box-shadow: 0 0 0 3px #F7D84A, 0 0 0 14px rgba(247, 216, 74, .12); } }
+.w-coach-bub { position: fixed; pointer-events: auto; background: var(--card, #fff); color: var(--text, #2B2417); border-radius: 22px; padding: 14px 14px 12px; box-shadow: 0 18px 50px rgba(0,0,0,.32); animation: wcoachin .25s cubic-bezier(.32,.72,0,1); }
+@keyframes wcoachin { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.w-coach-in { display: flex; gap: 10px; align-items: flex-start; }
+.w-coach-in .lmw { flex: none; width: 52px; margin-top: -2px; }
+.w-coach-in p { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 500; white-space: pre-line; padding-top: 4px; }
+.w-coach-btns { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.w-coach-btns .n { flex: 1; font-size: 12px; font-weight: 600; color: var(--muted, #8A7A55); }
+.w-coach-skip { border: 0; background: transparent; color: var(--muted, #8A7A55); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 12px; border-radius: 99px; cursor: pointer; }
+.w-coach-go { border: 0; background: #F7D84A; color: #2B2417; font: inherit; font-size: 14px; font-weight: 700; padding: 9px 18px; border-radius: 99px; cursor: pointer; }
+.w-coach-go[disabled] { opacity: .4; cursor: default; }
+#webui:has(> .w-coach) .w-toast { z-index: 97; }
+@media (prefers-reduced-motion: reduce) { .w-coach-hole, .w-coach-bub { animation: none; } .w-coach-blk, .w-coach-hole { transition: none; } }
+
+.w-mis { margin: 14px 0 4px; background: var(--card); border-radius: 22px; padding: 14px 14px 8px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+.w-mis-h { display: flex; align-items: center; gap: 10px; }
+.w-mis-h .lmw { flex: none; width: 44px; }
+.w-mis-h .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.w-mis-h .tx b { font-size: 16px; }
+.w-mis-h .tx small { font-size: 12.5px; color: var(--muted); }
+.w-mis-h .x { width: 32px; height: 32px; flex: none; }
+.w-mis-bar { height: 8px; border-radius: 99px; background: var(--chip); margin: 12px 2px 6px; overflow: hidden; }
+.w-mis-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #F7D84A, #F2B33D); transition: width .5s cubic-bezier(.32,.72,0,1); }
+.w-mis-list { display: flex; flex-direction: column; }
+.w-mis-g { font-size: 12px; font-weight: 700; color: var(--muted); padding: 12px 4px 4px; letter-spacing: .02em; }
+.w-mis-row { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 9px 4px; border-radius: 12px; cursor: pointer; }
+.w-mis-row:hover { background: var(--chip); }
+.w-mis-row .ic { width: 34px; height: 34px; flex: none; border-radius: 11px; background: var(--chip); display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.w-mis-row .t { flex: 1; font-size: 14.5px; font-weight: 600; }
+.w-mis-row .wi { color: var(--muted); }
+.w-mis-row.done .ic { background: color-mix(in srgb, var(--inc, #2E9E7E) 16%, transparent); color: var(--inc, #2E9E7E); font-weight: 800; font-size: 16px; }
+.w-mis-row.done .t { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); font-weight: 500; }
+.w-mis-more { display: block; width: 100%; border: 0; background: transparent; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--trv, #A67C00); padding: 10px 0 6px; cursor: pointer; }
+.w-mis.all .w-mis-bar i { background: linear-gradient(90deg, #7ED9A6, #2E9E7E); }
+/* cash: a banknote instead of a letter */
+.w-cashav { display: inline-flex; align-items: center; justify-content: center; color: #1F8A5E; }
+.w-cashav .wi, .w-cashav svg { color: #1F8A5E; }

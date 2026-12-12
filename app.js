@@ -177,7 +177,7 @@ window.LMDATA = () => {
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
     subs: dueList(), fixedPlan,
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
-    tourDone: !!settings.tourDone, setupDone: !!settings.setupDone,
+    tourDone: !!settings.tourDone, setupDone: !!settings.setupDone, missions: missionsData(),
     budget: budgets().total, weekBudget: budgets().week, name: profileName() || '', today: todayStr(), weekStart: Number(cfg.weekStart) === 0 ? 0 : 1,
     baht, money
   };
@@ -1071,7 +1071,7 @@ function txAction(kind, v) {
 /* the web's Duplicate button: the Add page filled in like this entry, dated today */
 function dupTx(id) {
   const t = txById(id); if (!t) return;
-  fillFromTx(t); showPage('entry'); renderEntry();
+  fillFromTx(t); showPage('entry'); renderEntry(); missionDone('again');
 }
 /* the Add page filled in like an earlier entry (amount, category, account, note), dated today */
 function fillFromTx(t) {
@@ -1947,6 +1947,7 @@ async function acctSignOut() {
   const r = await askAlert('Sign out?', (pend ? pend + ' changes have not synced yet and will be lost. ' : '') + 'Your data stays in your account. It is removed from this iPhone until you sign in again.',
     [{ id: 'ok', title: 'Sign out', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'ok') return;
+  if (cfg.daily) { try { await remWebSub(false); } catch (e) {} cfg.daily = false; saveCfg(); LS.set('remLast', ''); }
   try { await fb.signOut(); } catch (e) { toast("Couldn't sign out"); return; }
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
   prefsLive = false; settingsPulled = false;
@@ -1988,6 +1989,7 @@ async function acctDelete() {
     for (const sid of Object.values(payLinks())) { try { await fsRest('DELETE', 'shares/' + sid); } catch (e) {} }
     for (const t of tx.filter(x => x.rc)) { try { await fsRest('DELETE', 'users/' + uid + '/receipts/' + t.id); } catch (e) {} }
     try { await fsRest('DELETE', 'act/' + uid); } catch (e) {}
+    try { await fsRest('DELETE', 'rem/' + uid); } catch (e) {}
     await fb.deleteDoc(fb.settingsDoc(uid));
     await u.delete();
   } catch (e) {
@@ -1998,7 +2000,7 @@ async function acctDelete() {
   tx = []; queue = []; settings = migrate(Object.assign({}, DEFAULTS)).s;
   prefsLive = false; settingsPulled = false;
   saveTx(); saveQueue(); saveSettingsLocal();
-  cfg.faceLock = false; cfg.notify = false; saveCfg(); scheduleReminders();
+  cfg.faceLock = false; cfg.notify = false; cfg.daily = false; saveCfg(); scheduleReminders();
   ui.settingsSub = '';
   acct.step = 'welcome'; acct.msg = ''; acct.pass = '';
   setup = null; LS.set('setupState', null);
@@ -2042,12 +2044,13 @@ function statInc(k, n = 1) {
   b[k] = (b[k] || 0) + n; LS.set('statBuf', statBuf);
 }
 function statAdd(src, n = 1, noHour) {   // entries saved: where from, and the hour (not for imports)
+  if (n > 0 && !noHour) remMark();
   if (STAT_OFF || !(n > 0)) return;
   statInc('e_' + src, n);
   if (!noHour) statInc('h' + new Date().getHours(), n);
   statDays[dayKey()] = (statDays[dayKey()] || 0) + n; LS.set('statDays', statDays);
 }
-function statUse(f) { if (STAT_OFF) return; const u = LS.get('statUse', {}); u[f] = dayKey(); LS.set('statUse', u); }
+function statUse(f) { missionDone(f); if (STAT_OFF) return; const u = LS.get('statUse', {}); u[f] = dayKey(); LS.set('statUse', u); }
 window.LMSTAT = { use: statUse };
 window.addEventListener('error', () => statInc('err'));
 statInc('open');
@@ -2165,7 +2168,39 @@ function exportReport(prev) {
   h.postMessage({ pdf: { name: 'lemoney-report-' + pre + '.pdf', title, sub: 'Lemoney', kpis: [[th ? 'รายรับ' : 'Income', baht(incSum)], [th ? 'รายจ่าย' : 'Expenses', baht(expSum)], [th ? 'คงเหลือ' : 'Balance', baht(net)]], blocks,
     footer: th ? 'สร้างโดย Lemoney · ' + todayStr() : 'Made with Lemoney · ' + todayStr() } });
 }
-function exportEntries() { shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.slice().sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); }
+function exportEntries() { const b = exrBounds(ui.exRange || 'all'); shareFile('lemoney-entries-' + stamp() + '.csv', toCsv(tx.filter(t => (!b.s || t.date >= b.s) && (!b.e || t.date <= b.e)).sort((p, q) => String(p.date).localeCompare(String(q.date))), TX_COLS), true); missionDone('csv'); }
+// a readable table for Excel / Sheets: one period, the names as the app shows them, spending as negative numbers
+const EXR = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' };
+function exrBounds(k) {
+  const now = new Date();
+  if (k === 'month') return periodOf('month', now);
+  if (k === 'last') { const p = periodOf('month', now); return periodOf('month', addDays(parseYmd(p.s), -1)); }
+  if (k === 'year') return periodOf('year', now);
+  return { s: '', e: '' };
+}
+function readableCsv(s, e) {
+  const th = curLang() === 'th', nm = x => T(tn(x));
+  const end = (cash, name) => cash ? T('Cash') : (nm(acctLabel(name)) || T('Account'));
+  const rows = tx.filter(t => (!s || t.date >= s) && (!e || t.date <= e))
+    .sort((p, q) => String(p.date).localeCompare(String(q.date)) || String(p.createdAt).localeCompare(String(q.createdAt)));
+  const head = th ? ['วันที่', 'ประเภท', 'จำนวนเงิน', 'บัญชี', 'หมวด', 'หมวดย่อย', 'โน้ต', 'สกุลเงินต่างประเทศ']
+                  : ['Date', 'Type', 'Amount', 'Account', 'Category', 'Subcategory', 'Note', 'Foreign currency'];
+  const kind = t => t.type === 'income' ? (th ? 'รายรับ' : 'Income') : t.type === 'transfer' ? (th ? 'โอน' : 'Transfer') : (th ? 'รายจ่าย' : 'Expense');
+  const lines = rows.map(t => {
+    const acc = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
+    const cat = t.type === 'transfer' ? '' : t.travel ? T(TRAVEL) : t.splits ? t.splits.map(x => nm(x.c) + ' ' + x.a).join('; ') : (nm(t.category) || (t.type === 'income' ? T('Income') : ''));
+    const sub = t.type === 'transfer' ? '' : nm(t.sub);
+    const amt = t.type === 'expense' ? -Math.abs(t.amount) : Math.abs(t.amount);
+    return [t.date, kind(t), amt, acc, cat, sub, t.note, t.fc ? t.fc + ' ' + t.fa : ''].map(csvCell).join(',');
+  });
+  return { n: rows.length, text: head.join(',') + '\r\n' + lines.join('\r\n') + (lines.length ? '\r\n' : '') };
+}
+function exportReadable(s, e, tag) {
+  const r = readableCsv(s, e);
+  if (!r.n) { toast(curLang() === 'th' ? 'ช่วงนี้ยังไม่มีรายการ' : 'No entries in this period'); return; }
+  shareFile('lemoney-' + tag + '.csv', r.text, true);
+  missionDone('csv');
+}
 function exportDebts() {
   const rows = debtsList().map(e => Object.assign({}, e, { with: (e.with || []).join('; '), paid: e.paid ? 1 : 0 }));
   shareFile('lemoney-debts-' + stamp() + '.csv', toCsv(rows, DEBT_COLS), true);
@@ -2413,8 +2448,11 @@ async function importData(name, text) {
 }
 function backupModel(base) {
   const secs = [];
-  secs.push({ header: { title: 'Export' }, footer: 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. CSV opens in Excel, Numbers or Google Sheets.',
-    rows: [{ type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
+  const exr = ui.exRange || 'all', thx = curLang() === 'th';
+  secs.push({ header: { title: 'Export' }, keepFoot: true, footer: (IOS ? 'Opens the iPhone share sheet: save to Files, AirDrop, or send by email. ' : '') + (thx ? '"ตารางอ่านง่าย" ใช้ชื่อหมวดและบัญชีแบบที่เห็นในแอป รายจ่ายเป็นเลขติดลบ เปิดใน Excel, Numbers หรือ Google Sheets ได้เลย ส่วน "Entries (CSV)" เป็นแบบสำรองข้อมูล นำกลับเข้าแอปได้' : '"Readable table" uses the names you see in the app, with spending as negative numbers. "Entries (CSV)" is the backup format, which can be imported back.'),
+    rows: [{ type: 'seg', id: 'exr', plain: true, sel: exr, items: segItems(Object.entries(EXR)) },
+      { type: 'button', id: 'ex-read', title: thx ? 'ตารางอ่านง่าย (Excel)' : 'Readable table (Excel)', glass: true },
+      { type: 'button', id: 'ex-tx', title: 'Entries (CSV)' }, { type: 'button', id: 'ex-debts', title: 'Debts (CSV)' }]
       .concat(NATIVE ? [{ type: 'button', id: 'ex-pdf', title: 'This month report (PDF)' }, { type: 'button', id: 'ex-pdf-prev', title: 'Last month report (PDF)' }] : []) });
   secs.push({ header: { title: 'Full backup' }, footer: 'Everything in one file: entries, accounts, categories, starting balances, budgets, subscriptions, people and debts. Keep a copy somewhere safe.',
     rows: [{ type: 'button', id: 'ex-json', title: 'Save full backup', glass: true }, { type: 'button', id: 'restore', title: 'Restore from file…' }] });
@@ -2464,6 +2502,7 @@ async function scheduleReminders() {
     const out = [];
     const now = Date.now();
     summaryNotifs(now).forEach(n => out.push(n));
+    remNotifs(now).forEach(n => out.push(n));
     if (cfg.notify) subsList().forEach(x => {
       if (x.remind < 0 || isInc(x) || onCard(x)) return;      // the Add page asks about income on the day; installments on a card are paid with the card's bill
       let d = parseYmd(x.next);
@@ -2568,6 +2607,139 @@ function initNative() {
   new MutationObserver(pushChrome).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   scheduleReminders();
 }
+
+/* ================= Lemon's missions: a checklist on Home that walks a new account through every feature =================
+   settings.mis = { on, d: { id: 1 }, hide, fin, at }: kept in the account, so another device carries on where this one left off.
+   fin is when the last one was done (a reward can be given for it later). Things the account already shows (a goal, a bill…)
+   count by themselves; the rest are marked where they happen (missionDone). The words and the guides live in webui.js. */
+const MIS_IDS = ['first', 'budget', 'pin', 'slip', 'fare', 'transfer', 'again', 'goal', 'bill', 'card', 'friend', 'split', 'debt', 'qr', 'quarter', 'balance', 'daily', 'csv'];
+const misSt = () => settings.mis || {};
+function misAuto() {
+  const b = budgets();
+  return { first: tx.length > 0, budget: b.total > 0 || Object.keys(b.cats).some(k => Number(b.cats[k]) > 0), pin: Object.values(settings.fav || {}).some(a => Array.isArray(a) && a.length),
+    transfer: tx.some(t => t.type === 'transfer'), goal: goalsList().length > 0, bill: subsList().length > 0, card: cardsList().length > 0,
+    friend: (frState.list || []).length > 0, split: (grState.list || []).length > 0 || debtsList().some(x => x.kind === 'split'), debt: debtsList().length > 0, daily: !!cfg.daily };
+}
+function missionsData() {
+  const m = misSt(); if (!m.on || m.hide) return null;
+  const a = misAuto(), d = m.d || {};
+  return { done: Object.fromEntries(MIS_IDS.map(k => [k, !!(d[k] || a[k])])), fin: m.fin || 0 };
+}
+function misSave(m) { settings = Object.assign({}, settings, { mis: m }); pushSettings(); if (fbUser) setTimeout(() => sync(), 0); }
+function missionStart() {   // a new account (after the first-run setup), or Profile → How to use: what is already done counts
+  const m = misSt(), a = misAuto(), d = Object.assign({}, m.d || {});
+  MIS_IDS.forEach(k => { if (a[k]) d[k] = 1; });
+  misSave(Object.assign({}, m, { on: 1, hide: 0, d, at: m.at || Date.now() }));
+}
+function missionDone(id) {
+  const m = misSt();
+  if (!m.on || !MIS_IDS.includes(id) || (m.d && m.d[id])) return;
+  const d = Object.assign({}, m.d || {}, { [id]: 1 }), n = MIS_IDS.filter(k => d[k]).length, all = n === MIS_IDS.length;
+  misSave(Object.assign({}, m, { d, fin: all ? (m.fin || Date.now()) : (m.fin || 0) }));
+  if (!m.hide && window.LMMIS && window.LMMIS.done) setTimeout(() => window.LMMIS.done(id, d, all), 250);
+}
+function missionSweep() { const m = misSt(); if (!m.on) return; const a = misAuto(); MIS_IDS.forEach(k => { if (a[k] && !(misSt().d || {})[k]) missionDone(k); }); }
+window.LMMISSION = { start: missionStart, done: missionDone, hide() { misSave(Object.assign({}, misSt(), { hide: 1 })); render(); } };
+
+/* ================= daily reminder: "nothing written down today yet" =================
+   The iPhone app schedules it on the phone for the next 7 days at the chosen hour, and skips today once something is written down.
+   The web app uses Web Push: this browser's push address and the hour go in rem/{uid}. .github/workflows/remind.yml looks every hour
+   and sends one only if the account has nothing written down that day. All it learns is `last`, the date something was last saved
+   (no amounts, names or notes). The public VAPID key is at prices/push, written by that workflow; until it is there the web keeps to
+   a reminder inside the app (a toast when it is opened after the hour). */
+const REM_HOURS = [12, 18, 19, 20, 21, 22];
+const remHour = () => REM_HOURS.includes(cfg.dailyH) ? cfg.dailyH : 20;
+const wroteToday = () => { const d = todayStr(); return tx.some(t => t.createdAt && ymd(new Date(t.createdAt)) === d) || LS.get('remLast', '') === d; };
+const iosSafariTab = () => !IOS && /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+const webPushable = () => !IOS && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let vapidKey = null;
+async function remVapid() {
+  if (vapidKey) return vapidKey;
+  try { const j = await fetchJson(fsBase() + 'prices/push', { cache: 'no-store' }, 8000); vapidKey = (j && j.fields && j.fields.vapid && j.fields.vapid.stringValue) || ''; }
+  catch (e) { vapidKey = ''; }
+  return vapidKey;
+}
+const b64u = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function remDoc() { if (!fbUser) return null; const d = await fsRest('GET', 'rem/' + fbUser.uid); return d ? fsPlain(d) : {}; }
+async function remPatch(o) {
+  const q = Object.keys(o).map(k => 'updateMask.fieldPaths=' + k).join('&');
+  await fsRest('PATCH', 'rem/' + fbUser.uid + '?' + q, { fields: fsFields(o) });
+}
+const remBase = () => ({ h: remHour(), tz: new Date().getTimezoneOffset(), lang: curLang(), last: LS.get('remLast', '') || (wroteToday() ? todayStr() : '') });
+// this browser's push address: added when the reminder is turned on, removed when it is turned off
+async function remWebSub(on) {
+  if (!webPushable() || !fbUser) return 'none';
+  const key = await remVapid();
+  if (!key) return 'nokey';
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (on) {
+    if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return 'denied';
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  }
+  const j = sub ? sub.toJSON() : null, d = await remDoc() || {};
+  let list = (Array.isArray(d.s) ? d.s : []).filter(x => x && x.e && (!j || x.e !== j.endpoint));
+  if (on && j) list = list.concat([{ e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }]).slice(-5);
+  await remPatch(Object.assign(remBase(), { s: list }));
+  if (!on && sub) { try { await sub.unsubscribe(); } catch (e) {} }
+  if (!!settings.remPush !== list.length > 0) { settings = Object.assign({}, settings, { remPush: list.length > 0 }); pushSettings(); }
+  return on ? 'ok' : 'off';
+}
+async function setDaily(on) {
+  const th = curLang() === 'th';
+  if (on && IOS) {
+    try { const r = await nat('LocalNotifications', 'requestPermissions'); if (!r || r.display !== 'granted') { toast('Allow notifications for Money in iPhone Settings'); return; } }
+    catch (err) { toast('Notifications unavailable'); return; }
+  }
+  if (on && !fbUser && !IOS) { toast(th ? 'เข้าสู่ระบบก่อน เพื่อให้แจ้งเตือนตอนปิดเว็บได้' : 'Sign in first, so reminders can reach you when the app is closed'); }
+  cfg.daily = !!on; saveCfg(); render();
+  if (IOS) { scheduleReminders(); if (on) toast(th ? 'จะเตือนทุกวันตอน ' + remHour() + ':00 ถ้ายังไม่ได้จด' : 'A reminder at ' + remHour() + ':00 on days with nothing written down'); return; }
+  let r = 'none';
+  try { r = await remWebSub(!!on); } catch (e) { r = 'err'; }
+  if (!on) return;
+  if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน ' + remHour() + ':00 ถ้าวันนั้นยังไม่ได้จด' : 'On: a reminder at ' + remHour() + ':00 on days with nothing written down');
+  else if (r === 'denied') toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.');
+  else toast(th ? 'ตอนนี้จะเตือนตอนเปิดแอป ถ้าเลย ' + remHour() + ':00 แล้วยังไม่ได้จด' : 'For now you will be reminded in the app after ' + remHour() + ':00');
+}
+async function setDailyHour(h) {
+  if (!REM_HOURS.includes(h)) return;
+  cfg.dailyH = h; saveCfg(); render();
+  if (IOS) { scheduleReminders(); return; }
+  if (fbUser && settings.remPush) { try { await remPatch(remBase()); } catch (e) {} }
+}
+// something was written down: today needs no reminder (one small write a day, only when a reminder is on somewhere)
+function remMark() {
+  const d = todayStr();
+  if (LS.get('remLast', '') === d) return;
+  LS.set('remLast', d);
+  if (IOS && cfg.daily) scheduleReminders();
+  if (fbUser && settings.remPush) remPatch({ last: d }).catch(() => LS.set('remLast', ''));
+}
+function remNotifs(now) {
+  if (!cfg.daily) return [];
+  const th = curLang() === 'th', out = [], done = wroteToday();
+  const T1 = th ? ['วันนี้ยังไม่ได้จดเลยนะ 🍋', 'น้องเลมอนรออยู่นะ 🍋', 'จดก่อนนอนกันเถอะ 🌙'] : ["Nothing written down today 🍋", 'Your lemon is waiting 🍋', 'A quick one before bed? 🌙'];
+  const B1 = th ? ['ใช้อะไรไปบ้าง มาจดกันหน่อย แป๊บเดียวเสร็จ', 'วันนี้ยังไม่มีรายการเลย จดก่อนลืมกัน', 'ใช้ 10 วินาที แล้วจะรู้ว่าเงินไปไหน'] : ['What did you spend today? It takes a second.', 'No entries yet today. Jot them down before you forget.', 'Ten seconds now, and you will know where it went.'];
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k); d.setHours(remHour(), 0, 0, 0);
+    if (d.getTime() <= now + 60000 || (k === 0 && done)) continue;
+    out.push({ title: T1[k % 3], body: B1[k % 3], schedule: { at: d, allowWhileIdle: true }, at: d.getTime() });
+  }
+  return out;
+}
+// the web, when the app is open: after the hour, once a day, if nothing is written down yet
+function remNudge() {
+  if (IOS || !cfg.daily || !NATIVE || setupActive() || document.visibilityState !== 'visible') return;
+  const d = todayStr();
+  if (new Date().getHours() < remHour() || LS.get('remNudge', '') === d || wroteToday()) return;
+  LS.set('remNudge', d);
+  toast(curLang() === 'th' ? 'วันนี้ยังไม่ได้จดเลยนะ 🍋' : 'Nothing written down today yet 🍋', null, 'wonder');
+}
+setTimeout(remNudge, 5000);
+document.addEventListener('visibilitychange', () => setTimeout(remNudge, 1200));
+// opened from a reminder: go straight to Add
+if (/[?&]go=entry\b/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage('entry'); render(); } }, 600); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.go === 'entry' && !setupActive()) { showPage('entry'); render(); } });
 
 /* ================= subscriptions ================= */
 const subsList = () => Array.isArray(settings.subs) ? settings.subs : [];
@@ -3444,6 +3616,7 @@ function topSections(exp) {
 
 const kb = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? sg + (a / 1e6).toFixed(1) + 'M' : a >= 1000 ? sg + (a / 1000).toFixed(1) + 'k' : sg + Math.round(a); };   // short numbers for the year table
 function summaryModel(colors) {
+  if (ui.range === 'quarter') missionDone('quarter');
   const p = periodOf(ui.range, ui.anchor);
   const inRange = tx.filter(t => t.date >= p.s && t.date <= p.e);
   const inc = inRange.filter(t => t.type === 'income');
@@ -3607,8 +3780,10 @@ function summaryModel(colors) {
 
   /* vs previous period · top shops */
   if (ui.range !== 'day') compareSections(p, cur).forEach(x => secs.push(x));
+  if (NATIVE && (ui.range === 'year' || inYearRecapWindow())) { const yy = ui.range === 'year' ? p.y : yearRecapYear(); secs.push({ rows: [{ type: 'row', id: 'yrecap:' + yy, tap: true, icon: iconOut('🎉'), title: (curLang() === 'th' ? 'สรุปปี ' : 'Year in review ') + yy, sub: curLang() === 'th' ? 'ปีของคุณในไม่กี่การ์ด' : 'Your year in a few cards', chevron: 'right' }] }); }
   if (NATIVE) { const [ry, rm] = lastMonthYM(); secs.push({ rows: [{ type: 'row', id: 'recap', tap: true, icon: iconOut('✨'), title: (curLang() === 'th' ? 'สรุปเดือน' : 'Recap: ') + F_MONTH_ONLY.format(new Date(ry, rm, 1)), chevron: 'right' }] }); }
   topSections(exp).forEach(x => secs.push(x));
+  if (inRange.length) secs.push({ rows: [{ type: 'row', id: 'excsv', tap: true, icon: iconOut('📊'), title: curLang() === 'th' ? 'ส่งออกช่วงนี้เป็นตาราง (Excel)' : 'Export this period (Excel)', sub: periodLabel(ui.range, p), chevron: 'right' }] });
 
   /* entries (collapsible) / monthly table */
   const open = !!ui.entriesOpen;
@@ -3688,7 +3863,7 @@ function helpModel(base) {
   const secs = [{ footer: th ? 'แตะหัวข้อด้านล่างเพื่ออ่านทีละเรื่อง' : '', rows: [{ type: 'note', text: th ? 'วิธีใช้ Lemoney แบบสั้นๆ' : 'A short guide to Lemoney.', nk: 'help' }] }];
   HELP.forEach(h => secs.push({ header: { title: h.t[i] }, rows: [{ type: 'note', text: h.b[i], nk: 'help' }] }));
   secs[0].footer = '';
-  secs.push({ rows: [{ type: 'button', id: 'tour', title: th ? 'ดูแนะนำการใช้งานอีกครั้ง' : 'Show the intro tour again', glass: true }] });
+  secs.push({ rows: [{ type: 'button', id: 'tour', title: th ? 'ดูแนะนำการใช้งานอีกครั้ง' : 'Show the intro tour again', glass: true }, { type: 'button', id: 'mis', title: th ? 'ภารกิจน้องเลมอน 🍋' : "Lemon's missions 🍋" }] });
   return Object.assign({ page: 'settings:help', sections: secs }, base);
 }
 function settingsModel(colors) {
@@ -3717,6 +3892,11 @@ function settingsModel(colors) {
       secs.push({ footer: 'Reminds you to open your summary: on the last day of your week at 19:00, and on the 1st of each month at 9:00. The notification has no numbers; the summary is worked out when you open the app.',
         rows: [{ type: 'switch', id: 'sumw', title: 'Weekly summary', on: !!cfg.sumWeek }, { type: 'switch', id: 'summ', title: 'Monthly summary', on: !!cfg.sumMonth }] });
     }
+    { const th = curLang() === 'th', on = !!cfg.daily;
+      const foot = iosSafariTab() ? (th ? 'บน iPhone/iPad: กดปุ่มแชร์ใน Safari → "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดจากไอคอนนั้น การแจ้งเตือนถึงจะเด้งได้ตอนปิดแอป' : 'On iPhone or iPad: tap Share in Safari → "Add to Home Screen" and open it from there, so reminders can arrive while it is closed.')
+        : (th ? 'เตือนเฉพาะวันที่ยังไม่ได้จดอะไรเลย การแจ้งเตือนไม่มียอดเงินหรือรายละเอียดรายการ' : 'Only on days with nothing written down. The notification has no amounts or details.');
+      secs.push({ header: { title: th ? 'เตือนให้จด' : 'Reminder' }, footer: foot, keepFoot: true, rows: [{ type: 'switch', id: 'daily', title: th ? 'เตือนให้จดทุกวัน' : 'Remind me to write things down', on }]
+        .concat(on ? [{ type: 'chips', id: 'dailyh', sel: String(remHour()), items: REM_HOURS.map(h => ({ v: String(h), n: h + ':00' })) }] : []) }); }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
@@ -4014,7 +4194,69 @@ function openRecap(auto) {
   h.postMessage({ recap: r });
   return true;
 }
+/* ---- the year in review: the same cards, for a whole year. Opens by itself once from 15 Dec to the end of January, and any time from Summary → Year ---- */
+function yearRecapData(y) {
+  const th = curLang() === 'th', S = (en, t) => th ? t : en;
+  const s0 = y + '-01-01', e0 = y + '-12-31', inY = t => t.date >= s0 && t.date <= e0;
+  const all = tx.filter(inY), exp = all.filter(t => t.type === 'expense');
+  if (exp.length < 10) return null;
+  const inc = sum(all.filter(t => t.type === 'income')), total = sum(exp), saved = Math.round(inc - total);
+  const days = new Set(all.map(t => t.date)).size;
+  const span = y === new Date().getFullYear() ? Math.round((parseYmd(todayStr()) - new Date(y, 0, 1)) / 864e5) + 1 : (y % 4 === 0 ? 366 : 365);
+  const pages = [];
+  pages.push({ color: 'amber', mood: 'sparkle', small: S('Your ' + y, 'ปี ' + y + ' ของคุณ'), title: S('You wrote down', 'คุณจดไปทั้งหมด'), big: S(all.length.toLocaleString() + ' entries', all.length.toLocaleString() + ' รายการ'),
+    sub: S('on ' + days + ' of ' + span + ' days', 'จด ' + days + ' วัน จาก ' + span + ' วัน') + (days / span >= 0.6 ? S(' — what a habit!', ' ขยันมาก!') : '') });
+  pages.push({ color: 'teal', mood: saved >= 0 ? 'coins' : 'worried', small: S('The whole year', 'ทั้งปี'), title: saved >= 0 ? S('You kept', 'เก็บเงินได้') : S('Spent more than came in by', 'ใช้เกินรายรับไป'), big: baht(Math.abs(saved)),
+    lines: [S('Income ', 'รายรับ ') + baht(Math.round(inc)), S('Spent ', 'รายจ่าย ') + baht(Math.round(total))].concat(inc > 0 && saved > 0 ? [S('That is ', 'คิดเป็น ') + Math.round(saved / inc * 100) + S('% of your income', '% ของรายรับ')] : []) });
+  const byCat = {};
+  xp(exp).forEach(t => { const k = t.travel ? TRAVEL : (tn(t.category) || NONE); byCat[k] = (byCat[k] || 0) + t.amount; });
+  const cats = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).slice(0, 3);
+  if (cats.length) pages.push({ color: 'pink', mood: 'love', small: S('Where most of it went', 'หมวดที่จ่ายมากที่สุด'), title: T(cats[0]), big: baht(Math.round(byCat[cats[0]])),
+    lines: cats.map((c, i) => (i + 1) + '. ' + T(c) + ' · ' + Math.round(byCat[c] / total * 100) + '%') });
+  const mers = merchantNames().slice().sort((a, b) => b.length - a.length), byMer = {};
+  exp.forEach(t => { const n = String(t.note || ''); const hit = mers.find(x => n === x || n.indexOf(x + ' · ') === 0); if (hit) { byMer[hit] = byMer[hit] || { n: 0, a: 0 }; byMer[hit].n++; byMer[hit].a += t.amount; } });
+  const topMer = Object.keys(byMer).sort((a, b) => byMer[b].n - byMer[a].n || byMer[b].a - byMer[a].a)[0];
+  if (topMer && byMer[topMer].n >= 3) pages.push({ color: 'teal', mood: 'amazed', small: S('Your favourite place', 'ร้านคู่ใจแห่งปี'), title: topMer, big: S(byMer[topMer].n + ' times', byMer[topMer].n + ' ครั้ง'),
+    sub: S('', 'รวม ') + baht(Math.round(byMer[topMer].a)) + S(' in total', '') });
+  const byM = {};
+  exp.forEach(t => { const k = Number(t.date.slice(5, 7)) - 1; byM[k] = (byM[k] || 0) + t.amount; });
+  const ms = Object.keys(byM).map(Number);
+  if (ms.length >= 2) {
+    const lo = ms.sort((a, b) => byM[a] - byM[b])[0], hi = ms[ms.length - 1], mn = k => F_MONTH_ONLY.format(new Date(y, k, 1));
+    pages.push({ color: 'purple', mood: 'cool', small: S('Month by month', 'รายเดือน'), title: S('Thriftiest: ', 'ประหยัดสุด: ') + mn(lo), big: baht(Math.round(byM[lo])),
+      lines: [S('Heaviest: ', 'หนักสุด: ') + mn(hi) + ' · ' + baht(Math.round(byM[hi])), S('Average ', 'เฉลี่ยเดือนละ ') + baht(Math.round(total / ms.length)) + S(' a month', '')] });
+  }
+  const byDay = {};
+  exp.forEach(t => { byDay[t.date] = (byDay[t.date] || 0) + t.amount; });
+  const topDay = Object.keys(byDay).sort((a, b) => byDay[b] - byDay[a])[0];
+  if (topDay) pages.push({ color: 'amber', mood: 'wonder', small: S('Your biggest day', 'วันที่ใช้เยอะที่สุดของปี'), title: F_FULL.format(parseYmd(topDay)), big: baht(Math.round(byDay[topDay])),
+    sub: S('Hope it was worth it!', 'หวังว่าจะคุ้มนะ!') });
+  const gs = goalsList().map(g => Object.assign({ name: g.name || 'Goal' }, goalInfo(g))).filter(g => g.target > 0);
+  if (gs.length) {
+    const done = gs.filter(g => g.done).length;
+    pages.push({ color: 'pink', mood: done ? 'sparkle' : 'smile', small: S('Savings goals', 'เป้าหมายออม'), title: done ? S('Goals reached', 'ทำสำเร็จแล้ว') : Math.max(...gs.map(g => g.pct)) >= 0.25 ? S('On the way', 'กำลังไปได้สวย') : S('Every baht counts', 'ค่อยๆ เก็บไปนะ'), big: done ? done + ' / ' + gs.length : Math.round(Math.max(...gs.map(g => g.pct)) * 100) + '%',
+      lines: gs.slice().sort((a, b) => b.pct - a.pct).slice(0, 3).map(g => (g.done ? '✓ ' : '') + g.name + ' · ' + Math.round(g.pct * 100) + '%') });
+  }
+  const lines = [S('Wrote down ', 'จดไป ') + all.length.toLocaleString() + S(' entries', ' รายการ')];
+  if (cats.length) lines.push(S('Top: ', 'จ่ายมากสุด: ') + T(cats[0]));
+  if (topMer && byMer[topMer].n >= 3) lines.push(S('Favourite: ', 'ร้านคู่ใจ: ') + topMer);
+  if (inc) lines.push(saved >= 0 ? S('Kept ', 'เก็บได้ ') + baht(saved) : S('Over income by ', 'ใช้เกินรายรับ ') + baht(-saved));
+  lines.push(S('Happy ' + (y + 1) + '! 🎉', 'สวัสดีปีใหม่ ' + (y + 1) + ' 🎉'));
+  pages.push({ color: 'plain', mood: 'sparkle', small: 'Lemoney', title: S(y + ' in short', 'สรุปปี ' + y), lines, share: true });
+  return { key: String(y), month: String(y), pages, shareTitle: S('Share', 'แชร์'), doneTitle: S('Done', 'เสร็จ') };
+}
+const yearRecapYear = () => { const d = new Date(); return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); };
+const inYearRecapWindow = () => { const d = new Date(); return d.getMonth() === 0 || (d.getMonth() === 11 && d.getDate() >= 15); };
+function openYearRecap(y, auto) {
+  const h = chromeH(); if (!NATIVE || !h) return false;
+  const r = yearRecapData(y);
+  if (!r) { if (!auto) toast(curLang() === 'th' ? 'ปีนี้ยังมีรายการน้อยเกินไป' : 'Not enough entries this year yet'); return false; }
+  LS.set('yrecapSeen', r.key);
+  h.postMessage({ recap: r });
+  return true;
+}
 function maybeRecap() {
+  if (NATIVE && !setupActive() && $('#lock').hidden && inYearRecapWindow() && LS.get('yrecapSeen', '') !== String(yearRecapYear()) && openYearRecap(yearRecapYear(), true)) return;
   if (!NATIVE || setupActive() || !$('#lock').hidden) return;
   const [y, m] = lastMonthYM(), key = ymd(new Date(y, m, 1)).slice(0, 7);
   if (LS.get('recapSeen', '') === key) return;
@@ -4832,6 +5074,7 @@ function setupStart() {
 }
 function setupFinish() {
   setup = null; LS.set('setupState', null);
+  setTimeout(missionStart, 0);   // a new account: Lemon's missions on Home
   settings = Object.assign({}, settings, { setupDone: true });   // saved in the account, so another device does not ask again
   saveSettingsLocal();
   queue = queue.filter(o => o.op !== 'saveSettings');
@@ -5243,6 +5486,8 @@ function screenAction(kind, v) {
     else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
+    else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
+    else if (ui.page === 'summary' && v === 'excsv') { const p = periodOf(ui.range, ui.anchor); exportReadable(p.s, p.e, ui.range === 'year' ? String(p.y) : p.s + '_' + p.e); }
     else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
     else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); else if (String(v).startsWith('g:')) openGroup(String(v).slice(2)); }
@@ -5272,7 +5517,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'subs') { if (String(v).startsWith('pc:')) payCard(String(v).slice(3)); else if (v === 'addplan') { ui.billTab = 'card'; openSub(''); } else payTap(v); }
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
-    else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); }
+    else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); else if (v === 'mis') { missionStart(); if (window.WEBUI && window.WEBUI.home) window.WEBUI.home(); } }
     else if (ui.page === 'person' && v === 'offset') offsetPerson(ui.person);
     else if (ui.page === 'person' && v === 'plink') linkPersonToFriend(ui.person);
     else if (ui.page === 'person' && v === 'fpayall') { const p = peopleStat().find(x => x.key === ui.person); if (p && p.fuid) openFriendPay(p.fuid, p.bal, ''); }
@@ -5291,6 +5536,7 @@ function screenAction(kind, v) {
       else if (v === 'delacct') acctDelete();
       else if (v === 'syncnow') sync(true);
       else if (v === 'ex-tx') exportEntries();
+      else if (v === 'ex-read') { const k = ui.exRange || 'all', b = exrBounds(k); exportReadable(b.s, b.e, k === 'all' ? 'all-' + stamp() : b.s.slice(0, k === 'year' ? 4 : 7)); }
       else if (v === 'ex-debts') exportDebts();
       else if (v === 'ex-pdf') exportReport(false);
       else if (v === 'ex-pdf-prev') exportReport(true);
@@ -5323,14 +5569,16 @@ function screenAction(kind, v) {
   else if (kind === 'chip') {
     if (o.id === 'ppacc') { setProfile({ ppAcc: String(o.v) }); render(); }
     else if (o.id === 'outfit' && ['auto', 'none', 'santa', 'party', 'scarf', 'beanie', 'headphones'].includes(o.v)) { cfg.outfit = o.v; saveCfg(); refreshScreen(); }
+    else if (o.id === 'dailyh') setDailyHour(Number(o.v));
     else if (o.id === 'skin' && SKINS[o.v]) { cfg.skin = o.v; saveCfg(); applyTheme(); colorCache.key = ''; refreshScreen(); }
   }
   else if (kind === 'seg') {
     if (o.id === 'btab') { ui.billTab = ['bill', 'sub', 'card', 'income'].includes(o.v) ? o.v : 'all'; render(); }
     else if (o.id === 'amode') { acct.mode = o.v === 'up' ? 'up' : 'in'; acct.msg = ''; }
     else if (o.id === 'dview') { ui.debtView = o.v === 'item' ? 'item' : 'person'; render(); }
-    else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; render(); }
+    else if (o.id === 'sumview') { ui.sumView = o.v === 'balance' ? 'balance' : o.v === 'goals' ? 'goals' : 'summary'; ui.budEdit = false; if (ui.sumView === 'balance') missionDone('balance'); render(); }
     else if (o.id === 'range') { ui.range = o.v; ui.budEdit = false; renderSummary(); }
+    else if (o.id === 'exr') { ui.exRange = EXR[o.v] ? o.v : 'all'; render(); }
     else if (o.id === 'cmp') { ui.cmpMode = o.v === 'full' ? 'full' : 'same'; render(); }
     else if (o.id === 'topm') { ui.topMode = ['count', 'big'].includes(o.v) ? o.v : 'total'; render(); }
     else if (o.id === 'lang') { cfg.lang = o.v; saveCfg(); document.documentElement.lang = curLang(); screenNonce++; markSettingsSegs(); render(); scheduleReminders(); }
@@ -5376,6 +5624,7 @@ function screenAction(kind, v) {
     if (o.id === 'haptics') { cfg.haptics = !!o.on; saveCfg(); refreshScreen(); }
     else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') setNotify(!!o.on).then(refreshScreen);
+    else if (o.id === 'daily') setDaily(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
     else if (String(o.id).startsWith('broll:')) {      // Set budget › Carry over: kept as a draft until "Done"
@@ -6908,7 +7157,7 @@ function render() {
   else if (ui.page === 'home' || ui.page === 'import') { /* iPhone: drawn natively from homeModel() / meowModel() */ }
   else if (ui.page === 'recent') renderRecent();
   else if (ui.page === 'subs') renderSubs();
-  else if (ui.page === 'balance') renderBalance();
+  else if (ui.page === 'balance') { renderBalance(); missionDone('balance'); }
   else if (ui.page === 'debts') renderDebtsWeb();
   else if (ui.page === 'goal') { if (!goalById(ui.goal)) { showPage('summary'); return; } }
   else if (ui.page === 'txn') { if (!txById(ui.txn)) { showPage(ui.txnFrom && ui.txnFrom !== 'txn' ? ui.txnFrom : 'recent'); return; } }
@@ -6918,6 +7167,7 @@ function render() {
   else renderSummary();
   renderDue();
   if (!hasBackend()) setSync('unset');
+  if (settings.mis && settings.mis.on) missionSweep();
   pushChrome();
 }
 
