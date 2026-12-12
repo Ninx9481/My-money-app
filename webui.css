@@ -2166,7 +2166,7 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 @media (min-width: 900px) {
   /* frame: one content width for every page, the page title a little smaller */
   #webui .w-main > * { max-width: 860px; }
-  #webui.has-rail .w-main > *, #webui .w-main:is([data-view="settings"], [data-page="recent"], [data-page="profile"]) > * { max-width: 1120px; }
+  #webui.has-rail .w-main > *, #webui .w-main[data-page="recent"] > * { max-width: 1120px; }
   #webui .w-ph { padding: 30px 40px 6px; }
   #webui .w-ph h1 { font-size: 30px; }
   #webui .w-main { padding: 16px 40px 72px; }
@@ -2247,27 +2247,17 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
   #webui .w-main[data-page="recent"] .w-list > .w-sec.mini:not(:has(.w-sec-h .act)) .w-group { padding-top: 4px; }
   #webui .w-main[data-page="recent"] .w-list > .w-search { max-width: 560px; }
 
-  /* Settings and Profile: the section cards in two columns */
-  #webui .w-main[data-view="settings"] > .w-list { display: block; columns: 2 330px; column-gap: 16px; }
-  #webui .w-main[data-view="settings"] > .w-list > * { break-inside: avoid; margin: 0 0 16px; display: block; }
-  #webui .w-main[data-view="settings"] > .w-list > .w-sec:has(> .w-sec-h + .w-group .w-seg) { display: block; }
-  #webui .w-prof { max-width: 1120px; margin: 0; padding: 0 0 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; align-items: start; }
-  #webui .w-prof > * { margin: 0 !important; }
-  #webui .w-prof > .w-avatar { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 18px; row-gap: 4px; align-items: center; text-align: left;
-    background: var(--card); border-radius: 18px; padding: 18px 20px; box-shadow: 0 0 0 1px var(--line); height: 100%; box-sizing: border-box; }
+  /* Profile: one column; the photo, name and email in a row at the top */
+  #webui .w-prof { max-width: 860px; margin: 0; padding: 0 0 72px; gap: 12px; }
+  #webui .w-prof > .w-avatar { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 18px; row-gap: 4px; align-items: center; text-align: left;
+    background: var(--card); border-radius: 18px; padding: 18px 20px; box-shadow: 0 0 0 1px var(--line); }
   #webui .w-prof > .w-avatar .w-av-hold { grid-column: 1; grid-row: 1 / -1; }
-  #webui .w-prof > .w-avatar .nm { grid-column: 2; grid-row: 2; display: inline-flex; align-items: center; gap: 6px; justify-content: flex-start; padding: 0; font-size: 22px; }
+  #webui .w-prof > .w-avatar .nm { grid-column: 2; grid-row: 1; align-self: end; display: inline-flex; align-items: center; gap: 6px; justify-content: flex-start; padding: 0; font-size: 22px; }
   #webui .w-prof > .w-avatar .nm .w-pen { position: static; transform: none; margin: 0; }
-  #webui .w-prof > .w-avatar .sb { grid-column: 2; grid-row: 3; text-align: left; }
+  #webui .w-prof > .w-avatar .sb { grid-column: 2; grid-row: 2; align-self: start; text-align: left; }
   #webui .w-prof > .w-avatar .w-av-big { width: 76px; height: 76px; font-size: 32px; }
-  #webui .w-prof > .w-pstats { grid-column: 2; grid-row: 1; height: 100%; }
-  #webui .w-prof > .w-pstats > div { justify-content: center; padding: 16px 18px; }
-  #webui .w-prof > .w-pstats b { font-size: 26px; }
-  #webui .w-prof > :nth-child(3) { grid-column: 1; grid-row: 2; margin-top: 10px !important; }
-  #webui .w-prof > :nth-child(4) { grid-column: 1; grid-row: 3; }
-  #webui .w-prof > :nth-child(5) { grid-column: 2; grid-row: 2; margin-top: 10px !important; }
-  #webui .w-prof > :nth-child(6) { grid-column: 2; grid-row: 3; }
-  #webui .w-prof > .w-pout { grid-column: 1 / -1; justify-self: start; width: auto; padding-left: 28px; padding-right: 28px; }
+  #webui .w-prof > .w-sec-h { margin: 8px 0 -4px; }
+  #webui .w-prof > .w-pout { align-self: flex-start; width: auto; padding-left: 28px; padding-right: 28px; }
   #webui .w-tcard { border-radius: 18px; padding: 4px 8px; }
   #webui .w-trow { border-radius: 12px; padding-left: 8px; padding-right: 8px; }
   #webui .w-trow:hover { background: color-mix(in srgb, var(--card) 88%, var(--text) 5%); }

@@ -449,7 +449,6 @@
     const pageChanged = m.page !== lastPage;
     const view = onHome ? 'home' : (m.page === 'settings' && m.screen && /^settings:./.test(m.screen.page || '')) ? m.screen.page : (m.page || ''), viewChanged = view !== lastView;   // Settings' own pages slide too   // Home and Add share app.js's 'entry' page
     const trans = viewChanged ? snapOld(lastView, view) : null;
-    main.dataset.view = view;   // desktop CSS lays some sub-pages out differently (Settings' list in two columns, its sub-pages in one)
     if (onHome) {
       // redraw only when what Home shows has changed, so taps are never lost to a re-render
       const D = typeof window.LMDATA === 'function' ? window.LMDATA() : null;
