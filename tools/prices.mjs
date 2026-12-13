@@ -31,6 +31,9 @@ async function quote(sym) {
 // pass, so it is read from two services that publish that same price: Hua Seng Heng's price feed (its REF row is the
 // association's price) and a community JSON service as the fallback. The two have always agreed.
 async function goldPrice() {
+  if (process.env.SEED) for (const u of ['https://query1.finance.yahoo.com/v8/finance/chart/PTT.BK?range=5d&interval=1d', 'https://query2.finance.yahoo.com/v7/finance/quote?symbols=PTT.BK,KBANK.BK', 'https://www.set.or.th/api/set/stock/PTT/info', 'https://www.finnomena.com/fn3/api/fund/nav/q?fund=K-INDIA&range=1M', 'https://www.finnomena.com/fn3/api/fund/public/filter/overview', 'https://www.finnomena.com/fn3/api/fund/v2/public/funds/K-INDIA', 'https://api.sec.or.th/FundFactsheet/fund/amc', 'https://api.sec.or.th/FundDailyInfo/M0001_2539/dailynav/2026-12-11']) {
+    try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } }); console.log('probe', u, r.status, (await r.text()).slice(0, 700)); } catch (e) { console.log('probe', u, 'failed', e.message); }
+  }
   try {
     const rows = await (await fetch('https://apicheckprice.huasengheng.com/api/values/getprice/', { headers: { Accept: 'application/json' } })).json();
     const row = t => (Array.isArray(rows) ? rows : []).find(r => r && r.GoldType === t) || {};
