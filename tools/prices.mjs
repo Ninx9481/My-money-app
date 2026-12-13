@@ -27,25 +27,23 @@ async function quote(sym) {
   return r.json();   // { c: current, pc: previous close, t: unix time } — c is 0 for an unknown symbol
 }
 
-// Thai gold, from the Gold Traders Association page; a community JSON service as a fallback
+// Thai gold: the Gold Traders Association's price (96.5%). Its own site sits behind a Cloudflare bot check that a script cannot
+// pass, so it is read from two services that publish that same price: Hua Seng Heng's price feed (its REF row is the
+// association's price) and a community JSON service as the fallback. The two have always agreed.
 async function goldPrice() {
-  if (process.env.SEED) for (const u of ['https://apicheckprice.huasengheng.com/api/values/getprice/', 'https://api.chnwt.dev/thai-gold-api/latest', 'https://www.goldtraders.or.th/UpdatePriceList.aspx']) {
-    try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } }); console.log('probe', u, r.status, (await r.text()).slice(0, 1500)); } catch (e) { console.log('probe', u, 'failed', e.message); }
-  }
   try {
-    const html = await (await fetch('https://www.goldtraders.or.th/', { headers: { 'User-Agent': 'Mozilla/5.0' } })).text();
-    const pick = id => { const m = html.match(new RegExp('id="[^"]*' + id + '"[^>]*>([\\d,\\.]+)<')); return m ? num(m[1]) : 0; };
-    const g = { bar: { buy: pick('lblBLBuy'), sell: pick('lblBLSell') }, orn: { buy: pick('lblOMBuy'), sell: pick('lblOMSell') } };
-    if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'goldtraders.or.th' });
-    console.log('gold: goldtraders page had no prices', html.length, (html.match(/<title>[^<]*/) || [''])[0]);
-    if (process.env.SEED) { const i = html.search(/BLBuy|ทองคำแท่ง|Gold ?Bar/i); console.log('gold: around', i, JSON.stringify(html.slice(Math.max(0, i - 1500), i + 2500))); }
-  } catch (e) { console.log('gold: goldtraders failed', e.message); }
+    const rows = await (await fetch('https://apicheckprice.huasengheng.com/api/values/getprice/', { headers: { Accept: 'application/json' } })).json();
+    const row = t => (Array.isArray(rows) ? rows : []).find(r => r && r.GoldType === t) || {};
+    const bar = row('REF'), orn = row('JEWEL');
+    const g = { bar: { buy: num(bar.Buy), sell: num(bar.Sell) }, orn: { buy: num(orn.Buy), sell: num(orn.Sell) } };
+    if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'huasengheng (association price)', upd: String(bar.TimeUpdate || '') });
+    console.log('gold: huasengheng had no prices');
+  } catch (e) { console.log('gold: huasengheng failed', e.message); }
   try {
     const j = await (await fetch('https://api.chnwt.dev/thai-gold-api/latest')).json();
     const p = j && j.response && j.response.price;
-    console.log('gold: fallback says', JSON.stringify(j && j.response && { date: j.response.date, update_time: j.response.update_time }));
     const g = { bar: { buy: num(p.gold_bar.buy), sell: num(p.gold_bar.sell) }, orn: { buy: num(p.gold.buy), sell: num(p.gold.sell) } };
-    if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'api.chnwt.dev' });
+    if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'api.chnwt.dev', upd: String(j.response.update_date || '') });
   } catch (e) { console.log('gold: fallback failed', e.message); }
   return null;
 }
@@ -74,7 +72,7 @@ for (const sym of syms) {
 console.log('stocks priced:', ok, 'unknown removed:', gone);
 
 const g = await goldPrice();
-if (g) { out.gold = Object.assign(g, { t: ymd(new Date()) }); console.log('gold bar buy', g.bar.buy, 'ornament buy', g.orn.buy, 'from', g.src); }
+if (g) { out.gold = Object.assign(g, { t: ymd(new Date()) }); console.log('gold bar buy', g.bar.buy, 'ornament buy', g.orn.buy, 'from', g.src, g.upd); }
 else console.log('gold: no price this time, keeping the last one');
 
 if (DRY) console.log(JSON.stringify(out, null, 1));
