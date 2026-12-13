@@ -3458,7 +3458,7 @@ function entryState() {
     ...(ui.page === 'entry' ? todayModel() : {}),
     quick: ui.page === 'entry' ? quickEntries() : [],
     receipt: !!entryReceipt, setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
-    colors, accent: colors[ui.mode], smart: !!ui.smart
+    colors, accent: colors[ui.mode], smart: !!ui.smart, ai: !!qkAiModel
   };
 }
 function fxModel() {
@@ -6948,7 +6948,7 @@ let qkAiModel = null, qkAiLoading = false, qkPm = null;
 function qkAiLoad() {   // the shared model (catai-model.json, ~90 KB sent) is fetched once and kept by the service worker
   if (qkAiModel || qkAiLoading || !window.CatAI) return;
   qkAiLoading = true;
-  fetch('catai-model.json').then(r => r.ok ? r.json() : null).then(m => { qkAiModel = m; if (m && ui.page === 'entry' && ui.smart) renderEntry(); }).catch(() => {}).finally(() => { qkAiLoading = false; });
+  fetch('catai-model.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(m => { qkAiModel = m; if (m && ui.page === 'entry' && ui.smart) renderEntry(); }).catch(() => {}).finally(() => { qkAiLoading = false; });
 }
 // the model's classes -> this user's own list names
 const QK_AI_EXP = { e_food: 'food', e_drink: 'drink', e_grocery: 'grocery', e_home: 'home', e_bills: 'bills', e_shop: 'shop', e_health: 'health', e_fun: 'fun', e_gift: 'gift', e_edu: 'edu', e_pet: 'pet' };
