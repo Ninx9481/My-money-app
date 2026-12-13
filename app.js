@@ -404,7 +404,16 @@ function cardStatus(c) {
   const used = cardUsed(c), usedTx = cardUsed(c, false), limit = Number(c.limit) || 0, k = cardKey(c), cs = lastCut ? ymd(lastCut) : '';
   const fresh = lastCut ? tx.filter(t => t.type !== 'transfer' && t.type !== 'income' && t.account === k && t.date > cs).reduce((a, t) => a + t.amount, 0) : 0;
   const billed = Math.max(0, Math.round((usedTx - fresh) * 100) / 100), owedNow = Math.max(0, usedTx);
-  return { used, owedNow, limit, avail: Math.round((limit - used) * 100) / 100, fresh: Math.round(fresh * 100) / 100, billed, lastCut, due, dueIn: due ? Math.round((due - today) / 86400000) : null };
+  return { used, owedNow, limit, avail: Math.round((limit - used) * 100) / 100, fresh: Math.round(fresh * 100) / 100, billed, min: cardMin(c, billed), lastCut, due, dueIn: due ? Math.round((due - today) / 86400000) : null };
+}
+/* The least the bank accepts on a statement: a share of it (the Bank of Thailand's rule is 8% until the end of 2028, normally 10%),
+   but not less than the card's floor (often ฿300–1,000), and never more than the bill itself. Both can be changed per card. */
+const CARD_MIN_PCT = 8;
+const cardMinPct = c => { const p = Number(c.minPct); return p > 0 && p <= 100 ? p : CARD_MIN_PCT; };
+function cardMin(c, billed) {
+  if (!(billed > 0)) return 0;
+  const m = Math.max(Math.ceil(billed * cardMinPct(c) / 100), Number(c.minAmt) || 0);
+  return Math.min(Math.round(billed * 100) / 100, m);
 }
 // Starred items (Settings › list › ★) are the only chips the Add page shows until the chevron is tapped.
 const favOf = key => ((settings.fav && settings.fav[key]) || []);
@@ -2504,6 +2513,7 @@ async function scheduleReminders() {
     const now = Date.now();
     summaryNotifs(now).forEach(n => out.push(n));
     remNotifs(now).forEach(n => out.push(n));
+    if (cfg.notify) cardDueNotifs(now).forEach(n => out.push(n));
     if (cfg.notify) subsList().forEach(x => {
       if (x.remind < 0 || isInc(x) || onCard(x)) return;      // the Add page asks about income on the day; installments on a card are paid with the card's bill
       let d = parseYmd(x.next);
@@ -2524,6 +2534,38 @@ async function scheduleReminders() {
     const list = out.slice(0, 60).map((n, i) => ({ id: i + 1, title: n.title, body: n.body, schedule: n.schedule }));   // iOS keeps at most 64 pending
     if (list.length) await nat('LocalNotifications', 'schedule', { notifications: list });
   } catch (e) { /* ignore */ }
+}
+
+/* A credit card's statement: 3 days before its due day and on the day, at 9:00. The amount is the statement as it stands now. */
+const CARD_REM = [3, 0];
+function cardDueNotifs(now) {
+  const th = curLang() === 'th', out = [];
+  cardsList().forEach(c => {
+    const st = cardStatus(c); if (!(st.billed > 0) || !st.due) return;
+    CARD_REM.forEach(r => {
+      const fire = new Date(st.due.getFullYear(), st.due.getMonth(), st.due.getDate() - r, 9, 0, 0);
+      if (fire.getTime() <= now + 60000) return;
+      const when = th ? (r === 0 ? 'ครบกำหนดวันนี้นะ' : 'ครบกำหนดในอีก ' + r + ' วันนะ') : (r === 0 ? 'is due today!' : 'is due in ' + r + ' days!');
+      const min = st.min > 0 && st.min < st.billed ? (th ? ' · ขั้นต่ำ ' : ' · minimum ') + baht(st.min) : '';
+      out.push({ title: (th ? 'บัตร ' : '') + c.name + (th ? ' ' : ' card ') + when, body: baht(st.billed) + min, schedule: { at: fire, allowWhileIdle: true }, at: fire.getTime() });
+    });
+  });
+  return out;
+}
+/* The days the web's bill reminder fires (Web Push from .github/workflows/remind.yml, at 9:00 on each of these days). Only the
+   dates go to the server, a date twice for two bills that day: no names, amounts or accounts. The notification just says how many
+   bills are coming up, and tapping it opens Bills. Same rules as the iPhone's: each bill's own "Remind me", cards 3 days before. */
+function billDates() {
+  const out = [], today = todayStr(), end = ymd(new Date(Date.now() + 62 * 864e5));
+  const add = d => { const k = ymd(d); if (k >= today && k <= end) out.push(k); };
+  subsList().forEach(x => {
+    if (x.remind < 0 || isInc(x) || onCard(x)) return;
+    let d = parseYmd(x.next);
+    const step = x.cycle === 'year' ? 12 : 1, count = isCard(x) ? x.plan.length : 3;
+    for (let k = 0; k < count; k++) { add(new Date(d.getFullYear(), d.getMonth(), d.getDate() - x.remind)); d = addMonthsDom(d, step, x.dom || parseYmd(x.next).getDate()); }
+  });
+  cardsList().forEach(c => { const st = cardStatus(c); if (st.billed > 0 && st.due) CARD_REM.forEach(r => add(new Date(st.due.getFullYear(), st.due.getMonth(), st.due.getDate() - r))); });
+  return out.sort().slice(0, 40);
 }
 
 /* ---- weekly / monthly summary reminders. They are scheduled ahead of time, so they carry no numbers: tapping one opens the app, where the summary is calculated live. ---- */
@@ -2663,10 +2705,17 @@ async function remVapid() {
 const b64u = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
 async function remDoc() { if (!fbUser) return null; const d = await fsRest('GET', 'rem/' + fbUser.uid); return d ? fsPlain(d) : {}; }
 async function remPatch(o) {
-  const q = Object.keys(o).map(k => 'updateMask.fieldPaths=' + k).join('&');
-  await fsRest('PATCH', 'rem/' + fbUser.uid + '?' + q, { fields: fsFields(o) });
+  const put = x => fsRest('PATCH', 'rem/' + fbUser.uid + '?' + Object.keys(x).map(k => 'updateMask.fieldPaths=' + k).join('&'), { fields: fsFields(x) });
+  try { await put(o); }
+  catch (e) {
+    // Firestore rules from before bill reminders refuse b and dy: keep the daily reminder working (when it is on) until they are updated
+    if (!('b' in o || 'dy' in o) || o.dy === false) throw e;
+    const x = Object.assign({}, o); delete x.b; delete x.dy; await put(x);
+  }
 }
-const remBase = () => ({ h: remHour(), tz: new Date().getTimezoneOffset(), lang: curLang(), last: LS.get('remLast', '') || (wroteToday() ? todayStr() : '') });
+// dy: the daily reminder is on (a browser can be signed up for bill reminders alone). b: the bill reminder days, see billDates
+const remBase = () => ({ h: remHour(), tz: new Date().getTimezoneOffset(), lang: curLang(), last: LS.get('remLast', '') || (wroteToday() ? todayStr() : ''),
+  dy: !!cfg.daily, b: cfg.notify ? billDates() : [] });
 // this browser's push address: added when the reminder is turned on, removed when it is turned off
 async function remWebSub(on) {
   if (!webPushable() || !fbUser) return 'none';
@@ -2696,11 +2745,35 @@ async function setDaily(on) {
   cfg.daily = !!on; saveCfg(); render();
   if (IOS) { scheduleReminders(); if (on) toast(th ? 'จะเตือนทุกวันตอน ' + remHour() + ':00 ถ้ายังไม่ได้จด' : 'A reminder at ' + remHour() + ':00 on days with nothing written down'); return; }
   let r = 'none';
-  try { r = await remWebSub(!!on); } catch (e) { r = 'err'; }
+  try { r = await remWebSub(!!(cfg.daily || cfg.notify)); } catch (e) { r = 'err'; }
   if (!on) return;
   if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน ' + remHour() + ':00 ถ้าวันนั้นยังไม่ได้จด' : 'On: a reminder at ' + remHour() + ':00 on days with nothing written down');
   else if (r === 'denied') toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.');
   else toast(th ? 'ตอนนี้จะเตือนตอนเปิดแอป ถ้าเลย ' + remHour() + ':00 แล้วยังไม่ได้จด' : 'For now you will be reminded in the app after ' + remHour() + ':00');
+}
+// bill reminders on the web: the same browser push as the daily reminder, at 9:00 on the days billDates gives
+async function setBillsWeb(on) {
+  const th = curLang() === 'th';
+  if (on && !fbUser) { toast(th ? 'เข้าสู่ระบบก่อน เพื่อให้แจ้งเตือนบิลได้' : 'Sign in first, so bill reminders can reach you'); return; }
+  cfg.notify = !!on; saveCfg(); render();
+  let r = 'none';
+  try { r = await remWebSub(!!(cfg.daily || cfg.notify)); } catch (e) { r = 'err'; }
+  LS.set('remB', '');
+  if (!on) return;
+  if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน 9:00 ก่อนบิลครบกำหนด' : 'On: a reminder at 9:00 before a bill is due');
+  else if (r === 'denied') { cfg.notify = false; saveCfg(); render(); toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.'); }
+  else { cfg.notify = false; saveCfg(); render(); toast(th ? 'เบราว์เซอร์นี้ส่งแจ้งเตือนไม่ได้' : 'This browser can’t show reminders'); }
+}
+// bills, cards or the date changed: send the new reminder days (only when they differ from what was sent last)
+let remBT = 0;
+function remBillsSync() {
+  clearTimeout(remBT);
+  remBT = setTimeout(() => {
+    if (IOS || !fbUser || !settings.remPush || !cfg.notify) return;
+    const b = billDates(), sig = b.join(',');
+    if (LS.get('remB', '') === sig) return;
+    remPatch({ b, dy: !!cfg.daily }).then(() => LS.set('remB', sig)).catch(() => {});
+  }, 4000);
 }
 async function setDailyHour(h) {
   if (!REM_HOURS.includes(h)) return;
@@ -2738,9 +2811,10 @@ function remNudge() {
 }
 setTimeout(remNudge, 5000);
 document.addEventListener('visibilitychange', () => setTimeout(remNudge, 1200));
-// opened from a reminder: go straight to Add
-if (/[?&]go=entry\b/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage('entry'); render(); } }, 600); }
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.go === 'entry' && !setupActive()) { showPage('entry'); render(); } });
+// opened from a reminder: go straight to Add (the daily one) or to Bills (a bill reminder)
+const remGo = { entry: 'entry', subs: 'subs' };
+{ const m = /[?&]go=(entry|subs)\b/.exec(location.search); if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage(remGo[m[1]]); render(); } }, 600); } }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const g = ev.data && remGo[ev.data.go]; if (g && !setupActive()) { showPage(g); render(); } });
 
 /* ================= subscriptions ================= */
 const subsList = () => Array.isArray(settings.subs) ? settings.subs : [];
@@ -2899,8 +2973,8 @@ function saveCards(arr) {
 let cf = null;
 function openCardForm(id) {
   const c = id ? cardsList().find(x => x.id === id) : null;
-  cf = c ? { id, name: c.name, limit: String(c.limit || ''), cutoff: c.cutoff ? String(c.cutoff) : '', due: c.due ? String(c.due) : '', open: c.open ? String(c.open) : '' }
-         : { id: '', name: '', limit: '', cutoff: '', due: '', open: '' };
+  cf = c ? { id, name: c.name, limit: String(c.limit || ''), cutoff: c.cutoff ? String(c.cutoff) : '', due: c.due ? String(c.due) : '', open: c.open ? String(c.open) : '', minPct: c.minPct ? String(c.minPct) : '', minAmt: c.minAmt ? String(c.minAmt) : '' }
+         : { id: '', name: '', limit: '', cutoff: '', due: '', open: '', minPct: '', minAmt: '' };
   formSession++; pushChrome();
 }
 function cardForm() {
@@ -2910,6 +2984,8 @@ function cardForm() {
     { header: { title: 'Credit limit' }, rows: [{ type: 'field', id: 'climit', big: true, kbd: 'decimal', value: cf.limit, placeholder: '0.00' }] },
     { header: { title: 'Statement cut-off day' }, footer: 'The day of the month your statement closes (1–31). Optional.', rows: [{ type: 'field', id: 'ccut', kbd: 'number', value: cf.cutoff, placeholder: EG('25') }] },
     { header: { title: 'Payment due day' }, footer: 'The day of the month you must pay by (1–31). Optional. You get a reminder before it.', rows: [{ type: 'field', id: 'cdue', kbd: 'number', value: cf.due, placeholder: EG('10') }] },
+    { header: { title: 'Minimum payment (%)' }, footer: 'The share of the statement you must pay at least. Empty uses 8%, the Bank of Thailand’s rate until the end of 2028.', rows: [{ type: 'field', id: 'cminp', kbd: 'decimal', value: cf.minPct, placeholder: '8' }] },
+    { header: { title: 'Minimum payment at least' }, footer: 'Some banks never ask for less than a fixed amount, such as ฿300 or ฿1,000. Optional.', rows: [{ type: 'field', id: 'cmina', kbd: 'decimal', value: cf.minAmt, placeholder: EG('300') }] },
     { header: { title: 'Used so far' }, footer: 'What you already owe on this card before your first entry here. Optional.', rows: [{ type: 'field', id: 'copen', kbd: 'decimal', value: cf.open, placeholder: '0.00' }] }
   ];
   if (cf.id) secs.push({ rows: [{ type: 'button', id: 'cdel', title: 'Delete this card', style: 'danger' }] });
@@ -2924,6 +3000,7 @@ function cfAction(kind, v) {
     if (o.id === 'cname') cf.name = String(o.v); else if (o.id === 'climit') cf.limit = numOnly(String(o.v));
     else if (o.id === 'ccut') cf.cutoff = String(o.v).replace(/\D/g, '').slice(0, 2); else if (o.id === 'cdue') cf.due = String(o.v).replace(/\D/g, '').slice(0, 2);
     else if (o.id === 'copen') cf.open = numOnly(String(o.v));
+    else if (o.id === 'cminp') cf.minPct = numOnly(String(o.v)).slice(0, 5); else if (o.id === 'cmina') cf.minAmt = numOnly(String(o.v));
   } else if (kind === 'button') { if (v === 'cdel') deleteCard(); }
 }
 async function deleteCard() {
@@ -2935,6 +3012,9 @@ async function deleteCard() {
 function cardSheetAction() {
   if (!cfComplete()) { if (cf && cf.name.trim() && cfNameTaken()) toast('Already in the list'); cf = null; pushChrome(); return; }
   const c = { id: cf.id || uid(), name: cf.name.trim(), limit: parseAmount(cf.limit), cutoff: cfDay(cf.cutoff), due: cfDay(cf.due), open: parseAmount(cf.open) };
+  const mp = parseFloat(cf.minPct), ma = parseAmount(cf.minAmt);
+  if (mp > 0 && mp <= 100 && mp !== CARD_MIN_PCT) c.minPct = mp;
+  if (ma > 0) c.minAmt = ma;
   saveCards(cf.id ? cardsList().map(x => x.id === c.id ? c : x) : cardsList().concat([c]));
   cf = null; render(); toast('Saved'); sync();
 }
@@ -2943,16 +3023,18 @@ async function showCardDetail(id) {
   const st = cardStatus(c), lines = [];
   lines.push('Used  ' + baht(st.used), 'Limit  ' + baht(st.limit), 'Available  ' + baht(st.avail));
   if (st.lastCut) lines.push('Statement balance  ' + baht(st.billed), 'New since ' + F_DM.format(st.lastCut) + '  ' + baht(st.fresh));
+  if (st.min > 0) lines.push('Minimum payment  ' + baht(st.min));
   if (st.due) lines.push('Payment due  ' + F_FULL.format(st.due) + ' (' + dueText(st.dueIn, ymd(st.due)).toLowerCase() + ')');
-  const r = await askAlert(c.name, lines.join('\n'), [{ id: 'pay', title: 'Pay this card', style: 'default' }, { id: 'edit', title: 'Edit', style: 'default' }, { id: 'close', title: 'Close', style: 'cancel' }]);
-  if (r === 'edit') openCardForm(id); else if (r === 'pay') payCard(id);
+  const minToo = st.min > 0 && st.min < st.billed;
+  const r = await askAlert(c.name, lines.join('\n'), [{ id: 'pay', title: minToo ? 'Pay in full' : 'Pay this card', style: 'default' }].concat(minToo ? [{ id: 'min', title: 'Pay the minimum', style: 'default' }] : [], [{ id: 'edit', title: 'Edit', style: 'default' }, { id: 'close', title: 'Close', style: 'cancel' }]));
+  if (r === 'edit') openCardForm(id); else if (r === 'pay') payCard(id); else if (r === 'min') payCard(id, st.min);
 }
-function payCard(id) {
+function payCard(id, only) {
   const c = cardsList().find(x => x.id === id); if (!c) return;
   const st = cardStatus(c);
   ui.mode = 'transfer'; ui.to = cardKey(c); ui.from = accountNames()[0] || CASH_KEY; if (ui.from === ui.to) ui.from = '';
   ui.category = ''; entryClear++; ui.smart = false;
-  const amt = st.billed > 0 ? st.billed : st.owedNow;
+  const amt = only > 0 ? only : st.billed > 0 ? st.billed : st.owedNow;
   entryFill = amt > 0 ? String(amt) : ''; entryNote = ''; $('#amount').value = entryFill; $('#note').value = ''; sizeAmount();
   showPage('entry'); renderEntry();
 }
@@ -3901,6 +3983,10 @@ function settingsModel(colors) {
         : (th ? 'เตือนเฉพาะวันที่ยังไม่ได้จดอะไรเลย การแจ้งเตือนไม่มียอดเงินหรือรายละเอียดรายการ' : 'Only on days with nothing written down. The notification has no amounts or details.');
       secs.push({ header: { title: th ? 'เตือนให้จด' : 'Reminder' }, footer: foot, keepFoot: true, rows: [{ type: 'switch', id: 'daily', title: th ? 'เตือนให้จดทุกวัน' : 'Remind me to write things down', on }]
         .concat(on ? [{ type: 'chips', id: 'dailyh', sel: String(remHour()), items: REM_HOURS.map(h => ({ v: String(h), n: h + ':00' })) }] : []) }); }
+    if (!IOS) { const th = curLang() === 'th';
+      secs.push({ footer: th ? 'เตือนตอน 9:00 ก่อนบิล รายการประจำ หรือบิลบัตรเครดิตครบกำหนด ตามที่ตั้ง "เตือนล่วงหน้า" ไว้ในแต่ละรายการ (บัตรเครดิตเตือน 3 วันก่อนและวันครบกำหนด) การแจ้งเตือนบอกแค่จำนวนบิล ไม่มีชื่อหรือยอดเงิน'
+          : 'At 9:00 before a bill, subscription or card statement is due, as set by each one\u2019s "Remind me" (cards: 3 days before and on the day). The notification only says how many bills; no names or amounts.', keepFoot: true,
+        rows: [{ type: 'switch', id: 'notify', title: th ? 'แจ้งเตือนบิล' : 'Bill reminders', on: !!cfg.notify }] }); }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
@@ -5248,7 +5334,7 @@ function screenModel() {
         value: (isInc(x) ? '+' : x.kind === 'bill' ? '~' : '') + baht(curAmt(x)), vk: isInc(x) ? 'income' : '', caption: dueText(d, x.next), ck: d < 0 ? 'over' : (d <= Math.max(x.remind, 0) && x.remind >= 0 ? 'soon' : ''),
         button: { id: x.id, title: isInc(x) ? 'Received' : 'Paid' } }; };
     const cardRow = k => ({ type: 'row', id: 'c:' + k.c.id, tap: true, title: k.c.name, mas: k.st.limit > 0 && k.st.used / k.st.limit >= 0.8 ? 'worried' : undefined,   // the lemon frets when 80% of the limit is used
-      sub: k.st.lastCut ? 'Bill ' + baht(k.st.billed) + ' · this cycle ' + baht(k.st.fresh) : baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
+      sub: k.st.lastCut ? 'Bill ' + baht(k.st.billed) + (k.st.min > 0 && k.st.min < k.st.billed ? ' · min ' + baht(k.st.min) : ' · this cycle ' + baht(k.st.fresh)) : baht(k.st.avail) + ' left of ' + baht(k.st.limit), value: baht(Math.max(k.st.used, 0)),
       caption: k.st.billed > 0 && k.st.due ? (k.st.dueIn < 0 ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Due ' + dueText(k.st.dueIn, ymd(k.st.due)).replace(/^Due /, '').toLowerCase()) : (k.st.used > 0 ? 'Used' : 'Nothing owed'), ck: k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn < 0 ? 'over' : (k.st.billed > 0 && k.st.dueIn !== null && k.st.dueIn <= 3 ? 'soon' : ''),
       pay: baht(k.st.billed > 0 ? k.st.billed : k.st.owedNow), payCap: k.st.billed > 0 && k.st.due ? dueText(k.st.dueIn, ymd(k.st.due)) : 'Owed now',
       button: k.st.owedNow > 0 ? { id: 'pc:' + k.c.id, title: 'Pay' } : undefined });
@@ -5627,7 +5713,7 @@ function screenAction(kind, v) {
   else if (kind === 'toggle') {
     if (o.id === 'haptics') { cfg.haptics = !!o.on; saveCfg(); refreshScreen(); }
     else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
-    else if (o.id === 'notify') setNotify(!!o.on).then(refreshScreen);
+    else if (o.id === 'notify') (IOS ? setNotify(!!o.on) : setBillsWeb(!!o.on)).then(refreshScreen);
     else if (o.id === 'daily') setDaily(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
@@ -7493,6 +7579,7 @@ function showPage(name) {
   render();
 }
 function render() {
+  remBillsSync();
   if (settingsPulled || !hasBackend()) {
     const changed = postCardPlans() | refreshAssetValues();   // both run: card installments due, and today's asset prices
     if (changed && hasBackend()) setTimeout(() => sync(), 0);
