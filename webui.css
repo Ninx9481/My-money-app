@@ -2395,11 +2395,12 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 .w-pw .b button.ghost { background: var(--chip); color: var(--text); }
 
 /* ---------- account and asset tiles: a blob of the bank's colour holds the round logo; the balance sits in the middle ---------- */
-#webui .w-tiles > .w-tile.w-btile { position: relative; display: block; overflow: hidden; height: 112px; padding: 0; border-radius: 32px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bc) 50%, transparent); text-align: left; }
+#webui .w-tiles > .w-tile.w-btile { position: relative; display: block; overflow: hidden; height: 112px; padding: 0; border-radius: 32px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bc) 30%, var(--card)); text-align: left; }
 #webui .w-tiles > .w-btile .bb { position: absolute; left: 0; top: 0; width: 96px; height: 92px; line-height: 0; }
-#webui .w-tiles > .w-btile .bb path { fill: var(--bc); }
+/* the bank's colour, softened toward the card so it sits with the rest of the app */
+#webui .w-tiles > .w-btile .bb path { fill: color-mix(in srgb, var(--bc) 42%, var(--card)); }
 /* 36px, centred 29px in from the corner: the gap to the card's rounded corner and to the blob's curved edge is the same (about 10px) */
-#webui .w-tiles > .w-btile .tav { position: absolute; left: 11px; top: 11px; width: 36px; height: 36px; margin: 0; border-radius: 50%; background: #fff !important; color: var(--bc); font-size: 16px; box-shadow: none; }
+#webui .w-tiles > .w-btile .tav { position: absolute; left: 11px; top: 11px; width: 36px; height: 36px; margin: 0; border-radius: 50%; background: #fff !important; color: color-mix(in srgb, var(--bc) 80%, #000); font-size: 16px; box-shadow: none; }
 #webui .w-tiles > .w-btile .tav svg { color: var(--bc); }
 #webui .w-tiles > .w-btile .bt { position: absolute; left: 76px; right: 12px; top: 20px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #webui .w-tiles > .w-btile .tn { font-size: 14px; font-weight: 500; color: var(--text); opacity: 1; }
