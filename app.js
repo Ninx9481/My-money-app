@@ -6889,6 +6889,30 @@ function qkMonDay(d, mo, y) {   // a day of a month; with no year, the last one 
   return ymd(dt);
 }
 const qkMonOf = g => { for (let k = 0; k < 24; k++) if (g[k]) return k % 12; return -1; };
+const QK_TH_D = { ศูนย์: 0, หนึ่ง: 1, เอ็ด: 1, สอง: 2, ยี่: 2, สาม: 3, สี่: 4, ห้า: 5, หก: 6, เจ็ด: 7, แปด: 8, เก้า: 9 }, QK_TH_U = { สิบ: 10, ร้อย: 100, พัน: 1e3, หมื่น: 1e4, แสน: 1e5, ล้าน: 1e6 };
+const QK_TH_W = '(?:' + Object.keys(QK_TH_D).concat(Object.keys(QK_TH_U)).join('|') + ')';
+const QK_TH_NUM = new RegExp(QK_TH_W + '+(?:\\s*(บาท))?', 'g');
+function qkThNum(w) {   // ห้าสิบ → 50, สองพันห้า → 2500, หนึ่งร้อยยี่สิบ → 120
+  let total = 0, sec = 0, d = null, lastU = 0;
+  const toks = w.match(new RegExp(QK_TH_W, 'g')) || [];
+  toks.forEach(t => {
+    if (t in QK_TH_D) d = QK_TH_D[t];
+    else { const u = QK_TH_U[t]; if (u === 1e6) { total = (total + sec + (d || 0)) * 1e6 || 1e6; sec = 0; } else sec += (d === null ? 1 : d) * u; d = null; lastU = u; }
+  });
+  if (d !== null) sec += lastU >= 100 && toks.length > 1 && !(toks[toks.length - 2] in QK_TH_D) ? d * lastU / 10 : d;   // สองพันห้า: the last digit counts in the next unit down
+  return total + sec;
+}
+function qkThNums(s) {   // number words become digits, padded to the same length so positions still point into what was typed
+  return s.replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50)).replace(QK_TH_NUM, (all, baht, off, str) => {
+    const after = str.slice(off + all.length), before = str.slice(0, off);
+    if (!baht && !(/^\s|^$/.test(after))) return all;   // สิบล้อ, ร้อยละ: a word, not a number
+    const body = all.replace(/\s*บาท$/, ''), n = qkThNum(body);
+    if (!baht && /[ก-๙]$/.test(before) && !new RegExp(Object.keys(QK_TH_U).join('|')).test(body)) return all;   // ข้าวสาม 30: part of the name
+    if (!(n > 0)) return all;
+    const out = String(n) + (baht ? 'บาท' : '');
+    return out.length <= all.length ? out + ' '.repeat(all.length - out.length) : all;
+  });
+}
 function qkDate(text) {   // every day word in the text, where it is: เมื่อวาน, 3 วันก่อน, 12/12, วันที่ 2 พ.ย., 2 nov 2026, วันที่ 5
   const today = new Date(), marks = [];
   const blank = x => ' '.repeat(x.length);   // same length, so positions still point into what was typed
@@ -6997,8 +7021,8 @@ function qkRules(name, plus) {   // the word lists: used when the AI is not sure
 }
 const QK_QTY = /^\s*(?:แก้ว|ขวด|ชิ้น|อัน|ถุง|กล่อง|แพ็ค|แพ็ก|แพค|ห่อ|จาน|ชาม|ถ้วย|ฟอง|ลูก|ตัว|คน|ท่าน|ใบ|เล่ม|คู่|กก\.?|กิโล|ขีด|ลิตร|ซอง|แผ่น|ด้าม|เม็ด|แท่ง|หลอด|กระป๋อง|โหล|ที่|ครั้ง|รอบ|ชั่วโมง|ชม\.|คืน|เดือน|ปี|ไม้|พวง|มัด|กำ|หัว|ตลับ|เส้น|cups?|pcs|pieces?|bottles?|boxes|box|packs?|kg|nights?|months?|hours?|hrs?)(?![ก-ฮa-z])/i;
 function qkParse(text) {   // the items, each with its own day: a day word before it on its line, else one that ends that line, else one from a line above with no amount
-  const d = qkDate(String(text || ''));
-  const items = [], s = d.text;
+  const d = qkDate(String(text || '').replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50)));
+  const items = [], s = qkThNums(d.text);
   let last = 0, m, pend = '';
   QK_NUM.lastIndex = 0;
   while ((m = QK_NUM.exec(s))) {
