@@ -1687,8 +1687,10 @@
   function renderTyped(e, wrap, card, hadFocus, st) {
     if (e.clear !== entryClear) entryUi.qkText = '';
     card.classList.add('wqk');
-    wrap.appendChild(h('div', { class: 'w-emode wqk on' }, h('b', { class: 'w-qk-h' }, svg('sparkles', false, 18), h('span', { text: L('Type it') })),
-      h('button', { type: 'button', class: 'w-qk-back', onclick: () => send('entry', 'smart', 0) }, svg('pencil', false, 16), h('span', { text: L('Fill in') }))));
+    const qkTop = h('div', { class: 'w-qk-top' }, h('b', { class: 'w-qk-h', text: L('Type it') }),
+      h('span', { class: 'w-qk-sw', role: 'group' },
+        h('button', { type: 'button', class: 'on', 'aria-pressed': 'true', title: L('Type it'), 'aria-label': L('Type it') }, svg('sparkles', false, 18)),
+        h('button', { type: 'button', 'aria-pressed': 'false', title: L('Fill in'), 'aria-label': L('Fill in'), onclick: () => send('entry', 'smart', 0) }, svg('pencil', false, 16))));
     const box = h('textarea', { class: 'w-qk-in', rows: 3, 'data-rid': 'qk', enterkeyhint: 'done', autocomplete: 'off', spellcheck: 'false', 'aria-label': L('Type it'),
       placeholder: L('Type what you paid, e.g.') + '\n' + (isTh() ? 'ข้าวมันไก่ 30 ชาเย็น 25' : 'lunch 60 coffee 45') });
     box.value = entryUi.qkText || '';
@@ -1702,8 +1704,7 @@
       saveBtn.textContent = m.save || L('Save');
       saveBtn.classList.toggle('dim', !m.n);
       if (!m.n && !m.pend) {
-        out.append(h('div', { class: 'w-qk-ex' }, ...ex.map(x => h('button', { type: 'button', text: x, onclick: () => { setText((box.value.trim() ? box.value.trim() + ' ' : '') + x); box.focus(); } }))),
-          h('p', { class: 'w-qk-tip', text: L('The app sorts out expenses, income and travel. Start with + for income. Sums work too, e.g. 30+10.') }));
+        out.append(h('div', { class: 'w-qk-ex' }, ...ex.map(x => h('button', { type: 'button', text: x, onclick: () => { setText((box.value.trim() ? box.value.trim() + ' ' : '') + x); box.focus(); } }))));
         return;
       }
       const meta = h('button', { type: 'button', class: 'w-qk-meta', onclick: () => openPayPicker(e) }, h('span', { text: [m.meta, m.day, m.pay].filter(Boolean).join(' · ') }), svg('down', false, 14));
@@ -1718,7 +1719,7 @@
     };
     box.addEventListener('input', () => { entryUi.qkText = box.value; draw(); });
     box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); saveBtn.click(); } });
-    card.append(box, out);
+    card.append(qkTop, box, out);
     wrap.appendChild(card);
     wrap.appendChild(h('div', { class: 'w-save-row' }, saveBtn));
     main.appendChild(wrap);
