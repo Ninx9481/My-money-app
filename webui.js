@@ -988,7 +988,10 @@
     draw(); root.appendChild(ov);
   }
   function wrapText(g, text, x, y, maxW, lh) { const words = String(text).split(/(?<=[\s])|(?<=[฀-๿])(?=[เ-ไ])/); let line = ''; words.forEach(wd => { const t = line + wd; if (g.measureText(t).width > maxW && line) { g.fillText(line.trim(), x, y); y += lh; line = wd; } else line = t; }); g.fillText(line.trim(), x, y); return y + lh; }
-  function svgToImage(svg, w, h2) { return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h2 + '" ')); }); }
+  // a lemon drawn into a picture has none of the page's styles: hide the poses and the "zz" the page only shows now and then
+  // (without this the peeking arms sat over the eyes and the shocked arms by the cheeks)
+  const stillSvg = svg => /class="lm[ "]/.test(svg) ? svg.replace(/(<svg[^>]*>)/, '$1<style>.lm-alt,.lm-zz{display:none}</style>') : svg;
+  function svgToImage(svg, w, h2) { svg = stillSvg(svg); return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h2 + '" ')); }); }
   async function shareRecap(r, p, c) {
     const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.fillStyle = c[0]; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.fillStyle = c[2]; g.font = '600 40px system-ui,sans-serif'; g.fillText(p.small || 'Lemoney', 90, 150);
