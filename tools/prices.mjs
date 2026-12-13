@@ -29,6 +29,9 @@ async function quote(sym) {
 
 // Thai gold, from the Gold Traders Association page; a community JSON service as a fallback
 async function goldPrice() {
+  if (process.env.SEED) for (const u of ['https://apicheckprice.huasengheng.com/api/values/getprice/', 'https://api.chnwt.dev/thai-gold-api/latest', 'https://www.goldtraders.or.th/UpdatePriceList.aspx']) {
+    try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } }); console.log('probe', u, r.status, (await r.text()).slice(0, 1500)); } catch (e) { console.log('probe', u, 'failed', e.message); }
+  }
   try {
     const html = await (await fetch('https://www.goldtraders.or.th/', { headers: { 'User-Agent': 'Mozilla/5.0' } })).text();
     const pick = id => { const m = html.match(new RegExp('id="[^"]*' + id + '"[^>]*>([\\d,\\.]+)<')); return m ? num(m[1]) : 0; };
