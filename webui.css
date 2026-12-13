@@ -2406,3 +2406,7 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 #webui .w-tiles > .w-btile .ts { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #webui .w-tiles > .w-btile .tv { position: absolute; left: 8px; right: 8px; bottom: 22px; text-align: center; font-family: Outfit, Inter, "Noto Sans Thai", sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #webui .w-tiles > .w-btile .tv.exp { color: var(--exp); }
+/* the logo fills its circle exactly: no white card peeking out under a picture that rounds a pixel short */
+#webui .w-tiles > .w-btile .tav { border: 0 !important; }
+#webui .w-tiles > .w-btile .tav.lg { background: transparent !important; }
+#webui .w-tiles > .w-btile .tav.lg img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
