@@ -3502,7 +3502,7 @@ function entryAction(kind, v) {
     case 'note': $('#note').value = String(v); break;
     case 'amount': $('#amount').value = String(v).replace(/[^\d.,]/g, ''); sizeAmount(); break;
     case 'save': addEntry(); break;
-    case 'smart': ui.smart = !!v; LS.set('entrySmart', ui.smart); renderEntry(); break;
+    case 'smart': ui.smart = !!v; LS.set('entrySmart', ui.smart); if (ui.smart) qkAiLoad(); renderEntry(); break;
     case 'qkSave': qkSave(String(v || '')); break;
     case 'qkSet': { const o = typeof v === 'string' ? JSON.parse(v) : v; if (o && o.key != null) { ui.qkOv = Object.assign({}, ui.qkOv, { [o.key]: { type: o.mode === 'income' ? 'income' : 'expense', travel: o.mode === 'travel', cat: o.cat } }); } break; }
     case 'cur': ui.cur = (v === 'THB' || !v) ? '' : String(v); LS.set('entryCur', ui.cur); if (ui.cur) fxFetch(); renderEntry(); break;
@@ -6889,12 +6889,71 @@ function qkDate(text) {   // a day word anywhere in the text: เมื่อว
   if (date > todayStr()) date = '';
   return { text, date };
 }
+/* ---- the on-device AI (catai.js): a shared model trained ahead of time, plus one learned from this user's own entries ---- */
+let qkAiModel = null, qkAiLoading = false, qkPm = null;
+function qkAiLoad() {   // the shared model (catai-model.json, ~90 KB sent) is fetched once and kept by the service worker
+  if (qkAiModel || qkAiLoading || !window.CatAI) return;
+  qkAiLoading = true;
+  fetch('catai-model.json').then(r => r.ok ? r.json() : null).then(m => { qkAiModel = m; if (m && ui.page === 'entry' && ui.smart) renderEntry(); }).catch(() => {}).finally(() => { qkAiLoading = false; });
+}
+// the model's classes -> this user's own list names
+const QK_AI_EXP = { e_food: 'food', e_drink: 'drink', e_grocery: 'grocery', e_home: 'home', e_bills: 'bills', e_shop: 'shop', e_health: 'health', e_fun: 'fun', e_gift: 'gift', e_edu: 'edu', e_pet: 'pet' };
+const QK_AI_TRV = { t_rail: /bts|mrt/i, t_airport: /airport|แอร์พอร์ต|arl/i, t_taxi: /taxi|แท็กซี่|grab|แกร็บ/i, t_moto: /motor|วิน|มอไซ/i, t_bus: /bus|รถเมล์|สองแถว/i, t_fuel: /fuel|น้ำมัน/i, t_toll: /toll|parking|ทางด่วน|ที่จอด/i, t_other: /other|อื่น/i };
+const QK_AI_INC = { i_salary: /salary|เงินเดือน/i, i_side: /side|เสริม|ขาย|ธุรกิจ|business|freelance/i, i_gift: /gift|ของขวัญ|ได้รับ/i, i_interest: /interest|invest|ดอกเบี้ย|ลงทุน|ปันผล/i, i_other: /other|อื่น/i };
+const QK_EXTRA_KINDS = { fun: ['entertain', 'บันเทิง', 'fun', 'สนุก', 'leisure'], pet: ['pet', 'สัตว์', 'แมว', 'หมา'] };
+function qkAiMap(c) {   // one class -> { type, travel, cat } in this user's lists, or null when they have nothing like it
+  if (c[0] === 'i') { const hit = listFor('income').map(x => parseItem(x).name).find(n => QK_AI_INC[c].test(n)); return { type: 'income', cat: hit || '' }; }
+  if (c[0] === 't') {
+    const hit = listFor('travel').map(x => parseItem(x).name).find(n => QK_AI_TRV[c].test(n));
+    if (hit) return { type: 'expense', travel: true, cat: hit };
+    const cat = catOfKind('travel'); return cat ? { type: 'expense', cat } : null;
+  }
+  const k = QK_AI_EXP[c]; if (!k) return null;
+  let cat = catOfKind(k);
+  if (!cat && QK_EXTRA_KINDS[k]) { const words = QK_EXTRA_KINDS[k]; cat = listFor('expense').map(x => parseItem(x).name).find(n => words.some(w => n.toLowerCase().includes(w))) || ''; }
+  return cat ? { type: 'expense', cat } : null;
+}
+function qkPersonal() {   // learned from this user's entries (newer ones count more); rebuilt only when the entries change
+  if (!window.CatAI) return null;
+  if (qkPm && qkPm.n === tx.length) return qkPm.m;
+  const list = sortTx(tx).slice(0, 3000), rows = [];
+  list.forEach((t, i) => {
+    const note = String(t.note || '').trim(); if (!note || note.length > 40 || t.type === 'transfer' || isSplit(t)) return;
+    const cat = t.travel ? t.sub : t.category; if (!cat || (cat === NONE && !t.travel)) return;
+    rows.push({ text: note.split(' · ')[0], label: JSON.stringify([t.type, t.travel ? 1 : 0, cat]), w: i < 300 ? 2 : 1 });
+  });
+  const m = window.CatAI.trainPersonal(rows);
+  qkPm = { n: tx.length, m }; return m;
+}
+function qkAi(name, plus) {   // { type, travel, cat, ai: 1 } when either model is sure enough, else null
+  if (!window.CatAI || !name) return null;
+  qkAiLoad();
+  const pm = qkPersonal(), pp = window.CatAI.predictPersonal(pm, name);
+  for (const o of pp.slice(0, 2)) {
+    const [type, trv, cat] = JSON.parse(o.c), lc = pm.cls[o.c];
+    if (plus && type !== 'income') continue;
+    if (!listFor(trv ? 'travel' : type).some(x => parseItem(x).name === cat)) continue;   // a category since removed from the lists
+    if (o.p >= 0.8 && o.cover >= 0.5 && lc.n >= 2) return { type, travel: !!trv, cat, ai: 1 };
+    break;
+  }
+  if (!qkAiModel) return null;
+  const gp = window.CatAI.predict(qkAiModel, name).filter(o => !plus || o.c[0] === 'i');
+  const top = gp[0]; if (!top || !top.known) return null;
+  const r = qkAiMap(top.c);
+  if (r && top.p >= (plus ? 0.3 : 0.5)) return Object.assign(r, { ai: 1, p: top.p });
+  return null;
+}
 function qkGuess(name, plus) {
   const key = qkKey(name), own = (ui.qkOv || {})[key];
   if (own) return own;
   const hist = qkHistory()[key];
+  if (hist && (!plus || hist.type === 'income')) return hist;   // typed exactly like an earlier entry: do it the same way
+  const ai = qkAi(name, plus);
+  if (ai) return ai;
+  return qkRules(name, plus);
+}
+function qkRules(name, plus) {   // the word lists: used when the AI is not sure (or not loaded yet)
   const income = plus || (QK_INCOME.test(name) && !QK_OUT.test(name));
-  if (hist && (hist.type === 'income') === income) return hist;
   if (income) {
     const cats = listFor('income').map(c => parseItem(c).name);
     for (const [w, c] of QK_INC_CAT) if (w.test(name)) { const hit = cats.find(n => c.test(n)); if (hit) return { type: 'income', cat: hit }; }
@@ -6936,7 +6995,7 @@ function qkModel(text) {   // what the Add page shows under the box, rebuilt on 
     const info = itemInfo(t, mp);
     const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
     return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
-      sub: T(kind) + (it.type === 'income' && !it.cat ? '' : ' · ' + T(info.title)), amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+      sub: (it.ai ? '✨ ' : '') + T(kind) + (it.type === 'income' && !it.cat ? '' : ' · ' + T(info.title)), amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
   });
   const pay = qkPay('expense'), day = r.date === todayStr() ? T('Today') : T(dateLabel(r.date));
   const n = items.length, th = curLang() === 'th';

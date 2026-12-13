@@ -31,10 +31,10 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js avatars.js symbols.js sw.js \
+          cp index.html pay.html admin.html style.css webui.css firebase.js qrcode.min.js avatars.js symbols.js sw.js catai-model.json \
              manifest.webmanifest *.png dist/
           cp -r ocr dist/                       # the slip reader (tesseract.js + Thai/English data), already minified
-          for f in app.js webui.js i18n.js admin.js slip.js; do
+          for f in app.js webui.js i18n.js admin.js slip.js catai.js; do
             npx --yes terser@5 "$f" --compress --mangle --comments false -o "dist/$f"
             node --check "dist/$f"
           done
