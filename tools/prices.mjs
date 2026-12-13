@@ -34,11 +34,13 @@ async function goldPrice() {
     const pick = id => { const m = html.match(new RegExp('id="[^"]*' + id + '"[^>]*>([\\d,\\.]+)<')); return m ? num(m[1]) : 0; };
     const g = { bar: { buy: pick('lblBLBuy'), sell: pick('lblBLSell') }, orn: { buy: pick('lblOMBuy'), sell: pick('lblOMSell') } };
     if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'goldtraders.or.th' });
-    console.log('gold: goldtraders page had no prices');
+    console.log('gold: goldtraders page had no prices', html.length, (html.match(/<title>[^<]*/) || [''])[0]);
+    if (process.env.SEED) { const i = html.search(/BLBuy|ทองคำแท่ง|Gold ?Bar/i); console.log('gold: around', i, JSON.stringify(html.slice(Math.max(0, i - 1500), i + 2500))); }
   } catch (e) { console.log('gold: goldtraders failed', e.message); }
   try {
     const j = await (await fetch('https://api.chnwt.dev/thai-gold-api/latest')).json();
     const p = j && j.response && j.response.price;
+    console.log('gold: fallback says', JSON.stringify(j && j.response && { date: j.response.date, update_time: j.response.update_time }));
     const g = { bar: { buy: num(p.gold_bar.buy), sell: num(p.gold_bar.sell) }, orn: { buy: num(p.gold.buy), sell: num(p.gold.sell) } };
     if (g.bar.buy > 0 && g.orn.buy > 0) return Object.assign(g, { src: 'api.chnwt.dev' });
   } catch (e) { console.log('gold: fallback failed', e.message); }
