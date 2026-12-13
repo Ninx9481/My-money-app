@@ -2395,7 +2395,7 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 .w-pw .b button.ghost { background: var(--chip); color: var(--text); }
 
 /* ---------- account and asset tiles: a blob of the bank's colour holds the round logo; the balance sits in the middle ---------- */
-#webui .w-tiles > .w-tile.w-btile { position: relative; display: block; overflow: hidden; height: 132px; padding: 0; border-radius: 32px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bc) 50%, transparent); text-align: left; }
+#webui .w-tiles > .w-tile.w-btile { position: relative; display: block; overflow: hidden; height: 104px; padding: 0; border-radius: 32px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bc) 50%, transparent); text-align: left; }
 #webui .w-tiles > .w-btile .bb { position: absolute; left: 0; top: 0; width: 96px; height: 92px; line-height: 0; }
 #webui .w-tiles > .w-btile .bb path { fill: var(--bc); }
 /* 36px, centred 29px in from the corner: the gap to the card's rounded corner and to the blob's curved edge is the same (about 10px) */
@@ -2404,7 +2404,7 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 #webui .w-tiles > .w-btile .bt { position: absolute; left: 76px; right: 12px; top: 20px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #webui .w-tiles > .w-btile .tn { font-size: 14px; font-weight: 500; color: var(--text); opacity: 1; }
 #webui .w-tiles > .w-btile .ts { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#webui .w-tiles > .w-btile .tv { position: absolute; left: 8px; right: 8px; bottom: 22px; text-align: center; font-family: var(--disp); font-size: 18px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#webui .w-tiles > .w-btile .tv { position: absolute; left: 8px; right: 8px; bottom: 16px; text-align: center; font-family: var(--disp); font-size: 18px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #webui .w-tiles > .w-btile .tv.exp { color: var(--exp); }
 /* the logo fills its circle exactly: no white card peeking out under a picture that rounds a pixel short */
 #webui .w-tiles > .w-btile .tav { border: 0 !important; }
