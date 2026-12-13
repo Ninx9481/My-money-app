@@ -31,7 +31,7 @@
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
-    'Type it': 'พิมพ์จด', 'Fill in': 'กรอกเอง', 'Type what you paid, e.g.': 'พิมพ์สิ่งที่จ่าย เช่น', 'Add an amount after': 'ใส่จำนวนเงินต่อท้าย',
+    'Type it': 'พิมพ์จด', 'Sorted by the app': 'แอพจัดหมวดให้', 'Fill in': 'กรอกเอง', 'Type what you paid, e.g.': 'พิมพ์สิ่งที่จ่าย เช่น', 'Add an amount after': 'ใส่จำนวนเงินต่อท้าย',
     'The app sorts out expenses, income and travel. Start with + for income. Sums work too, e.g. 30+10.': 'แอปแยกรายจ่าย รายรับ และค่าเดินทางให้เอง · ใส่ + นำหน้าเป็นรายรับ · คิดเลขได้ เช่น 30+10',
     'Tap an entry to change its category, ✕ to drop it.': 'แตะรายการเพื่อเปลี่ยนหมวด · ✕ เพื่อเอาออก', 'Remove': 'เอาออก', 'Choose category': 'เลือกหมวด', 'Switch to typing': 'สลับเป็นพิมพ์จด',
     'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว', 'Read slip': 'อ่านสลิป', 'Reading the slip…': 'กำลังอ่านสลิป…',
@@ -121,6 +121,7 @@
     qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/>',
     train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/>',
     clip: '<path d="M21 11.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.4-8.4"/>',
+    sparkles: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4M4 17v2M5 18H3"/>',
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -1686,8 +1687,8 @@
   function renderTyped(e, wrap, card, hadFocus, st) {
     if (e.clear !== entryClear) entryUi.qkText = '';
     card.classList.add('wqk');
-    wrap.appendChild(h('div', { class: 'w-emode wqk on' }, h('b', { class: 'w-qk-h', text: '✨ ' + L('Type it') }),
-      h('button', { type: 'button', class: 'w-qk-back', onclick: () => send('entry', 'smart', 0) }, h('span', { text: '✍️' }), h('span', { text: L('Fill in') }))));
+    wrap.appendChild(h('div', { class: 'w-emode wqk on' }, h('b', { class: 'w-qk-h' }, svg('sparkles', false, 18), h('span', { text: L('Type it') })),
+      h('button', { type: 'button', class: 'w-qk-back', onclick: () => send('entry', 'smart', 0) }, svg('pencil', false, 16), h('span', { text: L('Fill in') }))));
     const box = h('textarea', { class: 'w-qk-in', rows: 3, 'data-rid': 'qk', enterkeyhint: 'done', autocomplete: 'off', spellcheck: 'false', 'aria-label': L('Type it'),
       placeholder: L('Type what you paid, e.g.') + '\n' + (isTh() ? 'ข้าวมันไก่ 30 ชาเย็น 25' : 'lunch 60 coffee 45') });
     box.value = entryUi.qkText || '';
@@ -1709,7 +1710,7 @@
       out.appendChild(meta);
       if (m.n) out.appendChild(h('div', { class: 'w-qk-list' }, ...m.items.map(it => h('div', { class: 'w-qk-row', role: 'button', tabindex: 0, onclick: () => openQkPick(it, draw) },
         it.img ? h('span', { class: 'qi' }, h('img', { src: it.img, alt: '' })) : isSym(it.icon) ? icTile(it.icon, 'qi', it.tint, 18) : h('span', { class: 'qi', text: it.icon || '🏷️' }),
-        h('span', { class: 'qn' }, h('b', { text: it.name }), h('small', { text: it.sub })),
+        h('span', { class: 'qn' }, h('b', { text: it.name }), h('small', null, it.ai ? h('span', { class: 'qai', title: L('Sorted by the app') }, svg('sparkles', false, 12)) : null, h('span', { text: it.sub }))),
         h('b', { class: 'qa ' + it.vk, text: it.amt }),
         h('button', { type: 'button', class: 'qx', 'aria-label': L('Remove'), onclick: ev => { ev.stopPropagation(); const v = box.value; setText((v.slice(0, it.at[0]) + ' ' + v.slice(it.at[1])).replace(/\s+/g, ' ').trim()); } }, svg('x', false, 14))))));
       if (m.pend) out.appendChild(h('p', { class: 'w-qk-pend', text: '“' + m.pend + '” · ' + L('Add an amount after') }));
@@ -1769,7 +1770,7 @@
     entryUi.smart = !!e.smart;
     if (e.smart) { renderTyped(e, wrap, card, hadFocus, st); return; }
     wrap.appendChild(h('div', { class: 'w-emode wqk', 'data-mode': e.mode || 'expense' }, seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent'),
-      h('button', { type: 'button', class: 'w-qk-tg', title: L('Switch to typing') + ' (T)', 'aria-label': L('Switch to typing'), onclick: () => { entryUi.qkFocus = true; send('entry', 'smart', 1); }, text: '✨' })));
+      h('button', { type: 'button', class: 'w-qk-tg', title: L('Switch to typing') + ' (T)', 'aria-label': L('Switch to typing'), onclick: () => { entryUi.qkFocus = true; send('entry', 'smart', 1); } }, svg('sparkles', false, 20))));
     // amount
     const amt = h('input', { class: 'w-amount', type: 'text', inputmode: 'decimal', placeholder: '0.00', autocomplete: 'off', 'data-rid': 'amount', 'aria-label': L('Amount') });
     amt.value = prevAmount;

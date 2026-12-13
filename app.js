@@ -7069,7 +7069,7 @@ function qkModel(text) {   // what the Add page shows under the box, rebuilt on 
     const info = itemInfo(t, mp);
     const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
     return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
-      sub: (it.ai ? '✨ ' : '') + (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel ? T(kind) + ' · ' + T(info.title) : T(info.title)), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+      ai: !!it.ai, sub: (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel ? T(kind) + ' · ' + T(info.title) : T(info.title)), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
   });
   const n = items.length, th = curLang() === 'th';
   const pay = qkPay('expense'), day = r.date ? qkDay(r.date) : (th ? 'หลายวัน' : 'Several days');

@@ -2330,3 +2330,9 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 #webui .w-qk-pick .w-chip { background: var(--chip); box-shadow: none; height: 38px; }
 #webui .w-qk-pick .w-chip.on { background: var(--text); color: var(--bg); }
 #webui .w-qk-pick h3 { font-family: inherit; }
+/* v219 — Type it: line icons instead of emoji */
+#webui .w-qk-h { display: inline-flex; align-items: center; gap: 8px; }
+#webui .w-qk-h .wi, #webui .w-qk-tg .wi, #webui .w-qk-row .qai { color: color-mix(in srgb, var(--brand) 55%, var(--text)); display: inline-grid; place-items: center; }
+#webui .w-qk-back .wi { display: inline-grid; place-items: center; color: var(--muted); }
+#webui .w-qk-row .qn small { display: flex; align-items: center; gap: 4px; }
+#webui .w-qk-row .qn small > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
