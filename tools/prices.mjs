@@ -50,6 +50,8 @@ async function sec(path) {
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
   return r.json();
 }
+// The envelope is {items, next_cursor}; a bare list or {data} is taken too, in case the API answers that way.
+const secRows = j => Array.isArray(j) ? j : (j && (j.items || j.data)) || [];
 const fcode = s => String(s || '').toUpperCase().replace(/\s+/g, '');
 async function fundIndex() {
   const ref = db.doc('srv/funds'), snap = await ref.get(), have = snap.exists ? snap.data() : null;
@@ -57,7 +59,8 @@ async function fundIndex() {
   const map = {}; let cursor = '', pages = 0, rows = 0;
   do {
     const j = await sec('/v2/fund/general-info/profiles?page_size=1000' + (cursor ? '&next_cursor=' + encodeURIComponent(cursor) : ''));
-    for (const p of j.items || []) {
+    if (!pages && !secRows(j).length) console.log('funds: empty profile list, answer keys:', Object.keys(j || {}).join(','));
+    for (const p of secRows(j)) {
       rows++;
       if (!p.proj_id || (p.cancel_date && String(p.cancel_date).slice(0, 10) <= ymd(new Date()))) continue;
       const v = { id: p.proj_id, cls: p.fund_class_name || '' };
@@ -73,7 +76,7 @@ async function fundIndex() {
 async function fundNav(f) {
   const end = new Date(), start = new Date(Date.now() - 10 * 864e5);
   const j = await sec('/v2/fund/daily-info/nav?proj_id=' + encodeURIComponent(f.id) + '&start_nav_date=' + ymd(start) + '&end_nav_date=' + ymd(end) + '&page_size=100');
-  const rows = (j.items || []).filter(x => x.last_val > 0 && (!f.cls || !x.fund_class_name || fcode(x.fund_class_name) === fcode(f.cls)));
+  const rows = secRows(j).filter(x => x.last_val > 0 && (!f.cls || !x.fund_class_name || fcode(x.fund_class_name) === fcode(f.cls)));
   rows.sort((a, b) => String(b.nav_date).localeCompare(String(a.nav_date)));
   return rows[0] ? { p: rows[0].last_val, t: String(rows[0].nav_date).slice(0, 10) } : null;
 }
