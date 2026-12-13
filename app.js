@@ -191,6 +191,7 @@ let inflight = null;
 const ui = {
   page: 'entry',
   mode: 'expense',            // expense | income | travel
+  smart: LS.get('entrySmart', false), qkOv: {},   // the Add page in "Type it" mode, and categories picked by hand for typed names
   cur: LS.get('entryCur', ''), // a foreign currency the amount is typed in ('' = baht); kept for the whole trip
   method: 'account',          // account | cash | card
   card: '',
@@ -1086,7 +1087,7 @@ function fillFromTx(t) {
     ui.sub = ui.mode === 'expense' && !isSplit(t) ? (t.sub || '') : '';
   }
   ui.merchant = ''; ui.merOpen = false; ui.catOpen = false; ui.date = todayStr();
-  entryClear++; entryFill = String(t.amount); entryNote = t.note || '';
+  entryClear++; entryFill = String(t.amount); entryNote = t.note || ''; ui.smart = false;   // a filled form: show it, not the typing box
   $('#amount').value = entryFill; $('#note').value = entryNote; sizeAmount();
 }
 /* quick chips on the Add page: the entries typed most often in the last 90 days, for the mode on screen (same category, note and amount, 2+ times) */
@@ -2950,7 +2951,7 @@ function payCard(id) {
   const c = cardsList().find(x => x.id === id); if (!c) return;
   const st = cardStatus(c);
   ui.mode = 'transfer'; ui.to = cardKey(c); ui.from = accountNames()[0] || CASH_KEY; if (ui.from === ui.to) ui.from = '';
-  ui.category = ''; entryClear++;
+  ui.category = ''; entryClear++; ui.smart = false;
   const amt = st.billed > 0 ? st.billed : st.owedNow;
   entryFill = amt > 0 ? String(amt) : ''; entryNote = ''; $('#amount').value = entryFill; $('#note').value = ''; sizeAmount();
   showPage('entry'); renderEntry();
@@ -3457,7 +3458,7 @@ function entryState() {
     ...(ui.page === 'entry' ? todayModel() : {}),
     quick: ui.page === 'entry' ? quickEntries() : [],
     receipt: !!entryReceipt, setup: !hasBackend(), clear: entryClear, fill: entryFill, noteFill: entryNote, focus: entryFocus,
-    colors, accent: colors[ui.mode]
+    colors, accent: colors[ui.mode], smart: !!ui.smart
   };
 }
 function fxModel() {
@@ -3501,6 +3502,9 @@ function entryAction(kind, v) {
     case 'note': $('#note').value = String(v); break;
     case 'amount': $('#amount').value = String(v).replace(/[^\d.,]/g, ''); sizeAmount(); break;
     case 'save': addEntry(); break;
+    case 'smart': ui.smart = !!v; LS.set('entrySmart', ui.smart); renderEntry(); break;
+    case 'qkSave': qkSave(String(v || '')); break;
+    case 'qkSet': { const o = typeof v === 'string' ? JSON.parse(v) : v; if (o && o.key != null) { ui.qkOv = Object.assign({}, ui.qkOv, { [o.key]: { type: o.mode === 'income' ? 'income' : 'expense', travel: o.mode === 'travel', cat: o.cat } }); } break; }
     case 'cur': ui.cur = (v === 'THB' || !v) ? '' : String(v); LS.set('entryCur', ui.cur); if (ui.cur) fxFetch(); renderEntry(); break;
     case 'fxrate': {   // a rate typed by hand for the chosen currency; empty goes back to the day's rate
       const c = fxCur(); if (!c) break;
@@ -6833,6 +6837,133 @@ function guessCat(name) {
   for (const k of kinds) { const c = catOfKind(k); if (c) return c; }
   return '';
 }
+/* ---------- typed entry ("Type it" on the Add page): "ข้าวมันไก่ 30 ชาเย็น 25 เมื่อวาน" -> two entries.
+   Read here on the device; nothing is sent anywhere. Each amount takes the words before it as its name. The type comes from the words:
+   "+" or income words = income, train / taxi / fuel words = travel (when a matching travel type exists), anything else = an expense. ---------- */
+const QK_NUM = /(\+\s*)?(?<![a-zA-Z\d.,])(\d[\d,]*(?:\.\d+)?(?:k(?![a-zก-๙]))?)(?!-?(?![x×]\s*\d)[a-zA-Z\d])((?:\s*[+\-*x×]\s*\d[\d,]*(?:\.\d+)?(?:k(?![a-zก-๙]))?)*)(?:\s*(?:บาท|บ\.|฿|baht|thb))?/gi;
+const QK_INCOME = /^(ได้|รับ)|เงินเดือน|โบนัส|ขายของ|^ขาย|ค่าจ้าง|รายได้|ปันผล|ดอกเบี้ย|เงินคืน|ฟรีแลนซ์|อั่งเปา|cashback|salary|bonus|income|refund|dividend|interest/i;
+const QK_INC_CAT = [[/เงินเดือน|salary/i, /salary|เงินเดือน/i], [/ขาย|ค่าจ้าง|ฟรีแลนซ์|งาน|freelance|side/i, /side|เสริม|ขาย|ธุรกิจ|business/i],
+  [/ของขวัญ|อั่งเปา|gift|ให้/i, /gift|ของขวัญ|ได้รับ/i], [/ดอกเบี้ย|ปันผล|interest|dividend|หุ้น|กองทุน/i, /interest|invest|ดอกเบี้ย|ลงทุน|ปันผล/i]];
+const QK_TRAVEL = [[/airport\s*link|แอร์พอร์ต|\barl\b/i, /airport|แอร์พอร์ต|arl/i], [/bts|mrt|บีทีเอส|รถไฟฟ้า|สายสีม่วง|สายสีน้ำเงิน|skytrain|subway/i, /bts|mrt/i],
+  [/taxi|แท็กซี่|แทกซี่|แกร็บ|grab(?!\s*food)|bolt|โบลท์|indrive/i, /taxi|แท็กซี่|grab|แกร็บ/i], [/วิน|มอไซ|motorbike|motorcycle/i, /motor|วิน|มอไซ/i],
+  [/รถเมล์|สองแถว|รถตู้|\bbus\b|songthaew/i, /bus|รถเมล์|สองแถว/i], [/น้ำมัน|ปตท|\bptt\b|shell|เชลล์|บางจาก|\bfuel\b|\bgas\b|แก๊ส|ชาร์จรถ|\bev\b/i, /fuel|น้ำมัน/i],
+  [/ทางด่วน|ที่จอด|จอดรถ|toll|parking|easy\s*pass|m-?pass/i, /toll|parking|ทางด่วน|ที่จอด/i], [/เดินทาง|ค่าเดินทาง|ค่ารถ|travel|transport/i, /other|อื่น/i]];
+const QK_KINDS = [['bills', /ค่าไฟ|ค่าน้ำ|ค่าเน็ต|อินเทอร์เน็ต|internet|wifi|ไวไฟ|ค่าโทร|ค่ามือถือ|ค่าโทรศัพท์|ค่าส่วนกลาง/i],
+  ['food', /ข้าว|ก๋วยเตี๋ยว|เตี๋ยว|ส้มตำ|ชาบู|หมูกระทะ|บุฟเฟ่|ปิ้งย่าง|ขนม|อาหาร|กับข้าว|มื้อ|ราเมง|ซูชิ|พิซซ่า|เบอร์เกอร์|ไก่ทอด|โจ๊ก|ผัด|แกง|ยำ|ลูกชิ้น|ไอติม|ไอศกรีม|เค้ก|ขนมปัง|ผลไม้|สุกี้|หมูปิ้ง|บะหมี่|เกาเหลา|ข้าวเหนียว|lunch|dinner|breakfast|food|meal/i],
+  ['drink', /กาแฟ|ชา(?!บู)|โกโก้|นมสด|นม|น้ำ|เบียร์|ลาเต้|อเมริกาโน่|มอคค่า|คาปู|เอสเปรส|ไข่มุก|smoothie|coffee|latte|tea|drink|beer/i],
+  ['grocery', /ของใช้|สบู่|ยาสีฟัน|ทิชชู่|ผงซักฟอก|แชมพู|ซูเปอร์|ตลาด/i], ['health', /ยา(?![งย])|หมอ|คลินิก|โรงพยาบาล|ทำฟัน|วิตามิน|ฟิตเนส/i],
+  ['shop', /เสื้อ|กางเกง|รองเท้า|กระเป๋า|ช้อป|ช็อป/i], ['fun', /หนัง|เกม|คอนเสิร์ต|คาราโอเกะ|movie|game|concert/i]];
+const qkKey = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+let qkHist = null;
+function qkHistory() {   // the category last used for each note, so "ชาบู 220" lands where the last ชาบู went
+  if (qkHist && qkHist.n === tx.length) return qkHist.m;
+  const m = {};
+  sortTx(tx).reverse().forEach(t => { const k = qkKey(t.note); if (!k || isSplit(t) || t.type === 'transfer' || k.length > 40) return; if (t.category === NONE && !t.travel) return; m[k] = { type: t.type, travel: !!t.travel, cat: t.travel ? t.sub : t.category }; });
+  qkHist = { n: tx.length, m }; return m;
+}
+function qkEval(first, rest) {
+  const num = x => { const k = /k$/i.test(x); const n = parseFloat(String(x).replace(/[,k]/gi, '')); return isFinite(n) ? (k ? n * 1000 : n) : 0; };
+  let v = num(first);
+  String(rest || '').replace(/\s*([+\-*x×])\s*(\d[\d,]*(?:\.\d+)?k?)/gi, (_, op, n) => { const b = num(n); v = op === '+' ? v + b : op === '-' ? v - b : v * b; return ''; });
+  return Math.round(v * 100) / 100;
+}
+function qkDate(text) {   // a day word anywhere in the text: เมื่อวาน, เมื่อวานซืน, 12/12, 12 ธ.ค.
+  let date = '', label = '';
+  const today = new Date();
+  const blank = x => ' '.repeat(x.length);   // same length, so positions still point into what was typed
+  text = text.replace(/เมื่อวานซืน|วานซืน/g, x => { date = ymd(addDays(today, -2)); return blank(x); })
+    .replace(/เมื่อวาน|yesterday/gi, x => { date = ymd(addDays(today, -1)); return blank(x); })
+    .replace(/วันนี้|today/gi, x => { date = todayStr(); return blank(x); })
+    .replace(/(^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s|$)/g, (all, sp, d, mo, y) => {
+      d = +d; mo = +mo; if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return all;
+      let yr = y ? +y : today.getFullYear(); if (yr < 100) yr += 2000; if (yr > 2400) yr -= 543;
+      let dt = new Date(yr, mo - 1, d); if (!y && dt > today) dt = new Date(yr - 1, mo - 1, d);
+      date = ymd(dt); return sp + blank(all.slice(sp.length));
+    });
+  if (date > todayStr()) date = '';
+  return { text, date };
+}
+function qkGuess(name, plus) {
+  const key = qkKey(name), own = (ui.qkOv || {})[key];
+  if (own) return own;
+  const hist = qkHistory()[key];
+  const income = plus || QK_INCOME.test(name);
+  if (hist && (hist.type === 'income') === income) return hist;
+  if (income) {
+    const cats = listFor('income').map(c => parseItem(c).name);
+    for (const [w, c] of QK_INC_CAT) if (w.test(name)) { const hit = cats.find(n => c.test(n)); if (hit) return { type: 'income', cat: hit }; }
+    return { type: 'income', cat: '' };
+  }
+  const trv = listFor('travel').map(c => parseItem(c).name);
+  if (!/food|ฟู้ด/i.test(name)) for (const [w, c] of QK_TRAVEL) if (w.test(name)) { const hit = trv.find(n => c.test(n)); if (hit) return { type: 'expense', travel: true, cat: hit }; }
+  let cat = guessCat(name);
+  if (!cat) for (const [k, w] of QK_KINDS) if (w.test(name)) { cat = catOfKind(k); if (cat) break; }
+  return { type: 'expense', cat };
+}
+function qkParse(text) {
+  const d = qkDate(String(text || ''));
+  const items = [], s = d.text;
+  let last = 0, m, pend = '';
+  QK_NUM.lastIndex = 0;
+  while ((m = QK_NUM.exec(s))) {
+    const before = s.slice(last, m.index), from = last; last = QK_NUM.lastIndex;
+    const plus = !!m[1] || /\+\s*$/.test(before) || /^\s*\+/.test(before);
+    const name = before.replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|=]+$/g, '').replace(/^(และ|กับ|แล้วก็|แล้ว)\s*/, '').trim();
+    const amount = qkEval(m[2], m[3]);
+    if (!(amount > 0)) continue;
+    items.push(Object.assign({ name, amount, at: [from, last] }, qkGuess(name, plus)));
+  }
+  pend = s.slice(last).replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|]+$/g, '').trim();
+  return { items, date: d.date || todayStr(), pend };
+}
+function qkPay(type) {   // the account on the form; a card cannot receive income
+  const m = effMethod();
+  if (m === 'cash') return { method: 'cash', account: '', label: 'Cash' };
+  if (m === 'card' && type !== 'income' && ui.card) return { method: 'account', account: CARD_PFX + ui.card, label: ui.card };
+  const a = ui.account || accountNames()[0] || '';
+  return { method: 'account', account: a, label: acctLabel(a) || 'Account' };
+}
+function qkModel(text) {   // what the Add page shows under the box, rebuilt on every keystroke by webui.js
+  const r = qkParse(text), mp = maps();
+  const items = r.items.map((it, i) => {
+    const t = { type: it.type, travel: it.travel ? 1 : 0, category: it.travel ? TRAVEL : (it.cat || NONE), sub: it.travel ? it.cat : '' };
+    const info = itemInfo(t, mp);
+    const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
+    return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
+      sub: T(kind) + (it.type === 'income' && !it.cat ? '' : ' · ' + T(info.title)), amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+  });
+  const pay = qkPay('expense'), day = r.date === todayStr() ? T('Today') : T(dateLabel(r.date));
+  const n = items.length, th = curLang() === 'th';
+  return { items, pend: r.pend, n, day, pay: T(pay.label), date: r.date,
+    meta: n ? (th ? 'พบ ' + n + ' รายการ' : n + (n === 1 ? ' entry' : ' entries')) : '',
+    save: n ? (th ? 'บันทึก ' + n + ' รายการ' : 'Save ' + n + (n === 1 ? ' entry' : ' entries')) : T('Save') };
+}
+window.LMQK = qkModel;
+// the picker for one typed entry: every expense category, travel type and income category, with what is chosen now
+window.LMQKOPTS = () => [['expense', 'Expense'], ['travel', 'Travel'], ['income', 'Income']].map(([mode, head]) => ({ head: T(head), mode,
+  opts: listFor(mode).map(c => { const p = parseItem(c); return { v: p.name, n: T(tn(p.name)), icon: iconOut(p.icon || (mode === 'travel' ? '🚌' : mode === 'income' ? '💰' : '🏷️')) }; }) }));
+function qkSave(text) {
+  const r = qkParse(text);
+  if (!r.items.length) { const th = curLang() === 'th'; toast(r.pend ? (th ? 'ใส่จำนวนเงินต่อท้ายแต่ละรายการ' : 'Add an amount after each item') : (th ? 'พิมพ์สิ่งที่จ่าย ตามด้วยจำนวนเงิน' : 'Type what you paid, then the amount')); return; }
+  const now = Date.now(), saved = [];
+  r.items.forEach((it, k) => {
+    const pay = qkPay(it.type);
+    const t = { id: uid(), date: r.date, type: it.type, amount: it.amount, method: pay.method, account: pay.account,
+      category: it.travel ? TRAVEL : (it.cat || NONE), sub: it.travel ? it.cat : '', note: it.name, travel: it.travel ? 1 : 0, createdAt: new Date(now + k).toISOString() };
+    tx.push(t); queue.push({ op: 'add', tx: t }); saved.push(t);
+    const ov = (ui.qkOv || {})[qkKey(it.name)];   // a category the user picked by hand: remembered for this name
+    if (ov && it.name && it.type === 'expense' && !it.travel && it.cat) { const cats = LS.get('slipCats', {}); cats[SlipParser.nameKey(it.name)] = it.cat; LS.set('slipCats', cats); }
+  });
+  saveTx(); saveQueue();
+  statAdd('type', r.items.length); missionDone('type');
+  const total = r.items.reduce((a, it) => a + (it.type === 'income' ? 0 : it.amount), 0), inc = r.items.every(it => it.type === 'income');
+  ui.qkOv = {}; entryClear++; entryFill = ''; entryNote = '';
+  renderEntry();
+  const th = curLang() === 'th', n = r.items.length;
+  toast('✓ ' + (th ? 'บันทึก ' + n + ' รายการแล้ว' : 'Saved ' + n + (n === 1 ? ' entry' : ' entries')) + (total > 0 ? ' · ' + baht(total) : ''), null, inc ? 'coins' : '');
+  sync();
+  const lastExp = saved.filter(t => t.type === 'expense').pop(); if (lastExp) budgetAlert(lastExp);
+}
 /* PromptPay (Thai QR payment) payload: EMV-QR with the PromptPay merchant block and a CRC-16/CCITT checksum */
 function crc16(str) {
   let crc = 0xFFFF;
@@ -6894,7 +7025,7 @@ function applySlip(lines, thai) {
   if (r.date) ui.date = r.date;
   entryFill = String(Math.round(r.amount * 100) / 100); entryNote = note;
   $('#amount').value = entryFill; $('#note').value = note; sizeAmount();
-  entryClear++;
+  entryClear++; ui.smart = false;
   renderEntry();
   const missing = kind === 'transfer' ? (!fa || !ta) : kind === 'income' ? !ta : !fa;
   const dup = r.ref && LS.get('slipRefs', []).includes(r.ref);
