@@ -2297,6 +2297,103 @@ function commitMeowjot(items, opts) {
   saveQueue(); render(); toast((curLang() === 'th' ? 'นำเข้าแล้ว ' : 'Imported ') + add.length + (curLang() === 'th' ? ' รายการ' : ' entries')); sync();
   return add.length;
 }
+/* ---- a credit card statement (PDF). webui.js reads the file on this device with pdf.js and sends its text, line by line;
+   nothing leaves the phone. Each line that starts with a date and ends with an amount is an item: a second date (the posting
+   date) is skipped, an amount with CR or a minus is a credit (a refund, or the payment you made). Payments are left out;
+   refunds and anything already on the card (same day and amount) start unticked. ---- */
+const ST_MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  'ม.ค': 1, 'ก.พ': 2, 'มี.ค': 3, 'เม.ย': 4, 'พ.ค': 5, 'มิ.ย': 6, 'ก.ค': 7, 'ส.ค': 8, 'ก.ย': 9, 'ต.ค': 10, 'พ.ย': 11, 'ธ.ค': 12 };
+const ST_DATE = [
+  /^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{4}|\d{2}))?(?=\s|$)/,
+  /^(\d{1,2})[\s\-]?([A-Za-z]{3})[A-Za-z]*\.?(?:[\s\-]?(\d{4}|\d{2}))?(?=\s|$)/,
+  /^(\d{1,2})\s*(ม\.ค|ก\.พ|มี\.ค|เม\.ย|พ\.ค|มิ\.ย|ก\.ค|ส\.ค|ก\.ย|ต\.ค|พ\.ย|ธ\.ค)\.?(?:\s*(\d{4}|\d{2}))?(?=\s|$)/
+];
+function stYear(y) {   // 2569 and 69 are Buddhist years, 2026 and 26 are not: the one nearer to now wins
+  y = Number(y); const now = new Date().getFullYear();
+  if (y > 2400) return y - 543;
+  if (y >= 1000) return y;
+  const ad = 2000 + y, be = 2500 + y - 543;
+  return Math.abs(be - now) < Math.abs(ad - now) ? be : ad;
+}
+function stDateAt(str) {
+  for (const re of ST_DATE) {
+    const m = re.exec(str); if (!m) continue;
+    const mon = /^\d+$/.test(m[2]) ? Number(m[2]) : ST_MON[m[2].toLowerCase()] || 0, day = Number(m[1]);
+    if (!(mon >= 1 && mon <= 12 && day >= 1 && day <= 31)) continue;
+    let y = m[3], len = m[0].length;
+    // "22 พ.ย. 23 พ.ย." : the 23 is the next date's day, not a year
+    if (y && y.length === 2 && !/^\d+$/.test(m[2]) && /^\s*(\d{1,2}\s*)?([A-Za-z]{3}|[ก-ฮ]{1,2}\.[ก-ฮ])/.test(str.slice(len))) { y = ''; len = m[0].replace(/[\s\-]*\d{2}$/, '').length; }
+    return { d: day, m: mon, y: y ? stYear(y) : 0, len };
+  }
+  return null;
+}
+const ST_SKIP = /previous balance|balance (b\/f|brought)|ยอดยกมา|ยอดคงค้าง|new balance|total|ยอดรวม|รวมยอด|minimum|ขั้นต่ำ|due date|ครบกำหนด|statement date|วันสรุปยอด|วันที่สรุป|credit limit|วงเงิน|available|คงเหลือ|cash advance limit/i;
+const ST_PAY = /payment|ชำระ|thank you|ขอบคุณ|direct debit|หักบัญชี/i;
+function parseStatement(lines) {
+  const out = [];
+  let ref = null;   // the statement's own date: the latest full date in it, for the items that have no year
+  lines.forEach(l => { const str = String(l);   // any full date on any line, e.g. "Statement date 25/11/2026"
+    for (const mm of str.matchAll(/(^|\s)(?=\d{1,2}[\s\/\-.A-Za-zก-ฮ])/g)) { const d = stDateAt(str.slice(mm.index + mm[1].length)); if (d && d.y) { const k = d.y * 10000 + d.m * 100 + d.d; if (!ref || k > ref.k) ref = Object.assign({ k }, d); } } });
+  const yr = ref ? ref.y : new Date().getFullYear(), refK = ref ? ref.k : 0;
+  lines.forEach(raw => {
+    let str = String(raw || '').replace(/\s+/g, ' ').trim();
+    const d1 = stDateAt(str); if (!d1) return;
+    str = str.slice(d1.len).trim();
+    const d2 = stDateAt(str); if (d2) str = str.slice(d2.len).trim();          // the posting date
+    const am = /(-)?\s*([\d,]+\.\d{2})\s*(CR|Cr|cr|-)?$/.exec(str); if (!am) return;
+    const amount = Number(am[2].replace(/,/g, '')); if (!(amount > 0)) return;
+    let desc = str.slice(0, am.index).trim()
+      .replace(/(\s+[A-Z]{3})?\s+[\d,]+\.\d{2,4}$/, '')                       // a foreign amount column before the baht one
+      .replace(/\s{2,}/g, ' ').trim();
+    if (!desc || ST_SKIP.test(desc)) return;
+    let y = d1.y || yr;
+    if (!d1.y && refK && y * 10000 + d1.m * 100 + d1.d > refK + 7) y--;        // December items on a January statement
+    const date = y + '-' + pad(d1.m) + '-' + pad(d1.d), credit = !!(am[1] || am[3]);
+    out.push({ date, amount: r2(amount), desc: desc.slice(0, 80), kind: credit ? (ST_PAY.test(desc) ? 'pay' : 'credit') : 'exp' });
+  });
+  return out;
+}
+let stmtPending = null;
+// a statement's shop name as the category guesser likes it: no card codes, branch numbers or city
+const stName = d => d.toLowerCase().replace(/[*#_\d]+/g, ' ').replace(/\b(bangkok|bkk|thailand|tha|th|co|ltd|com|www|branch)\b/g, ' ').replace(/สาขา\S*/g, ' ').replace(/\s+/g, ' ').trim();
+async function stmtRead(cardId, lines, name) {
+  const th = curLang() === 'th', c = cardsList().find(x => x.id === cardId);
+  if (!c) return;
+  await Promise.race([qkAiLoad(), new Promise(r => setTimeout(r, 4000))]);   // the category guesser, when it is not loaded yet
+  const items = parseStatement(Array.isArray(lines) ? lines : []);
+  if (!items.length) { toast(th ? 'ไม่พบรายการในไฟล์นี้ ลองไฟล์ statement บัตรเครดิตที่เป็น PDF จากธนาคาร' : 'No items found. Try the PDF statement from your bank.', null, 'wonder'); return; }
+  const k = cardKey(c), on = tx.filter(t => t.account === k && t.type !== 'transfer');
+  const used = {};   // an entry already on the card matches one item only
+  const list = items.filter(it => it.kind !== 'pay').map((it, i) => {
+    const dup = on.find(t => !used[t.id] && t.date === it.date && Math.abs(t.amount - it.amount) < 0.005);
+    if (dup) used[dup.id] = 1;
+    const g = it.kind === 'exp' ? qkGuess(stName(it.desc), false) : null;
+    return Object.assign({ i, dup: !!dup, on: it.kind === 'exp' && !dup, cat: g && g.type === 'expense' ? (g.travel ? catOfKind('travel') || '' : g.cat || '') : '' }, it);
+  });
+  stmtPending = { cardId, items: list };
+  const pays = items.filter(it => it.kind === 'pay');
+  const dates = list.map(it => it.date).sort();
+  const model = { card: c.name, name: name || '', items: list, from: dates[0] || '', to: dates[dates.length - 1] || '',
+    pays: pays.length, paySum: r2(pays.reduce((a, it) => a + it.amount, 0)),
+    cats: listFor('expense').map(x => parseItem(x)).map(p => ({ icon: p.icon && !/^sf:/.test(p.icon) ? p.icon : '', name: p.name })) };
+  if (window.WEBUI && window.WEBUI.stmtReview) window.WEBUI.stmtReview(model);
+}
+// the ticked items go onto the card: spending as expenses, refunds as income on the card (both lower or raise what you owe)
+function stmtCommit(pick) {
+  const th = curLang() === 'th', P = stmtPending; stmtPending = null;
+  if (!P) return 0;
+  const c = cardsList().find(x => x.id === P.cardId); if (!c) return 0;
+  const k = cardKey(c), now = Date.now();
+  const add = (pick || []).map(p => { const it = P.items[p.i]; if (!it) return null;
+    const t = { id: uid(), date: it.date, amount: it.amount, note: it.desc, travel: 0, sub: '', method: 'account', account: k, createdAt: new Date(now).toISOString() };
+    if (it.kind === 'credit') Object.assign(t, { type: 'income', category: listFor('income').map(x => parseItem(x).name).find(n => /other|อื่น/i.test(n)) || '' });
+    else Object.assign(t, { type: 'expense', category: p.cat || it.cat || '' });
+    return cleanTx(t); }).filter(Boolean);
+  if (add.length) { tx = tx.concat(add); saveTx(); if (fbUser) queue.push({ op: 'bulk', txs: add }); else add.forEach(t => queue.push({ op: 'add', tx: t })); statAdd('import', add.length, true); statUse('import'); }
+  saveQueue(); render(); toast((th ? 'เพิ่มลงบัตร ' + c.name + ' แล้ว ' : 'Added to ' + c.name + ': ') + add.length + (th ? ' รายการ' : ' entries')); sync();
+  return add.length;
+}
+window.LMSTMT = { commit: pick => stmtCommit(pick), cancel: () => { stmtPending = null; } };
 // what the web app's review page shows
 function meowReview(items, name) {
   const have = new Set(tx.map(t => t.id)), accs = accountNames();
@@ -3039,8 +3136,10 @@ async function showCardDetail(id) {
   if (st.min > 0) lines.push('Minimum payment  ' + baht(st.min));
   if (st.due) lines.push('Payment due  ' + F_FULL.format(st.due) + ' (' + dueText(st.dueIn, ymd(st.due)).toLowerCase() + ')');
   const minToo = st.min > 0 && st.min < st.billed;
-  const r = await askAlert(c.name, lines.join('\n'), [{ id: 'pay', title: minToo ? 'Pay in full' : 'Pay this card', style: 'default' }].concat(minToo ? [{ id: 'min', title: 'Pay the minimum', style: 'default' }] : [], [{ id: 'edit', title: 'Edit', style: 'default' }, { id: 'close', title: 'Close', style: 'cancel' }]));
+  const r = await askAlert(c.name, lines.join('\n'), [{ id: 'pay', title: minToo ? 'Pay in full' : 'Pay this card', style: 'default' }].concat(minToo ? [{ id: 'min', title: 'Pay the minimum', style: 'default' }] : [],
+    window.WEBUI ? [{ id: 'pdf', title: 'Import statement (PDF)', style: 'default' }] : [], [{ id: 'edit', title: 'Edit', style: 'default' }, { id: 'close', title: 'Close', style: 'cancel' }]));
   if (r === 'edit') openCardForm(id); else if (r === 'pay') payCard(id); else if (r === 'min') payCard(id, st.min);
+  else if (r === 'pdf') { const hnd = chromeH(); if (hnd) hnd.postMessage({ stmtPdf: id }); }
 }
 function payCard(id, only) {
   const c = cardsList().find(x => x.id === id); if (!c) return;
@@ -4957,8 +5056,9 @@ function assetForm() {
   }
   if (stock && sym && !pxHas(sym)) {   // no daily price for this symbol yet: ask for the price of one share, in its own currency
     const cur = symCur(sym);
-    secs.push({ header: { title: th ? 'ราคาต่อหุ้น (' + cur + ')' : 'Price per share (' + cur + ')' },
-      footer: th ? 'ยังไม่มีราคาอัตโนมัติของ ' + sym + ' ใส่ราคาต่อ 1 หุ้นจากแอปโบรกเกอร์ไปก่อน (เป็น ' + cur + ' ไม่ใช่บาท) แอปจะคูณจำนวนหุ้นและแปลงเป็นบาทให้ พอรอบอัปเดตถัดไป (เช้าและเย็น) มีราคาแล้ว แอปจะใช้ราคาอัตโนมัติแทน'
+    secs.push({ header: { title: th ? 'ราคาต่อหุ้น (' + (cur === 'THB' ? 'บาท' : cur) + ')' : 'Price per share (' + (cur === 'THB' ? 'baht' : cur) + ')' },
+      footer: cur === 'THB' ? (th ? 'ยังไม่มีราคาอัตโนมัติของ ' + sym.replace(/\.BK$/, '') + ' ใส่ราคาต่อ 1 หุ้นไปก่อน พอรอบอัปเดตถัดไปมีราคาแล้ว แอปจะใช้ราคาอัตโนมัติแทน'
+          : 'There is no automatic price for ' + sym.replace(/\.BK$/, '') + ' yet. Type the price of one share for now; once the next update has one, that is used instead.') : th ? 'ยังไม่มีราคาอัตโนมัติของ ' + sym + ' ใส่ราคาต่อ 1 หุ้นจากแอปโบรกเกอร์ไปก่อน (เป็น ' + cur + ' ไม่ใช่บาท) แอปจะคูณจำนวนหุ้นและแปลงเป็นบาทให้ พอรอบอัปเดตถัดไป (เช้าและเย็น) มีราคาแล้ว แอปจะใช้ราคาอัตโนมัติแทน'
         : 'There is no automatic price for ' + sym + ' yet. Type the price of one share from your broker app (in ' + cur + ', not baht). The app multiplies it by your shares and converts it to baht. Once the next update (morning and evening) has a price, that is used instead.',
       rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.00' }] });
   }
@@ -7129,11 +7229,12 @@ function qkDate(text) {   // every day word in the text, where it is: เมื�
   return { text, marks };
 }
 /* ---- the on-device AI (catai.js): a shared model trained ahead of time, plus one learned from this user's own entries ---- */
-let qkAiModel = null, qkAiLoading = false, qkPm = null;
+let qkAiModel = null, qkAiLoading = null, qkPm = null;
 function qkAiLoad() {   // the shared model (catai-model.json, ~90 KB sent) is fetched once and kept by the service worker
-  if (qkAiModel || qkAiLoading || !window.CatAI) return;
-  qkAiLoading = true;
-  fetch('catai-model.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(m => { qkAiModel = m; if (m && ui.page === 'entry' && ui.smart) renderEntry(); }).catch(() => {}).finally(() => { qkAiLoading = false; });
+  if (qkAiModel || !window.CatAI) return Promise.resolve(qkAiModel);
+  if (qkAiLoading) return qkAiLoading;
+  return (qkAiLoading = fetch('catai-model.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(m => { qkAiModel = m; if (m && ui.page === 'entry' && ui.smart) renderEntry(); return m; })
+    .catch(() => null).finally(() => { qkAiLoading = null; }));
 }
 // the model's classes -> this user's own list names
 const QK_AI_EXP = { e_food: 'food', e_drink: 'drink', e_grocery: 'grocery', e_home: 'home', e_bills: 'bills', e_shop: 'shop', e_health: 'health', e_fun: 'fun', e_gift: 'gift', e_edu: 'edu', e_pet: 'pet' };
@@ -7598,6 +7699,7 @@ window.__chrome = {
     entryReceipt = String(dataUrl); renderEntry(); toast('📎 Receipt attached — it is saved with this entry');
   },
   imported(name, text) { importData(name, text); },
+  stmt(cardId, lines, name) { stmtRead(String(cardId || ''), Array.isArray(lines) ? lines.map(String) : [], String(name || '')).catch(() => toast("Couldn't read this statement")); },
   qr(amount) {       // called by the native QR sheet: payload for the saved PromptPay number (+ optional amount)
     const pr = settings.profile || {};
     return { p: ppPayload(pr.pp, String(amount || '').replace(/[^\d.]/g, '')), name: profileName() || '', id: String(pr.pp || ''), acc: ppAccount() };

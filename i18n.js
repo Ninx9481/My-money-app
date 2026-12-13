@@ -380,6 +380,7 @@ const TH = {
 "Some banks never ask for less than a fixed amount, such as ฿300 or ฿1,000. Optional.": "บางธนาคารกำหนดขั้นต่ำเป็นจำนวนเงิน เช่น ฿300 หรือ ฿1,000 ไม่บังคับ",
 "Pay in full": "จ่ายเต็มจำนวน",
 "Pay the minimum": "จ่ายขั้นต่ำ",
+"Import statement (PDF)": "นำเข้า statement (PDF)",
 "What you already owe on this card before your first entry here. Optional.": "ยอดที่ค้างบนบัตรก่อนเริ่มบันทึกในแอพ ไม่บังคับ",
 "Delete this card": "ลบบัตรนี้",
 "Delete this card?": "ลบบัตรนี้ไหม?",
