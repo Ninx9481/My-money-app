@@ -55,7 +55,7 @@ const secRows = j => Array.isArray(j) ? j : (j && (j.items || j.data)) || [];
 const fcode = s => String(s || '').toUpperCase().replace(/\s+/g, '');
 async function fundIndex() {
   const ref = db.doc('srv/funds'), snap = await ref.get(), have = snap.exists ? snap.data() : null;
-  if (have && have.at > Date.now() - 7 * 864e5 && have.json) return JSON.parse(have.json);
+  if (have && have.v === 2 && have.at > Date.now() - 7 * 864e5 && have.json) return JSON.parse(have.json);
   const map = {}; let cursor = '', pages = 0, rows = 0;
   do {
     const j = await sec('/v2/fund/general-info/profiles?page_size=1000' + (cursor ? '&next_cursor=' + encodeURIComponent(cursor) : ''));
@@ -68,9 +68,11 @@ async function fundIndex() {
       if (p.fund_class_name) map[fcode(p.fund_class_name)] = v;
     }
     cursor = j.next_cursor || ''; pages++;
-  } while (cursor && pages < 60);
-  console.log('funds: index of', Object.keys(map).length, 'codes from', rows, 'rows');
-  if (!DRY && Object.keys(map).length) await ref.set({ at: Date.now(), json: JSON.stringify(map) });
+  } while (cursor && pages < 400);
+  // a list cut short (pages ran out) must not be kept, or a fund on a later page would read as unknown and be dropped
+  map.__part = !!cursor;
+  console.log('funds: index of', Object.keys(map).length - 1, 'codes from', rows, 'rows in', pages, 'pages' + (cursor ? ' (cut short)' : ''));
+  if (!DRY && !cursor && Object.keys(map).length > 1) await ref.set({ v: 2, at: Date.now(), json: JSON.stringify(map) });
   return map;
 }
 async function fundNav(f) {
@@ -134,6 +136,7 @@ if (SEC_KEY && fcodes.length) {
     const idx = await fundIndex();
     for (const code of fcodes) {
       const f = idx[fcode(code)];
+      if (!f && idx.__part) continue;   // the list was cut short: keep the fund and its last price
       if (!f) { delete out.funds[code]; fgone++; if (!DRY) await db.doc('fnds/' + code).delete(); continue; }   // not a fund the SEC lists
       try { const n = await fundNav(f); if (n) { out.funds[code] = n; fok++; } } catch (e) { console.log('fund', code, 'failed:', e.message); }
       await sleep(300);
