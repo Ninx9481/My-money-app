@@ -1,6 +1,6 @@
 // Service worker: เก็บไฟล์แอพไว้ในเครื่อง เปิดได้แม้ออฟไลน์
 // ถ้าแก้ไฟล์แอพแล้วอัพโหลดใหม่ ให้เปลี่ยนเลข VERSION เพื่อบังคับอัปเดต
-const VERSION = 'v225';
+const VERSION = 'v228';
 const CACHE = 'money-app-' + VERSION;
 // the slip reader (ocr/, about 11 MB) has its own cache that survives app updates; bump OCR_CACHE only when ocr/ changes
 const OCR_CACHE = 'lemoney-ocr-1';
@@ -56,7 +56,7 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || './?go=entry', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     const w = ws.find(c => c.url.indexOf(self.registration.scope) === 0);
-    if (w) { w.postMessage({ go: /[?&]go=subs\b/.test(url) ? 'subs' : 'entry' }); return w.focus(); }
+    if (w) { const m = /[?&]go=(\w+)/.exec(url); w.postMessage({ go: m ? m[1] : 'entry' }); return w.focus(); }
     return self.clients.openWindow(url);
   }));
 });

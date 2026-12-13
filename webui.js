@@ -386,6 +386,7 @@
     if (m.confetti) return confetti();
     if (m.photo) return doPhoto(m.photo);
     if (m.readSlip) return readSlip();
+    if (m.stmtPdf) return readStatement(m.stmtPdf);
     if (m.google) return doGoogle(m.google);
     // the profile photo comes only in the message where it changed; keep it even if that message is replaced before drawing
     if (m.avatar !== undefined && (m.avatar || '') !== avatar) { avatar = m.avatar || ''; fillAvatar(sideAv); last.bar = ''; }
@@ -1117,6 +1118,133 @@
   function doShare(s) {
     const a = h('a', { href: URL.createObjectURL(new Blob([s.text || ''], { type: 'text/plain;charset=utf-8' })), download: s.name || 'lemoney.txt' });
     document.body.appendChild(a); a.click(); a.remove();
+  }
+  /* ---------- a credit card statement (PDF): read here with pdf.js, the text goes to app.js line by line ---------- */
+  let pdfJs = null;
+  // Thai fonts in many bank PDFs draw shifted vowels and tone marks from the private-use area U+F700–F71A: back to the real letters
+  const THPUA = '\u0E10\u0E34\u0E35\u0E36\u0E37\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E0D\u0E31\u0E4D\u0E47\u0E48\u0E49\u0E4A\u0E4B\u0E4C\u0E38\u0E39\u0E3A';
+  const loadPdfJs = () => pdfJs || (pdfJs = import('./pdf/pdf.min.js').then(m => { m.GlobalWorkerOptions.workerSrc = './pdf/pdf.worker.min.js'; return m; }).catch(e => { pdfJs = null; throw e; }));
+  // the page's text as lines: pieces on the same baseline, left to right, with a space where there is a gap
+  async function pdfLines(doc) {
+    const out = [];
+    for (let n = 1; n <= Math.min(doc.numPages, 30); n++) {
+      const page = await doc.getPage(n), tc = await page.getTextContent();
+      const its = tc.items.filter(it => it.str && it.str.trim() !== '' || (it.str === ' ')).map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0, hgt: Math.abs(it.transform[3]) || 8 }));
+      its.sort((a, b) => b.y - a.y || a.x - b.x);
+      const rows = [];
+      its.forEach(it => { const r = rows.find(r => Math.abs(r.y - it.y) <= Math.max(2, it.hgt * 0.35)); if (r) r.its.push(it); else rows.push({ y: it.y, its: [it] }); });
+      rows.sort((a, b) => b.y - a.y).forEach(r => {
+        r.its.sort((a, b) => a.x - b.x);
+        let line = '', end = null;
+        r.its.forEach(it => { if (end !== null && it.x - end > Math.max(1.5, it.hgt * 0.18)) line += ' '; line += it.s; end = it.x + it.w; });
+        // a Thai vowel or tone mark comes as its own zero-width piece (kept in order), and สระอำ as nikhahit + sara aa
+        line = line.replace(/[\uF700-\uF71A]/g, c => THPUA[c.charCodeAt(0) - 0xF700] || '').replace(/\u0E4D\u0E32/g, '\u0E33').replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, '$1\u0E33');
+        if (line.trim()) out.push(line.replace(/\s+/g, ' ').trim());
+      });
+      page.cleanup();
+    }
+    return out;
+  }
+  // a password-protected statement (banks often lock it with your birth date or ID number): ask, here only
+  function askPdfPassword(name, wrong) {
+    return new Promise(res => {
+      const th = isTh(), inp = h('input', { type: 'password', autocomplete: 'off', 'aria-label': th ? 'รหัสผ่าน PDF' : 'PDF password' });
+      const done = v => { ov.remove(); res(v); };
+      const ov = h('div', { class: 'w-pw', role: 'dialog', 'aria-modal': 'true' }, h('form', { class: 'c', onsubmit: e => { e.preventDefault(); if (inp.value) done(inp.value); } },
+        h('b', { text: th ? 'ไฟล์นี้ล็อกรหัสไว้' : 'This file has a password' }),
+        h('p', { text: wrong ? (th ? 'รหัสไม่ถูก ลองอีกครั้ง' : 'That password didn’t work. Try again.') : (th ? 'ธนาคารมักใช้วันเกิดหรือเลขบัตรประชาชน รหัสใช้เปิดไฟล์ในเครื่องนี้เท่านั้น ไม่ถูกเก็บหรือส่งไปไหน' : 'Banks often use your birth date or ID number. It only opens the file on this device; it is not kept or sent anywhere.') }),
+        inp, h('div', { class: 'b' }, h('button', { type: 'button', class: 'ghost', text: th ? 'ยกเลิก' : 'Cancel', onclick: () => done(null) }), h('button', { type: 'submit', text: th ? 'เปิด' : 'Open' }))));
+      if (wrong) ov.classList.add('bad');
+      root.appendChild(ov); setTimeout(() => inp.focus(), 50);
+    });
+  }
+  function readStatement(cardId) {
+    loadPdfJs().catch(() => {});
+    const inp = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: 'position:fixed;left:-999px' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0]; inp.remove();
+      if (!f) return;
+      const th = isTh();
+      const ov = h('div', { class: 'w-slipbusy', role: 'status' }, h('div', { class: 'c' }, lemon('wonder', 110), h('div', { class: 't', text: th ? 'กำลังอ่าน statement…' : 'Reading the statement…' }),
+        h('div', { class: 's', text: th ? 'อ่านในเครื่องนี้ ไฟล์ไม่ถูกส่งไปไหน' : 'Read on this device. The file goes nowhere.' })));
+      let doc = null;
+      try {
+        const pdf = await loadPdfJs(), data = new Uint8Array(await f.arrayBuffer());
+        let pw = '', wrong = false;
+        for (;;) {
+          try { root.appendChild(ov); doc = await pdf.getDocument({ data: data.slice(), password: pw || undefined, isEvalSupported: false }).promise; break; }
+          catch (e) {
+            ov.remove();
+            if (e && e.name === 'PasswordException') { pw = await askPdfPassword(f.name, wrong); if (pw === null) return; wrong = true; continue; }
+            throw e;
+          }
+        }
+        const lines = await pdfLines(doc);
+        ov.remove();
+        const c = $c(); if (c && c.stmt) c.stmt(cardId, lines, f.name);
+      } catch (err) { ov.remove(); showToast(th ? 'เปิดไฟล์นี้ไม่ได้ ต้องเป็น PDF statement จากธนาคาร' : 'Couldn’t open this file. It needs to be the PDF statement from your bank.', null, null, 'err'); }
+      finally { if (doc) doc.destroy(); }
+    });
+    root.appendChild(inp); inp.click();
+  }
+  /* the statement's items to check before they go onto the card: tick or untick, change a category */
+  function stmtReview(d) {
+    const th = isTh(), T = (t, e) => th ? t : e;
+    const B = v => '฿' + Number(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    const dS = new Intl.DateTimeFormat(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' });
+    const dF = new Intl.DateTimeFormat(th ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const dOf = k => new Date(k + 'T00:00:00');
+    const sel = d.items.map(it => ({ on: it.on, cat: it.cat }));
+    let showAll = false;
+    const wrap = h('div', { class: 'w-imp', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('ตรวจก่อนนำเข้า', 'Review import') });
+    const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220); if (window.LMSTMT) window.LMSTMT.cancel(); };
+    const body = h('div', { class: 'w-imp-body' });
+    const catIcon = n => { const c = d.cats.find(x => x.name === n); return c && c.icon && !window.LMSYM ? c.icon + ' ' : ''; };
+    function draw() {
+      const keep = body.scrollTop; body.textContent = '';
+      const on = d.items.filter((it, i) => sel[i].on), spend = on.filter(it => it.kind === 'exp').reduce((a, it) => a + it.amount, 0), back = on.filter(it => it.kind === 'credit').reduce((a, it) => a + it.amount, 0);
+      const dups = d.items.filter(it => it.dup).length;
+      body.appendChild(h('div', { class: 'w-imp-hero' },
+        h('span', { class: 'f', text: '💳 ' + d.card + ' · ' + (d.name || 'PDF') }),
+        h('b', { class: 'n', text: on.length + T(' รายการ', on.length === 1 ? ' item' : ' items') }),
+        h('span', { class: 'dt', text: (d.from ? dF.format(dOf(d.from)) + (d.to !== d.from ? ' – ' + dF.format(dOf(d.to)) : '') : '') + (dups ? T(' · มีในแอปแล้ว ' + dups, ' · ' + dups + ' already here') : '') }),
+        h('div', { class: 'kp' }, h('div', null, h('small', { text: T('ใช้จ่าย', 'Spending') }), h('b', { text: B(spend) })),
+          h('div', null, h('small', { text: T('คืนเงิน', 'Refunds') }), h('b', { text: B(back) })),
+          h('div', null, h('small', { text: T('ชำระบัตร', 'Payments') }), h('b', { text: d.pays ? B(d.paySum) : '—' })))));
+      const lc = h('div', { class: 'w-imp-card' });
+      const idx = d.items.map((it, i) => i), shown = showAll ? idx : idx.slice(0, 30);
+      shown.forEach(i => {
+        const it = d.items[i], s = sel[i], credit = it.kind === 'credit';
+        const tick = h('button', { class: 'tk' + (s.on ? ' on' : ''), role: 'checkbox', 'aria-checked': String(s.on), 'aria-label': it.desc, onclick: () => { s.on = !s.on; draw(); } }, s.on ? svg('check', false, 14) : null);
+        const row = h('div', { class: 'tr st' + (s.on ? '' : ' old') }, tick,
+          h('span', { class: 'm' }, h('b', { text: it.desc }), h('small', { text: dS.format(dOf(it.date)) + (it.dup ? T(' · มีในแอปแล้ว', ' · already here') : '') + (credit ? T(' · คืนเงิน', ' · refund') : '') })),
+          h('span', { class: 'a' + (credit ? ' inc' : ''), text: (credit ? '+' : '−') + B(it.amount) }));
+        lc.appendChild(row);
+        if (!credit && s.on) {
+          const pick = h('select', { class: 'w-imp-sel sm', 'aria-label': T('หมวด', 'Category') });
+          [['', T('ไม่มีหมวด', 'No category')]].concat(d.cats.map(c => [c.name, catIcon(c.name) + c.name])).forEach(([v, t]) => pick.appendChild(h('option', { value: v, text: t })));
+          pick.value = s.cat || ''; pick.addEventListener('change', () => { s.cat = pick.value; });
+          lc.appendChild(h('div', { class: 'stc' }, pick));
+        }
+      });
+      if (d.items.length > 30) lc.appendChild(h('button', { class: 'imp-more', text: showAll ? T('ย่อ', 'Show less') : T('ดูทั้งหมด ' + d.items.length + ' รายการ', 'See all ' + d.items.length), onclick: () => { showAll = !showAll; draw(); } }));
+      const allOn = d.items.every((it, i) => sel[i].on);
+      body.append(h('h3', null, h('span', { text: T('รายการ', 'Items') }), h('button', { class: 'w-imp-all', text: allOn ? T('ไม่เลือกทั้งหมด', 'Select none') : T('เลือกทั้งหมด', 'Select all'), onclick: () => { sel.forEach(s => { s.on = !allOn; }); draw(); } })), lc,
+        h('p', { class: 'w-imp-note', text: T('รายการที่เลือกจะลงเป็นรายจ่ายบนบัตรนี้ (เงินคืนลงเป็นรายรับ) ส่วนรายการชำระบัตรไม่ถูกนำเข้า ถ้ายังไม่ได้บันทึกการจ่ายบัตร กด "จ่ายบัตรนี้" ทีหลังได้',
+          'Ticked items go onto this card as spending (refunds as income). Card payments are left out; record yours with "Pay this card".') }));
+      const go = h('button', { class: 'w-imp-go', text: on.length ? T('เพิ่ม ' + on.length + ' รายการลงบัตร', 'Add ' + on.length + (on.length === 1 ? ' item' : ' items') + ' to the card') : T('ยังไม่ได้เลือกรายการ', 'Nothing ticked'), onclick: () => {
+        if (!on.length || !window.LMSTMT) return;
+        window.LMSTMT.commit(d.items.map((it, i) => ({ i, cat: sel[i].cat })).filter(p => sel[p.i].on)); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220);
+      } });
+      if (!on.length) go.disabled = true;
+      body.append(go, h('button', { class: 'w-imp-cancel', text: T('ยกเลิก', 'Cancel'), onclick: close }));
+      body.scrollTop = keep;
+    }
+    wrap.append(h('div', { class: 'w-imp-top' }, h('button', { class: 'w-ib', 'aria-label': T('ปิด', 'Close'), onclick: close }, svg('x', false, 20)), h('h2', { text: T('ตรวจก่อนนำเข้า', 'Review import') }), h('span', { class: 'sp' })), body);
+    draw();
+    root.appendChild(wrap);
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    setTimeout(() => { const b = wrap.querySelector('.w-ib'); if (b) b.focus(); }, 50);
   }
   /* ---------- review page for a Meowjot (เหมียวจด) import: nothing is saved until Import is tapped ---------- */
   function meowReview(d) {
@@ -3064,7 +3192,7 @@
     }, 1200);
   }
   // the iPhone app's native tab bar and top bar call these
-  window.WEBUI = { post, version: 1, tour, meowReview, shell: SHELL, home: () => showHome(), coach,
+  window.WEBUI = { post, version: 1, tour, meowReview, stmtReview, shell: SHELL, home: () => showHome(), coach,
     tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
   // a preview site (each pull request gets one): a small tag, so it is never mistaken for the real app
   if (/--/.test(location.hostname)) {

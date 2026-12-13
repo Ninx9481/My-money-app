@@ -2373,3 +2373,23 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
   #webui .w-flip-ai *, #webui .w-flip-form *, #webui .w-flip-ai .w-card.wentry.wqk { animation: none !important; }
   #webui .w-qk-shine { display: none; }
 }
+
+/* v226: credit card statement import (tick, category under each item) and the PDF password box */
+.w-imp-card .tr.st { padding: 10px 0 6px; }
+.w-imp-card .tk { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: transparent; color: #1B1B1F; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.w-imp-card .tk.on { background: var(--lem); border-color: var(--lem); }
+.w-imp-card .tk:focus-visible { outline: 2px solid var(--lem); outline-offset: 2px; }
+.w-imp-card .stc { padding: 0 0 10px 36px; }
+.w-imp-card .stc + .tr { border-top: 1px solid var(--line); }
+.w-imp-sel.sm { font-size: 12px; padding: 6px 26px 6px 10px; max-width: 100%; }
+.w-imp-all { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 0; }
+.w-pw { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.w-pw .c { background: var(--bg); color: var(--text); border-radius: 28px; padding: 22px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
+.w-pw b { font-family: var(--disp); font-size: 20px; font-weight: 600; }
+.w-pw p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.w-pw.bad p { color: var(--exp, #c0392b); }
+.w-pw input { font: inherit; font-size: 17px; border: 0; background: var(--chip); color: var(--text); border-radius: 16px; padding: 14px 16px; outline: none; }
+.w-pw input:focus-visible { outline: 2px solid var(--lem); }
+.w-pw .b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.w-pw .b button { height: 48px; border: 0; border-radius: 99px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--lem); color: #1B1B1F; }
+.w-pw .b button.ghost { background: var(--chip); color: var(--text); }
