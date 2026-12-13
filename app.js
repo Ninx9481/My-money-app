@@ -7019,14 +7019,63 @@ function qkRules(name, plus) {   // the word lists: used when the AI is not sure
   if (!cat) for (const [k, w] of QK_KINDS) if (w.test(name)) { cat = catOfKind(k); if (cat) break; }
   return { type: 'expense', cat };
 }
+/* ---- a train trip typed with no amount: "MRT ท่าพระไปบางหว้า" -> the fare from the tables, at the passenger type set in Settings -> Fare type ---- */
+let qkStIdx = null;
+function qkStations() {   // every way a station is written -> its station numbers (BTS and MRT share some names)
+  if (qkStIdx) return qkStIdx;
+  const m = new Map(), add = (k, i) => { k = String(k || '').toLowerCase().replace(/\s+/g, ' ').trim(); if (k.length < 3) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(i)) m.get(k).push(i); };
+  MRT_ALL.forEach((st, i) => st.forEach(n => { add(n, i); const b = n.replace(/\s*\(.*?\)\s*/g, ' '); add(b, i); add(b.replace(/ฯ/g, ''), i); add(b.replace(/\s+/g, ''), i); }));
+  return (qkStIdx = [...m.entries()].sort((a, b) => b[0].length - a[0].length));
+}
+const QK_RAIL = /\b(mrt|bts|arl)\b|รถไฟฟ้า|ใต้ดิน|บีทีเอส|เอ็มอาร์ที|แอร์พอร์ต\s*(?:เรล\s*)?ลิ[งๆ]ก์?|airport\s*(?:rail\s*)?link|skytrain|subway|สายสี/i;
+function qkTrip(line) {   // { a, b, fare, sys, type, at: [[from, to], ...] } or null
+  const low = line.toLowerCase(), hits = [];
+  for (const [k, idx] of qkStations()) {
+    let p = low.indexOf(k);
+    while (p >= 0) { const e = p + k.length; if (!hits.some(h => p < h.e && e > h.s)) hits.push({ s: p, e, idx }); p = low.indexOf(k, e); }
+  }
+  if (hits.length < 2) return null;
+  hits.sort((x, y) => x.s - y.s);
+  const A = hits[0], B = hits[1], kw = (line.match(QK_RAIL) || [''])[0].toLowerCase();
+  if (!kw && !/^\s*(ไป(?:ยัง|ที่)?|ถึง|to|-|–|—|→|->|>)\s*$/i.test(line.slice(A.e, B.s))) return null;   // two station names, said to be a trip
+  const want = /bts|บีที|สายสีทอง/.test(kw) ? 'bts' : /arl|แอร์|airport/.test(kw) ? 'arl' : /mrt|เอ็ม|ใต้ดิน|subway/.test(kw) ? 'mrt' : '';
+  let pair = null;
+  for (const sys of [want, 'mrt', 'bts', 'arl'].filter(Boolean)) {
+    for (const a of A.idx) for (const b of B.idx) if (!pair && a !== b && fareSysOf(a) === sys && fareSysOf(b) === sys) pair = [a, b];
+    if (pair) break;
+  }
+  if (!pair) return null;
+  const r = mrtFare(pair[0], pair[1]);
+  if (!(r && r.fare > 0)) return null;
+  return { a: pair[0], b: pair[1], fare: r.fare, sys: fareSysOf(pair[0]), type: r.type, at: [[A.s, A.e], [B.s, B.e]] };
+}
+function qkTrips(sNum, sTxt) {   // lines that are a trip: with no amount they get the fare; station names never count as amounts
+  const trips = []; let off = 0;
+  sNum.split('\n').forEach(line => {
+    const t = /\S/.test(line) ? qkTrip(line) : null;
+    if (t) {
+      let bl = line; t.at.forEach(([x, y]) => { bl = bl.slice(0, x) + ' '.repeat(y - x) + bl.slice(y); });
+      const re = new RegExp(QK_NUM.source, 'gi');
+      if (re.test(bl)) sNum = sNum.slice(0, off) + bl + sNum.slice(off + line.length);   // an amount was typed: use it
+      else {
+        trips.push(Object.assign(t, { from: off, to: off + line.length, name: sTxt.slice(off, off + line.length).replace(/\s+/g, ' ').trim() }));
+        sNum = sNum.slice(0, off) + ' '.repeat(line.length) + sNum.slice(off + line.length);
+        sTxt = sTxt.slice(0, off) + ' '.repeat(line.length) + sTxt.slice(off + line.length);
+      }
+    }
+    off += line.length + 1;
+  });
+  return { sNum, sTxt, trips };
+}
 const QK_QTY = /^\s*(?:แก้ว|ขวด|ชิ้น|อัน|ถุง|กล่อง|แพ็ค|แพ็ก|แพค|ห่อ|จาน|ชาม|ถ้วย|ฟอง|ลูก|ตัว|คน|ท่าน|ใบ|เล่ม|คู่|กก\.?|กิโล|ขีด|ลิตร|ซอง|แผ่น|ด้าม|เม็ด|แท่ง|หลอด|กระป๋อง|โหล|ที่|ครั้ง|รอบ|ชั่วโมง|ชม\.|คืน|เดือน|ปี|ไม้|พวง|มัด|กำ|หัว|ตลับ|เส้น|cups?|pcs|pieces?|bottles?|boxes|box|packs?|kg|nights?|months?|hours?|hrs?)(?![ก-ฮa-z])/i;
 function qkParse(text) {   // the items, each with its own day: a day word before it on its line, else one that ends that line, else one from a line above with no amount
   const d = qkDate(String(text || '').replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50)));
-  const items = [], s = qkThNums(d.text);
+  const tr = qkTrips(qkThNums(d.text), qkThNums(d.text)), sn = tr.sNum, s = tr.sTxt;
+  const items = [];
   let last = 0, m, pend = '';
   QK_NUM.lastIndex = 0;
-  while ((m = QK_NUM.exec(s))) {
-    if (!m[3] && !/(บาท|บ\.|฿|baht|thb)\s*$/i.test(m[0]) && QK_QTY.test(s.slice(QK_NUM.lastIndex))) continue;   // 2 แก้ว: how many, not how much
+  while ((m = QK_NUM.exec(sn))) {
+    if (!m[3] && !/(บาท|บ\.|฿|baht|thb)\s*$/i.test(m[0]) && QK_QTY.test(sn.slice(QK_NUM.lastIndex))) continue;   // 2 แก้ว: how many, not how much
     const before = s.slice(last, m.index), from = last; last = QK_NUM.lastIndex;
     const plus = !!m[1] || /\+\s*$/.test(before) || /^\s*\+/.test(before);
     const name = before.replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|=]+$/g, '').replace(/^(และ|กับ|แล้วก็|แล้ว)\s*/, '').trim();
@@ -7035,6 +7084,9 @@ function qkParse(text) {   // the items, each with its own day: a day word befor
     items.push(Object.assign({ name, amount, at: [from, last], pos: m.index }, qkGuess(name, plus)));
   }
   pend = s.slice(last).replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|]+$/g, '').trim();
+  tr.trips.forEach(t => { const g = qkAiMap(t.sys === 'arl' ? 't_airport' : 't_rail') || { type: 'expense', cat: '' };
+    items.push(Object.assign({ name: t.name, amount: t.fare, at: [t.from, t.to], pos: t.from, fare: t.type }, g)); });
+  items.sort((p, q) => p.pos - q.pos);
   const lineOf = p => s.slice(0, p).split('\n').length - 1;
   const lines = {};   // line -> { marks, items }
   const at = k => lines[k] || (lines[k] = { marks: [], items: [] });
@@ -7069,7 +7121,7 @@ function qkModel(text) {   // what the Add page shows under the box, rebuilt on 
     const info = itemInfo(t, mp);
     const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
     return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
-      ai: !!it.ai, sub: (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel ? T(kind) + ' · ' + T(info.title) : T(info.title)), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+      ai: !!it.ai, sub: (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel ? T(kind) + ' · ' + T(info.title) : T(info.title)) + (it.fare ? ' · ' + (curLang() === 'th' ? 'ค่าโดยสาร' + { general: 'ทั่วไป', student: 'นักเรียน', senior: 'ผู้สูงอายุ' }[it.fare] : T(FARE_TL[it.fare]) + ' fare') : ''), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
   });
   const n = items.length, th = curLang() === 'th';
   const pay = qkPay('expense'), day = r.date ? qkDay(r.date) : (th ? 'หลายวัน' : 'Several days');
