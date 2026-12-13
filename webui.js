@@ -31,7 +31,7 @@
     'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
-    'Type it': 'พิมพ์จด', 'Sorted by the app': 'แอพจัดหมวดให้', 'Fill in': 'กรอกเอง', 'Type what you paid, e.g.': 'พิมพ์สิ่งที่จ่าย เช่น', 'Add an amount after': 'ใส่จำนวนเงินต่อท้าย',
+    'Type it': 'พิมพ์จด', 'Sorted by the app': 'แอพจัดหมวดให้', 'Slip or receipt': 'สลิปหรือใบเสร็จ', 'Read on this phone. The photo is attached to the entry.': 'อ่านในเครื่องนี้ รูปจะแนบไว้กับรายการ', 'Fill in': 'กรอกเอง', 'Type what you paid, e.g.': 'พิมพ์สิ่งที่จ่าย เช่น', 'Add an amount after': 'ใส่จำนวนเงินต่อท้าย',
     'The app sorts out expenses, income and travel. Start with + for income. Sums work too, e.g. 30+10.': 'แอปแยกรายจ่าย รายรับ และค่าเดินทางให้เอง · ใส่ + นำหน้าเป็นรายรับ · คิดเลขได้ เช่น 30+10',
     'Tap an entry to change its category, ✕ to drop it.': 'แตะรายการเพื่อเปลี่ยนหมวด · ✕ เพื่อเอาออก', 'Remove': 'เอาออก', 'Choose category': 'เลือกหมวด', 'Switch to typing': 'สลับเป็นพิมพ์จด',
     'Attach receipt': 'แนบใบเสร็จ', 'Attached': 'แนบแล้ว', 'Read slip': 'อ่านสลิป', 'Reading the slip…': 'กำลังอ่านสลิป…',
@@ -385,6 +385,7 @@
     if (m.pdf) return printReport(m.pdf);
     if (m.confetti) return confetti();
     if (m.photo) return doPhoto(m.photo);
+    if (m.readSlip) return readSlip();
     if (m.google) return doGoogle(m.google);
     // the profile photo comes only in the message where it changed; keep it even if that message is replaced before drawing
     if (m.avatar !== undefined && (m.avatar || '') !== avatar) { avatar = m.avatar || ''; fillAvatar(sideAv); last.bar = ''; }
@@ -1256,9 +1257,10 @@
       let gone = false;
       const msg = h('div', { class: 't', text: L('Reading the slip…') }), bar = h('i');
       const ov = h('div', { class: 'w-slipbusy', role: 'status' }, h('div', { class: 'c' }, lemon('wonder', 110), msg, h('div', { class: 'bar' }, bar),
-        h('div', { class: 's', text: L('Read on this phone. The picture is not uploaded.') }),
+        h('div', { class: 's', text: L('Read on this phone. The photo is attached to the entry.') }),
         h('button', { class: 'w-btn', text: L('Cancel'), onclick: () => { gone = true; ov.remove(); } })));
       root.appendChild(ov);
+      const data = await photoData(f);   // the photo goes with the entry: a slip is read and attached, anything else is attached
       try {
         await loadSlipJs();
         const lines = await window.LMSLIP.read(f, (p, phase) => {
@@ -1267,15 +1269,29 @@
         });
         if (gone) return;
         ov.remove();
-        const c = $c(); if (c && c.slip) c.slip(lines, true);
+        const c = $c(); if (c && c.slip) c.slip(lines, true, data);
       } catch (err) {
         if (gone) return;
         ov.remove();
+        const c = $c(); if (data && err && err.message === 'image' && c && c.slip) { c.slip([], true, data); return; }
         showToast(L(err && err.message === 'image' ? "Couldn't read this image" : 'Couldn’t load the slip reader. Check the internet and try again.'), null, null, 'err');
       }
     });
     root.appendChild(inp); inp.click();
   }
+  function shrinkReceipt(img) {   // a receipt or slip photo, kept whole, shrunk to about 100 KB
+    let side = 1280, q = 0.7, out = '';
+    for (let i = 0; i < 6; i++) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c2 = document.createElement('canvas');
+      c2.width = Math.round(img.naturalWidth * k); c2.height = Math.round(img.naturalHeight * k);
+      const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(img, 0, 0, c2.width, c2.height);
+      out = c2.toDataURL('image/jpeg', q);
+      if (out.length * 0.75 < 110000) break;
+      side = Math.round(side * 0.82); q = Math.max(0.5, q - 0.05);
+    }
+    return out;
+  }
+  const photoData = f => new Promise(res => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { let d = ''; try { d = shrinkReceipt(im); } catch (e) { d = ''; } URL.revokeObjectURL(u); res(d); }; im.onerror = () => { URL.revokeObjectURL(u); res(''); }; im.src = u; });
   function doPhoto(n) {
     const receipt = Number(n) === 3, logo = Number(n) === 128;
     const wide = Number(n) > 1 && !logo;
@@ -1288,15 +1304,7 @@
       const img = new Image();
       img.onload = () => {
         if (receipt) {      // kept whole, shrunk to about 100 KB
-          let side = 1280, q = 0.7, out = '';
-          for (let i = 0; i < 6; i++) {
-            const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c2 = document.createElement('canvas');
-            c2.width = Math.round(img.naturalWidth * k); c2.height = Math.round(img.naturalHeight * k);
-            const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(img, 0, 0, c2.width, c2.height);
-            out = c2.toDataURL('image/jpeg', q);
-            if (out.length * 0.75 < 110000) break;
-            side = Math.round(side * 0.82); q = Math.max(0.5, q - 0.05);
-          }
+          const out = shrinkReceipt(img);
           URL.revokeObjectURL(url);
           const c = $c(); if (c && c.receipt) c.receipt(out);   // the entry's receipt, never the profile photo
           return;
@@ -1688,15 +1696,17 @@
     if (e.clear !== entryClear) entryUi.qkText = '';
     card.classList.add('wqk');
     const qkTop = h('div', { class: 'w-qk-top' }, h('b', { class: 'w-qk-h', text: L('Type it') }),
+      h('span', { class: 'w-qk-tr' }, h('button', { type: 'button', class: 'w-clip w-qk-slip', 'aria-label': L('Read slip'), title: L('Slip or receipt'), onclick: () => readSlip() }, svg('slip', false, 20)),
       h('span', { class: 'w-qk-sw', role: 'group' },
         h('button', { type: 'button', class: 'on', 'aria-pressed': 'true', title: L('Type it'), 'aria-label': L('Type it') }, svg('sparkles', false, 18)),
-        h('button', { type: 'button', 'aria-pressed': 'false', title: L('Fill in'), 'aria-label': L('Fill in'), onclick: () => send('entry', 'smart', 0) }, svg('pencil', false, 16))));
+        h('button', { type: 'button', 'aria-pressed': 'false', title: L('Fill in'), 'aria-label': L('Fill in'), onclick: () => send('entry', 'smart', 0) }, svg('pencil', false, 16)))));
     const box = h('textarea', { class: 'w-qk-in', rows: 3, 'data-rid': 'qk', enterkeyhint: 'done', autocomplete: 'off', spellcheck: 'false', 'aria-label': L('Type it'),
       placeholder: L('Type what you paid, e.g.') + '\n' + (isTh() ? 'ข้าวมันไก่ 30 ชาเย็น 25' : 'lunch 60 coffee 45') });
     box.value = entryUi.qkText || '';
     const out = h('div', { class: 'w-qk-out' });
     const saveBtn = h('button', { class: 'w-save', onclick: () => { if (!box.value.trim()) { box.focus(); return; } send('entry', 'qkSave', box.value); } });
     const setText = v => { box.value = v; entryUi.qkText = v; draw(); };
+    window.LMQKADD = line => { const v = box.value.replace(/\s+$/, ''); setText((v ? v + '\n' : '') + line); };   // a slip read in this mode becomes a line
     const ex = isTh() ? ['กาแฟ 65', 'เมื่อวาน แท็กซี่ 120', '+เงินเดือน 35000'] : ['coffee 65', 'yesterday taxi 120', '+salary 35000'];
     const draw = () => {
       const m = window.LMQK ? window.LMQK(box.value) : { items: [] };
@@ -1711,7 +1721,7 @@
       out.appendChild(meta);
       if (m.n) out.appendChild(h('div', { class: 'w-qk-list' }, ...m.items.map(it => h('div', { class: 'w-qk-row', role: 'button', tabindex: 0, onclick: () => openQkPick(it, draw) },
         it.img ? h('span', { class: 'qi' }, h('img', { src: it.img, alt: '' })) : isSym(it.icon) ? icTile(it.icon, 'qi', it.tint, 18) : h('span', { class: 'qi', text: it.icon || '🏷️' }),
-        h('span', { class: 'qn' }, h('b', { text: it.name }), h('small', null, it.ai ? h('span', { class: 'qai', title: L('Sorted by the app') }, svg('sparkles', false, 12)) : null, h('span', { text: it.sub }))),
+        h('span', { class: 'qn' }, h('b', { text: it.name }), h('small', null, it.rc ? h('span', { class: 'qai', title: L('Attached') }, svg('clip', false, 12)) : null, it.ai ? h('span', { class: 'qai', title: L('Sorted by the app') }, svg('sparkles', false, 12)) : null, h('span', { text: it.sub }))),
         h('b', { class: 'qa ' + it.vk, text: it.amt }),
         h('button', { type: 'button', class: 'qx', 'aria-label': L('Remove'), onclick: ev => { ev.stopPropagation(); const v = box.value; setText((v.slice(0, it.at[0]) + ' ' + v.slice(it.at[1])).replace(/\s+/g, ' ').trim()); } }, svg('x', false, 14))))));
       if (m.pend) out.appendChild(h('p', { class: 'w-qk-pend', text: '“' + m.pend + '” · ' + L('Add an amount after') }));
@@ -1856,11 +1866,11 @@
       tagBox.hidden = false;
     };
     note.addEventListener('focus', drawTags); note.addEventListener('click', drawTags);
-    const clip = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Attach receipt'), title: L(e.receipt ? 'Attached' : 'Attach receipt'), onclick: () => send('entry', 'receipt', 0) }, svg('clip', false, 22));
+
     // shop / app, then the note with the receipt button: always shown
     if ((e.mode === 'expense' || e.mode === 'travel') && (e.mers || []).length) card.appendChild(h('div', { class: 'w-eg wide' }, h('div', { class: 'w-label', text: L('Shop / app') }), chipFlow(e.mers.map(n => ({ v: n, n })), e.merchant, v => send('entry', 'merchant', v))));
-    const slipBtn = h('button', { class: 'w-clip', 'aria-label': L('Read slip'), title: L('Read slip'), onclick: () => readSlip() }, svg('slip', false, 22));
-    card.appendChild(h('div', { class: 'w-note-row' }, note, clip, slipBtn));
+    const slipBtn = h('button', { class: 'w-clip' + (e.receipt ? ' on' : ''), 'aria-label': L('Read slip'), title: L(e.receipt ? 'Attached' : 'Slip or receipt'), onclick: () => e.receipt ? send('entry', 'receipt', 0) : readSlip() }, svg(e.receipt ? 'clip' : 'slip', false, 22));
+    card.appendChild(h('div', { class: 'w-note-row' }, note, slipBtn));
     card.appendChild(tagBox);
     wrap.appendChild(card);
     wrap.appendChild(h('div', { class: 'w-save-row' }, h('button', { class: 'w-save', text: e.saveTitle || L('Save'), onclick: () => send('entry', 'save', 0) })));
