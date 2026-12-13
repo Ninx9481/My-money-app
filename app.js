@@ -6806,7 +6806,8 @@ const CAT_KINDS = {
   health: ['health', 'สุขภาพ', 'medic', 'ยา', 'hospital', 'หมอ'],
   bills: ['bill', 'ค่าน้ำ', 'ค่าไฟ', 'internet', 'เน็ต', 'utilit', 'โทรศัพท์', 'phone'],
   fun: ['entertain', 'บันเทิง', 'movie', 'หนัง', 'fun', 'สนุก'],
-  travel: ['travel', 'transport', 'เดินทาง', 'ค่ารถ', 'taxi', 'รถ']
+  travel: ['travel', 'transport', 'เดินทาง', 'ค่ารถ', 'taxi', 'รถ'],
+  gift: ['gift', 'donat', 'ของขวัญ', 'ทำบุญ', 'บริจาค'], home: ['rent', 'housing', 'ที่พัก', 'ค่าเช่า', 'บ้าน'], edu: ['educat', 'การเรียน', 'เรียน', 'course']
 };
 // [shop keys, kinds to try in order]. Keys are compared without spaces or punctuation; first matching line wins.
 const KNOWN_SHOPS = [
@@ -6841,9 +6842,12 @@ function guessCat(name) {
    Read here on the device; nothing is sent anywhere. Each amount takes the words before it as its name. The type comes from the words:
    "+" or income words = income, train / taxi / fuel words = travel (when a matching travel type exists), anything else = an expense. ---------- */
 const QK_NUM = /(\+\s*)?(?<![a-zA-Z\d.,])(\d[\d,]*(?:\.\d+)?(?:k(?![a-zก-๙]))?)(?!-?(?![x×]\s*\d)[a-zA-Z\d])((?:\s*[+\-*x×]\s*\d[\d,]*(?:\.\d+)?(?:k(?![a-zก-๙]))?)*)(?:\s*(?:บาท|บ\.|฿|baht|thb))?/gi;
-const QK_INCOME = /^(ได้|รับ)|เงินเดือน|โบนัส|ขายของ|^ขาย|ค่าจ้าง|รายได้|ปันผล|ดอกเบี้ย|เงินคืน|ฟรีแลนซ์|อั่งเปา|cashback|salary|bonus|income|refund|dividend|interest/i;
-const QK_INC_CAT = [[/เงินเดือน|salary/i, /salary|เงินเดือน/i], [/ขาย|ค่าจ้าง|ฟรีแลนซ์|งาน|freelance|side/i, /side|เสริม|ขาย|ธุรกิจ|business/i],
-  [/ของขวัญ|อั่งเปา|gift|ให้/i, /gift|ของขวัญ|ได้รับ/i], [/ดอกเบี้ย|ปันผล|interest|dividend|หุ้น|กองทุน/i, /interest|invest|ดอกเบี้ย|ลงทุน|ปันผล/i]];
+// income: "+", income words anywhere, "ได้/รับ…" at the start, or "…ให้ / โอนมา" at the end (แม่โอนให้ = money in; โอนให้แม่ = money out)
+const QK_INCOME = /ขาย|เงินเดือน|โบนัส|ค่าจ้าง|ค่าแรง|รายได้|ปันผล|ดอกเบี้ย|เงินคืน|คืนเงิน|ฟรีแลนซ์|อั่งเปา|แต๊ะเอีย|ค่าคอม|คอมมิชชั่น|ทิป|ถูกหวย|ถูกรางวัล|ถูกลอตเตอรี่|เงินโอนเข้า|เงินเข้า|cashback|salary|bonus|income|refund|dividend|interest|commission|^(ได้|รับ)|(ให้|ให้มา|โอนมา|ส่งมา|โอนเข้า)$/i;
+const QK_OUT = /^(จ่าย|ซื้อ|เลี้ยง|โอนให้|ให้)|จ่าย|ซื้อ|เลี้ยง/;   // paying, buying or treating someone stays an expense, even with "ให้" at the end
+const QK_INC_CAT = [[/อั่งเปา|แต๊ะเอีย|ของขวัญ|gift|(ให้|ให้มา|โอนมา|ส่งมา)$|^(แม่|พ่อ|ยาย|ตา|ปู่|ย่า|ป้า|น้า|อา|ลุง|พี่|น้อง|แฟน)/i, /gift|ของขวัญ|ได้รับ/i],
+  [/เงินเดือน|salary|โบนัส|bonus|ค่าแรง/i, /salary|เงินเดือน/i], [/ขาย|ค่าจ้าง|ฟรีแลนซ์|ค่าคอม|คอมมิชชั่น|ทิป|งาน|freelance|side|commission/i, /side|เสริม|ขาย|ธุรกิจ|business/i],
+  [/ดอกเบี้ย|ปันผล|interest|dividend|หุ้น|กองทุน/i, /interest|invest|ดอกเบี้ย|ลงทุน|ปันผล/i], [/./, /other|อื่น/i]];
 const QK_TRAVEL = [[/airport\s*link|แอร์พอร์ต|\barl\b/i, /airport|แอร์พอร์ต|arl/i], [/bts|mrt|บีทีเอส|รถไฟฟ้า|สายสีม่วง|สายสีน้ำเงิน|skytrain|subway/i, /bts|mrt/i],
   [/taxi|แท็กซี่|แทกซี่|แกร็บ|grab(?!\s*food)|bolt|โบลท์|indrive/i, /taxi|แท็กซี่|grab|แกร็บ/i], [/วิน|มอไซ|motorbike|motorcycle/i, /motor|วิน|มอไซ/i],
   [/รถเมล์|สองแถว|รถตู้|\bbus\b|songthaew/i, /bus|รถเมล์|สองแถว/i], [/น้ำมัน|ปตท|\bptt\b|shell|เชลล์|บางจาก|\bfuel\b|\bgas\b|แก๊ส|ชาร์จรถ|\bev\b/i, /fuel|น้ำมัน/i],
@@ -6852,7 +6856,9 @@ const QK_KINDS = [['bills', /ค่าไฟ|ค่าน้ำ|ค่าเน�
   ['food', /ข้าว|ก๋วยเตี๋ยว|เตี๋ยว|ส้มตำ|ชาบู|หมูกระทะ|บุฟเฟ่|ปิ้งย่าง|ขนม|อาหาร|กับข้าว|มื้อ|ราเมง|ซูชิ|พิซซ่า|เบอร์เกอร์|ไก่ทอด|โจ๊ก|ผัด|แกง|ยำ|ลูกชิ้น|ไอติม|ไอศกรีม|เค้ก|ขนมปัง|ผลไม้|สุกี้|หมูปิ้ง|บะหมี่|เกาเหลา|ข้าวเหนียว|lunch|dinner|breakfast|food|meal/i],
   ['drink', /กาแฟ|ชา(?!บู)|โกโก้|นมสด|นม|น้ำ|เบียร์|ลาเต้|อเมริกาโน่|มอคค่า|คาปู|เอสเปรส|ไข่มุก|smoothie|coffee|latte|tea|drink|beer/i],
   ['grocery', /ของใช้|สบู่|ยาสีฟัน|ทิชชู่|ผงซักฟอก|แชมพู|ซูเปอร์|ตลาด/i], ['health', /ยา(?![งย])|หมอ|คลินิก|โรงพยาบาล|ทำฟัน|วิตามิน|ฟิตเนส/i],
-  ['shop', /เสื้อ|กางเกง|รองเท้า|กระเป๋า|ช้อป|ช็อป/i], ['fun', /หนัง|เกม|คอนเสิร์ต|คาราโอเกะ|movie|game|concert/i]];
+  ['shop', /เสื้อ|กางเกง|รองเท้า|กระเป๋า|ช้อป|ช็อป|ipad|iphone|มือถือ|โทรศัพท์ใหม่|โน้ตบุ๊ก|notebook|laptop|หูฟัง|airpods|ทีวี|ตู้เย็น|แอร์ใหม่|เครื่องสำอาง|ลิป|น้ำหอม/i],
+  ['gift', /^(โอน)?ให้(แม่|พ่อ|ยาย|ตา|ปู่|ย่า|ป้า|น้า|อา|ลุง|พี่|น้อง|แฟน|ลูก)|ทำบุญ|บริจาค|ใส่ซอง|ซองงาน|ช่วยงาน|กฐิน|ผ้าป่า|ใส่บาตร|ของขวัญ|donat|gift/i], ['home', /ค่าเช่า|ค่าห้อง|ค่าหอ|ค่าบ้าน|ค่าคอนโด|ผ่อนบ้าน|rent/i],
+  ['edu', /ค่าเรียน|ค่าเทอม|คอร์ส|ติวเตอร์|หนังสือ|course|tuition/i], ['fun', /หนัง|เกม|คอนเสิร์ต|คาราโอเกะ|หวย|ลอตเตอรี่|movie|game|concert/i]];
 const qkKey = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 let qkHist = null;
 function qkHistory() {   // the category last used for each note, so "ชาบู 220" lands where the last ชาบู went
@@ -6887,7 +6893,7 @@ function qkGuess(name, plus) {
   const key = qkKey(name), own = (ui.qkOv || {})[key];
   if (own) return own;
   const hist = qkHistory()[key];
-  const income = plus || QK_INCOME.test(name);
+  const income = plus || (QK_INCOME.test(name) && !QK_OUT.test(name));
   if (hist && (hist.type === 'income') === income) return hist;
   if (income) {
     const cats = listFor('income').map(c => parseItem(c).name);
