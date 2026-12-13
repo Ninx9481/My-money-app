@@ -2404,7 +2404,7 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 #webui .w-tiles > .w-btile .bt { position: absolute; left: 76px; right: 12px; top: 20px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #webui .w-tiles > .w-btile .tn { font-size: 14px; font-weight: 500; color: var(--text); opacity: 1; }
 #webui .w-tiles > .w-btile .ts { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#webui .w-tiles > .w-btile .tv { position: absolute; left: 8px; right: 8px; bottom: 22px; text-align: center; font-family: Outfit, Inter, "Noto Sans Thai", sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#webui .w-tiles > .w-btile .tv { position: absolute; left: 8px; right: 8px; bottom: 22px; text-align: center; font-family: var(--disp); font-size: 18px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #webui .w-tiles > .w-btile .tv.exp { color: var(--exp); }
 /* the logo fills its circle exactly: no white card peeking out under a picture that rounds a pixel short */
 #webui .w-tiles > .w-btile .tav { border: 0 !important; }
