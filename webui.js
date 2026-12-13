@@ -1778,8 +1778,12 @@
     const card = h('div', { class: 'w-card wentry', 'data-mode': e.mode || 'expense' });
     const modes = [['expense', 'Expense'], ['income', 'Income'], ['travel', 'Travel'], ['transfer', 'Transfer']];
     // the mode switch sits on the page; amount and details are on the card; Save goes under it
+    // switching between Fill in and Type it: animate the change; a redraw right after it carries on from where the animation is
+    if (entryUi.smart !== undefined && entryUi.smart !== !!e.smart) entryUi.flip = { to: !!e.smart, at: performance.now() };
     entryUi.smart = !!e.smart;
-    if (e.smart) { renderTyped(e, wrap, card, hadFocus, st); return; }
+    const fl = entryUi.flip, fage = fl && fl.to === !!e.smart ? performance.now() - fl.at : 1e9, flip = fage < 900;
+    if (flip) { wrap.classList.add(e.smart ? 'w-flip-ai' : 'w-flip-form'); wrap.style.setProperty('--fa', -Math.round(fage) + 'ms'); }
+    if (e.smart) { renderTyped(e, wrap, card, hadFocus, st); if (flip) card.appendChild(h('span', { class: 'w-qk-shine', 'aria-hidden': 'true' })); return; }
     wrap.appendChild(h('div', { class: 'w-emode wqk', 'data-mode': e.mode || 'expense' }, seg(modes.map(([v, n]) => ({ v, n: L(n) })), e.mode, v => send('entry', 'mode', v), 'accent'),
       h('button', { type: 'button', class: 'w-qk-tg', title: L('Switch to typing') + ' (T)', 'aria-label': L('Switch to typing'), onclick: () => { entryUi.qkFocus = true; send('entry', 'smart', 1); } }, svg('sparkles', false, 20))));
     // amount
