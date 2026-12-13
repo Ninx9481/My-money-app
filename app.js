@@ -6873,21 +6873,51 @@ function qkEval(first, rest) {
   String(rest || '').replace(/\s*([+\-*x×])\s*(\d[\d,]*(?:\.\d+)?k?)/gi, (_, op, n) => { const b = num(n); v = op === '+' ? v + b : op === '-' ? v - b : v * b; return ''; });
   return Math.round(v * 100) / 100;
 }
-function qkDate(text) {   // a day word anywhere in the text: เมื่อวาน, เมื่อวานซืน, 12/12, 12 ธ.ค.
-  let date = '', label = '';
+const QK_TH_MON = [['ม','ค','มกรา','คม'],['ก','พ','กุมภา','พันธ์'],['มี','ค','มีนา','คม'],['เม','ย','เมษา','ยน'],['พ','ค','พฤษภา','คม'],['มิ','ย','มิถุนา','ยน'],
+  ['ก','ค','กรกฎา','คม'],['ส','ค','สิงหา','คม'],['ก','ย','กันยา','ยน'],['ต','ค','ตุลา','คม'],['พ','ย','พฤศจิกา','ยน'],['ธ','ค','ธันวา','คม']];
+const QK_EN_MON = ['jan(?:uary)?','feb(?:ruary)?','mar(?:ch)?','apr(?:il)?','may','june?','july?','aug(?:ust)?','sep(?:t(?:ember)?)?','oct(?:ober)?','nov(?:ember)?','dec(?:ember)?'];
+// one group per month, so the matched group's number is the month: ม.ค. / มค / มกรา / มกราคม ... and jan / january
+const QK_MON = '(?:' + QK_TH_MON.map(([a, b, c, d]) => '(' + c + '(?:' + d + ')?|' + a + '\\.\\s?' + b + '\\.?|' + a + b + '(?![ก-ฮ]))').join('|') + '|'
+  + QK_EN_MON.map(x => '(\\b' + x + '\\b\\.?)').join('|') + ')';
+const QK_YR = '(?:\\s*(25\\d\\d|20\\d\\d|[6-9]\\d)(?![\\d.,]|\\s*(?:บาท|บ\\.|฿)))?';
+function qkMonDay(d, mo, y) {   // a day of a month; with no year, the last one that is not in the future
   const today = new Date();
+  d = +d; if (!(d >= 1 && d <= 31 && mo >= 0 && mo <= 11)) return '';
+  let yr = y ? +y : today.getFullYear(); if (yr < 100) yr += 2500; if (yr > 2400) yr -= 543;
+  let dt = new Date(yr, mo, d); if (dt.getMonth() !== mo) return '';
+  if (!y && dt > today) dt = new Date(yr - 1, mo, d);
+  return ymd(dt);
+}
+const qkMonOf = g => { for (let k = 0; k < 24; k++) if (g[k]) return k % 12; return -1; };
+function qkDate(text) {   // every day word in the text, where it is: เมื่อวาน, 3 วันก่อน, 12/12, วันที่ 2 พ.ย., 2 nov 2026, วันที่ 5
+  const today = new Date(), marks = [];
   const blank = x => ' '.repeat(x.length);   // same length, so positions still point into what was typed
-  text = text.replace(/เมื่อวานซืน|วานซืน/g, x => { date = ymd(addDays(today, -2)); return blank(x); })
-    .replace(/เมื่อวาน|yesterday/gi, x => { date = ymd(addDays(today, -1)); return blank(x); })
-    .replace(/วันนี้|today/gi, x => { date = todayStr(); return blank(x); })
-    .replace(/(^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s|$)/g, (all, sp, d, mo, y) => {
-      d = +d; mo = +mo; if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return all;
-      let yr = y ? +y : today.getFullYear(); if (yr < 100) yr += 2000; if (yr > 2400) yr -= 543;
-      let dt = new Date(yr, mo - 1, d); if (!y && dt > today) dt = new Date(yr - 1, mo - 1, d);
-      date = ymd(dt); return sp + blank(all.slice(sp.length));
+  const rules = [
+    [new RegExp('(?:วันที่|วันที)?\\s*(?<![\\d.,])(\\d{1,2})\\s*' + QK_MON + QK_YR, 'gi'), g => qkMonDay(g[0], qkMonOf(g.slice(1, 25)), g[25])],
+    [new RegExp('(?<![a-z])' + '(?:' + QK_EN_MON.map(x => '(' + x + ')').join('|') + ')(?![a-z])\\.?\\s*(\\d{1,2})(?!\\d)(?:,?\\s*(20\\d\\d))?', 'gi'), g => qkMonDay(g[12], qkMonOf(g.slice(0, 12).concat(Array(12))), g[13])],
+    [/(?<![\d.,])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d/])/g, g => qkMonDay(g[0], g[1] - 1, g[2] && (g[2].length === 2 ? (+g[2] > 50 ? '25' : '20') + g[2] : g[2]))],
+    [/(?<![\d.,])(\d{1,2})\s*วัน(?:ก่อน|ที่แล้ว|ที่ผ่านมา)|(\d{1,2})\s*days?\s*ago/gi, g => ymd(addDays(today, -(+(g[0] || g[1])))) ],
+    [/เมื่อวานซืน|วานซืน/g, () => ymd(addDays(today, -2))],
+    [/เมื่อวาน|yesterday/gi, () => ymd(addDays(today, -1))],
+    [/วันนี้|today/gi, () => todayStr()],
+    [/(?:วันที่|วันที)\s*(\d{1,2})(?![\d.,])/g, g => {   // วันที่ 5 alone: this month, or last month when the 5th has not come yet
+      const d = +g[0]; let dt = new Date(today.getFullYear(), today.getMonth(), d);
+      if (dt > today) dt = new Date(today.getFullYear(), today.getMonth() - 1, d);
+      return d >= 1 && d <= 31 && dt.getDate() === d ? ymd(dt) : '';
+    }],
+  ];
+  rules.forEach(([re, fn]) => {
+    text = text.replace(re, (...a) => {
+      const all = a[0], off = a.find((x, k) => k > 0 && typeof x === 'number'), g = a.slice(1, a.indexOf(off));
+      const lead = all.length - all.trimStart().length, body = all.slice(lead);
+      const date = fn(g);
+      if (!date) return all;
+      marks.push({ pos: off + lead, date: date > todayStr() ? todayStr() : date });
+      return all.slice(0, lead) + blank(body);
     });
-  if (date > todayStr()) date = '';
-  return { text, date };
+  });
+  marks.sort((p, q) => p.pos - q.pos);
+  return { text, marks };
 }
 /* ---- the on-device AI (catai.js): a shared model trained ahead of time, plus one learned from this user's own entries ---- */
 let qkAiModel = null, qkAiLoading = false, qkPm = null;
@@ -6965,21 +6995,39 @@ function qkRules(name, plus) {   // the word lists: used when the AI is not sure
   if (!cat) for (const [k, w] of QK_KINDS) if (w.test(name)) { cat = catOfKind(k); if (cat) break; }
   return { type: 'expense', cat };
 }
-function qkParse(text) {
+const QK_QTY = /^\s*(?:แก้ว|ขวด|ชิ้น|อัน|ถุง|กล่อง|แพ็ค|แพ็ก|แพค|ห่อ|จาน|ชาม|ถ้วย|ฟอง|ลูก|ตัว|คน|ท่าน|ใบ|เล่ม|คู่|กก\.?|กิโล|ขีด|ลิตร|ซอง|แผ่น|ด้าม|เม็ด|แท่ง|หลอด|กระป๋อง|โหล|ที่|ครั้ง|รอบ|ชั่วโมง|ชม\.|คืน|เดือน|ปี|ไม้|พวง|มัด|กำ|หัว|ตลับ|เส้น|cups?|pcs|pieces?|bottles?|boxes|box|packs?|kg|nights?|months?|hours?|hrs?)(?![ก-ฮa-z])/i;
+function qkParse(text) {   // the items, each with its own day: a day word before it on its line, else one after it on that line, else one from a line above with no amount
   const d = qkDate(String(text || ''));
   const items = [], s = d.text;
   let last = 0, m, pend = '';
   QK_NUM.lastIndex = 0;
   while ((m = QK_NUM.exec(s))) {
+    if (!m[3] && !/(บาท|บ\.|฿|baht|thb)\s*$/i.test(m[0]) && QK_QTY.test(s.slice(QK_NUM.lastIndex))) continue;   // 2 แก้ว: how many, not how much
     const before = s.slice(last, m.index), from = last; last = QK_NUM.lastIndex;
     const plus = !!m[1] || /\+\s*$/.test(before) || /^\s*\+/.test(before);
     const name = before.replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|=]+$/g, '').replace(/^(และ|กับ|แล้วก็|แล้ว)\s*/, '').trim();
     const amount = qkEval(m[2], m[3]);
     if (!(amount > 0)) continue;
-    items.push(Object.assign({ name, amount, at: [from, last] }, qkGuess(name, plus)));
+    items.push(Object.assign({ name, amount, at: [from, last], pos: m.index }, qkGuess(name, plus)));
   }
   pend = s.slice(last).replace(/^[\s+,;:·•\-–—/|]+|[\s+,;:·•\-–—/|]+$/g, '').trim();
-  return { items, date: d.date || todayStr(), pend };
+  const lineOf = p => s.slice(0, p).split('\n').length - 1;
+  const lines = {};   // line -> { marks, items }
+  const at = k => lines[k] || (lines[k] = { marks: [], items: [] });
+  d.marks.forEach(x => at(lineOf(x.pos)).marks.push(x));
+  items.forEach(it => at(lineOf(it.pos)).items.push(it));
+  let carry = todayStr();
+  Object.keys(lines).map(Number).sort((p, q) => p - q).forEach(k => {
+    const L = lines[k];
+    if (!L.items.length) { if (L.marks.length) carry = L.marks[L.marks.length - 1].date; return; }
+    L.items.forEach(it => {
+      const bef = L.marks.filter(x => x.pos < it.pos), aft = L.marks.filter(x => x.pos > it.pos);
+      it.date = bef.length ? bef[bef.length - 1].date : aft.length ? aft[0].date : carry;
+    });
+  });
+  const days = [...new Set(items.map(it => it.date))];
+  const date = days.length === 1 ? days[0] : days.length ? '' : (d.marks.length ? d.marks[d.marks.length - 1].date : todayStr());
+  return { items, date, pend };
 }
 function qkPay(type) {   // the account on the form; a card cannot receive income
   const m = effMethod();
@@ -6988,6 +7036,7 @@ function qkPay(type) {   // the account on the form; a card cannot receive incom
   const a = ui.account || accountNames()[0] || '';
   return { method: 'account', account: a, label: acctLabel(a) || 'Account' };
 }
+const qkDay = d => d === todayStr() ? T('Today') : T(dateLabel(d));
 function qkModel(text) {   // what the Add page shows under the box, rebuilt on every keystroke by webui.js
   const r = qkParse(text), mp = maps();
   const items = r.items.map((it, i) => {
@@ -6995,10 +7044,10 @@ function qkModel(text) {   // what the Add page shows under the box, rebuilt on 
     const info = itemInfo(t, mp);
     const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
     return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
-      sub: (it.ai ? '✨ ' : '') + T(kind) + (it.type === 'income' && !it.cat ? '' : ' · ' + T(info.title)), amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+      sub: (it.ai ? '✨ ' : '') + (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel ? T(kind) + ' · ' + T(info.title) : T(info.title)), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
   });
-  const pay = qkPay('expense'), day = r.date === todayStr() ? T('Today') : T(dateLabel(r.date));
   const n = items.length, th = curLang() === 'th';
+  const pay = qkPay('expense'), day = r.date ? qkDay(r.date) : (th ? 'หลายวัน' : 'Several days');
   return { items, pend: r.pend, n, day, pay: T(pay.label), date: r.date,
     meta: n ? (th ? 'พบ ' + n + ' รายการ' : n + (n === 1 ? ' entry' : ' entries')) : '',
     save: n ? (th ? 'บันทึก ' + n + ' รายการ' : 'Save ' + n + (n === 1 ? ' entry' : ' entries')) : T('Save') };
@@ -7013,7 +7062,7 @@ function qkSave(text) {
   const now = Date.now(), saved = [];
   r.items.forEach((it, k) => {
     const pay = qkPay(it.type);
-    const t = { id: uid(), date: r.date, type: it.type, amount: it.amount, method: pay.method, account: pay.account,
+    const t = { id: uid(), date: it.date || todayStr(), type: it.type, amount: it.amount, method: pay.method, account: pay.account,
       category: it.travel ? TRAVEL : (it.cat || NONE), sub: it.travel ? it.cat : '', note: it.name, travel: it.travel ? 1 : 0, createdAt: new Date(now + k).toISOString() };
     tx.push(t); queue.push({ op: 'add', tx: t }); saved.push(t);
     const ov = (ui.qkOv || {})[qkKey(it.name)];   // a category the user picked by hand: remembered for this name
