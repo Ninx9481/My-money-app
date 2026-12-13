@@ -2113,6 +2113,50 @@
     return null;
   }
 
+  /* account and asset tiles: a blob of the bank's own colour in the top-left corner holds the round logo,
+     the name sits beside it and the balance in the middle. The colour is read from the logo itself (cached),
+     else cash green, else a steady colour picked from the name. */
+  const BLOB_COLS = ['#14a04a', '#ff6a13', '#1aa9b8', '#1b9ad6', '#1d4fd8', '#6b3fb5', '#f08a12', '#c2185b', '#c9971c', '#2563c9'];
+  const blobTint = {};
+  const nameCol = t => { let k = 0; for (const ch of String(t || '')) k = (k * 31 + ch.charCodeAt(0)) % BLOB_COLS.length; return BLOB_COLS[k]; };
+  const logoCol = (src, done) => {
+    if (blobTint[src] !== undefined) { if (blobTint[src]) done(blobTint[src]); return; }
+    const img = new Image();
+    img.onload = () => {
+      let col = '';
+      try {
+        const N = 24, cv = document.createElement('canvas'); cv.width = cv.height = N;
+        const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, N, N);
+        const d = cx.getImageData(0, 0, N, N).data, bins = {};
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if (d[i + 3] < 200 || mx < 60 || mx - mn < 60) continue;        // skip clear, dark and grey pixels
+          const k = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5), o = bins[k] || (bins[k] = { n: 0, r: 0, g: 0, b: 0 });
+          o.n++; o.r += r; o.g += g; o.b += b;
+        }
+        const best = Object.values(bins).sort((a, b) => b.n - a.n)[0];
+        if (best && best.n >= 6) col = '#' + [best.r, best.g, best.b].map(v => Math.round(v / best.n).toString(16).padStart(2, '0')).join('');
+      } catch (e) { /* a picture from another site cannot be read: keep the name's colour */ }
+      blobTint[src] = col; if (col) done(col);
+    };
+    img.onerror = () => { blobTint[src] = ''; };
+    img.src = src;
+  };
+  const BLOB_PATH = 'M0 0H78C62 0 58 12 58 26C58 46 44 58 24 60C10 61 2 70 0 88Z';
+  // the banks' own colours for the logos the app ships (a logo's most common colour is not always the brand's, e.g. KBank's red ring)
+  const BANK_COL = { kbank: '#14a04a', ktb: '#1ba5e1', scb: '#4e2a84', bbl: '#1e4598', krungsri: '#f2b705', ttb: '#0050f0', gsb: '#e2187d', baac: '#00a651', ghb: '#f58220',
+    uob: '#0b3979', cimb: '#7e2f36', kkp: '#5b4b9a', lhb: '#6d6e71', icbc: '#c4161c', dime: '#1fb86b', make: '#1aa9b8', truemoney: '#ff6a13', kept: '#2d3192', ibank: '#00694b' };
+  const shipCol = logo => { const m = /bank-([a-z]+)\.png/.exec(String(logo || '')); return m ? BANK_COL[m[1]] || '' : ''; };
+  function blobTile(r, logo) {
+    const col = shipCol(logo) || (logo && blobTint[logo]) || (isCash(r.title) ? '#2f9e64' : nameCol(r.title));
+    const el = h('button', { class: 'w-tile w-btile', style: '--bc:' + col, onclick: () => send('screen', 'row', r.id) },
+      h('span', { class: 'bb', 'aria-hidden': 'true', html: '<svg width="96" height="92" viewBox="0 0 96 92"><path d="' + BLOB_PATH + '"/></svg>' }),
+      bankAv('tav', r.title, logo, '#fff'),
+      h('span', { class: 'bt' }, h('span', { class: 'tn', text: r.title }), r.sub ? h('span', { class: 'ts', text: r.sub }) : null),
+      h('span', { class: 'tv ' + fmtVk(r.vk), text: r.value }));
+    if (logo && !shipCol(logo) && blobTint[logo] === undefined) logoCol(logo, c => el.style.setProperty('--bc', c));
+    return el;
+  }
   /* a bank logo (user supplied) when there is one, else the first letter of the name */
   // cash has no bank logo: a banknote on mint instead of a letter
   const isCash = n => { const t = String(n || '').trim(); return t === 'Cash' || t === 'เงินสด' || t === L('Cash'); };
@@ -2244,13 +2288,9 @@
       const ctxr = { edit, i: 0, lastMove: -1, rows, model };
       let card;
       if (isAcc) {
-        card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
-          bankAv('tav', r.title, r.logo, pastel(r.title)),
-          h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv ' + fmtVk(r.vk), text: r.value }))));
+        card = h('div', { class: 'w-tiles' }, rows.map(r => blobTile(r, r.logo || '')));
       } else if (isAssets) {   // other assets: tiles like the accounts above, with the type and last update under the value
-        card = h('div', { class: 'w-tiles' }, rows.map(r => h('button', { class: 'w-tile', onclick: () => send('screen', 'row', r.id) },
-          bankAv('tav', r.title, '', pastel(r.title)),
-          h('span', { class: 'tn', text: r.title }), h('span', { class: 'tv', text: r.value }), r.sub ? h('span', { class: 'ts', text: r.sub }) : null)));
+        card = h('div', { class: 'w-tiles' }, rows.map(r => blobTile(r, '')));
       } else if (asList) {   // the same accounts / assets as a compact list, logo on the left
         card = h('div', { class: 'w-group w-blist' }, rows.map(r => h('button', { class: 'w-row tap', onclick: () => send('screen', 'row', r.id) },
           bankAv('tav', r.title, r.logo || '', pastel(r.title)),
