@@ -25,6 +25,12 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // Thai fund codes someone has added to "Other assets" (K-INDIA, SCBS&P500…), the same way: the code only
+    match /fnds/{code} {
+      allow create: if code.matches('^[A-Z0-9][A-Z0-9.&()+_\\-]{0,29}$') && request.resource.data.keys().hasOnly(['a']) && request.resource.data.a == 1;
+      allow read, update, delete: if false;
+    }
+
     // split-bill links: anyone with the link can open one, nobody can list them all
     match /shares/{id} {
       allow get: if true;
@@ -133,7 +139,8 @@ service cloud.firestore {
         && d.pot is number && d.pot >= 0 && d.tr is string && d.tr.size() <= 40 && d.at is number;
     }
     function gxi(d) {
-      return d.keys().hasOnly(['t', 'by', 'what', 'amt', 'pay', 'sp', 'date', 'cat', 'at', 'to'])
+      return d.keys().hasOnly(['t', 'by', 'what', 'amt', 'pay', 'sp', 'date', 'cat', 'at', 'to', 'sh'])
+        && (!('sh' in d) || (d.sh is map && d.sh.size() <= 30))
         && d.t in ['e', 'c', 's', 'p'] && (!('to' in d) || (d.to is string && d.to.size() <= 40)) && d.amt is number && d.amt > 0 && d.amt < 1000000000
         && d.what is string && d.what.size() <= 80 && d.pay is string && d.pay.size() <= 40 && d.sp is list && d.sp.size() <= 30
         && d.date is string && d.date.size() <= 10 && d.cat is string && d.cat.size() <= 40 && d.at is number;
@@ -165,7 +172,7 @@ service cloud.firestore {
     match /rem/{uid} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['s', 'h', 'tz', 'lang', 'last', 'sent', 'dy', 'b', 'bs'])
+        && request.resource.data.keys().hasOnly(['s', 'h', 'tz', 'lang', 'last', 'sent', 'dy', 'b', 'bs', 'fp'])
         && (!('s' in request.resource.data) || (request.resource.data.s is list && request.resource.data.s.size() <= 5))
         && (!('h' in request.resource.data) || (request.resource.data.h is int && request.resource.data.h >= 0 && request.resource.data.h <= 23))
         && (!('tz' in request.resource.data) || request.resource.data.tz is int)
@@ -173,8 +180,20 @@ service cloud.firestore {
         && (!('last' in request.resource.data) || (request.resource.data.last is string && request.resource.data.last.size() <= 10))
         && (!('sent' in request.resource.data) || (request.resource.data.sent is string && request.resource.data.sent.size() <= 10))
         && (!('dy' in request.resource.data) || request.resource.data.dy is bool)
+        && (!('fp' in request.resource.data) || request.resource.data.fp is bool)
         && (!('b' in request.resource.data) || (request.resource.data.b is list && request.resource.data.b.size() <= 40))
         && (!('bs' in request.resource.data) || (request.resource.data.bs is string && request.resource.data.bs.size() <= 10));
+    }
+    // a note for a friend's notification: who it is for, what happened (k), my name. No amounts or items. Only to a friend
+    // (or, for a friend request, to the person I just asked); nobody reads them but .github/workflows/friend-push.yml
+    match /nq/{id} {
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['to', 'k', 'n', 'by', 'at'])
+        && request.resource.data.by == me() && request.resource.data.to is string && request.resource.data.to != me()
+        && request.resource.data.k in ['req', 'acc', 'debt', 'paid', 'claim', 'grp', 'gadd']
+        && request.resource.data.n is string && request.resource.data.n.size() <= 40 && request.resource.data.at is number
+        && (exists(frDoc(me(), request.resource.data.to))
+          || (request.resource.data.k == 'req' && exists(reqDoc(request.resource.data.to, me()))));
+      allow read, update, delete: if false;
     }
     // srv/{doc} (the reminder's VAPID key pair) matches no rule here, so no app user can read or write it
 

@@ -1,11 +1,14 @@
 // Daily prices for "Other assets" (run by .github/workflows/prices.yml).
-// Reads the stock symbols people have added (syms/{SYMBOL}, the symbol only, nothing about who holds it),
-// fetches their prices and the Thai gold price, and writes one public document: prices/latest { json, at }.
-// Secrets: PRICE_BOT_SA (service account JSON, role Cloud Datastore User), FINNHUB_KEY.
+// Reads the stock symbols and Thai fund codes people have added (syms/{SYMBOL} and fnds/{CODE}: the name only, nothing about
+// who holds it), fetches their prices and the Thai gold price, and writes one public document: prices/latest { json, at }.
+// US symbols come from Finnhub; symbols with an exchange suffix (PTT.BK, 7203.T…) from Yahoo's chart feed, which has them all.
+// Funds: the latest NAV from the SEC's Open API (api.sec.or.th, v2), when SEC_API_KEY is set.
+// Secrets: PRICE_BOT_SA (service account JSON, role Cloud Datastore User), FINNHUB_KEY, SEC_API_KEY (optional).
 import admin from 'firebase-admin';
 
 const SA = JSON.parse(process.env.PRICE_BOT_SA || '{}');
 const KEY = process.env.FINNHUB_KEY || '';
+const SEC_KEY = process.env.SEC_API_KEY || '';
 const DRY = process.argv.includes('--dry');   // fetch and print, write nothing
 const MAX_SYMS = 300;
 if (!SA.project_id) throw new Error('PRICE_BOT_SA is missing');
@@ -27,13 +30,58 @@ async function quote(sym) {
   return r.json();   // { c: current, pc: previous close, t: unix time } — c is 0 for an unknown symbol
 }
 
+// a symbol with an exchange suffix, from Yahoo's chart feed: { c, t } like Finnhub's, c 0 when Yahoo does not know it
+async function yquote(sym) {
+  const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=5d&interval=1d', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (r.status === 404) return { c: 0, d: null };
+  if (r.status === 429) { await sleep(10000); return yquote(sym); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const m = (((await r.json()).chart || {}).result || [])[0];
+  const meta = m && m.meta;
+  return meta && meta.regularMarketPrice > 0 ? { c: meta.regularMarketPrice, t: meta.regularMarketTime, cur: meta.currency } : { c: 0, d: null };
+}
+
+/* Thai mutual funds, from the SEC Open API v2. A fund is typed by its code as the fund house shows it: the fund (K-INDIA) or
+   one of its classes (KFGTECH-A). The codes are matched to SEC project ids from the list of registered funds, kept in
+   srv/funds (only this job reads it) and refreshed once a week; then each fund's NAV of the last week, newest first. */
+async function sec(path) {
+  const r = await fetch('https://api.sec.or.th' + path, { headers: { 'Ocp-Apim-Subscription-Key': SEC_KEY, Accept: 'application/json' } });
+  if (r.status === 429) { await sleep(15000); return sec(path); }
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  return r.json();
+}
+const fcode = s => String(s || '').toUpperCase().replace(/\s+/g, '');
+async function fundIndex() {
+  const ref = db.doc('srv/funds'), snap = await ref.get(), have = snap.exists ? snap.data() : null;
+  if (have && have.at > Date.now() - 7 * 864e5 && have.json) return JSON.parse(have.json);
+  const map = {}; let cursor = '', pages = 0, rows = 0;
+  do {
+    const j = await sec('/v2/fund/general-info/profiles?page_size=1000' + (cursor ? '&next_cursor=' + encodeURIComponent(cursor) : ''));
+    for (const p of j.items || []) {
+      rows++;
+      if (!p.proj_id || (p.cancel_date && String(p.cancel_date).slice(0, 10) <= ymd(new Date()))) continue;
+      const v = { id: p.proj_id, cls: p.fund_class_name || '' };
+      if (p.proj_abbr_name && !map[fcode(p.proj_abbr_name)]) map[fcode(p.proj_abbr_name)] = { id: p.proj_id, cls: '' };
+      if (p.fund_class_name) map[fcode(p.fund_class_name)] = v;
+    }
+    cursor = j.next_cursor || ''; pages++;
+  } while (cursor && pages < 60);
+  console.log('funds: index of', Object.keys(map).length, 'codes from', rows, 'rows');
+  if (!DRY && Object.keys(map).length) await ref.set({ at: Date.now(), json: JSON.stringify(map) });
+  return map;
+}
+async function fundNav(f) {
+  const end = new Date(), start = new Date(Date.now() - 10 * 864e5);
+  const j = await sec('/v2/fund/daily-info/nav?proj_id=' + encodeURIComponent(f.id) + '&start_nav_date=' + ymd(start) + '&end_nav_date=' + ymd(end) + '&page_size=100');
+  const rows = (j.items || []).filter(x => x.last_val > 0 && (!f.cls || !x.fund_class_name || fcode(x.fund_class_name) === fcode(f.cls)));
+  rows.sort((a, b) => String(b.nav_date).localeCompare(String(a.nav_date)));
+  return rows[0] ? { p: rows[0].last_val, t: String(rows[0].nav_date).slice(0, 10) } : null;
+}
+
 // Thai gold: the Gold Traders Association's price (96.5%). Its own site sits behind a Cloudflare bot check that a script cannot
 // pass, so it is read from two services that publish that same price: Hua Seng Heng's price feed (its REF row is the
 // association's price) and a community JSON service as the fallback. The two have always agreed.
 async function goldPrice() {
-  if (process.env.SEED) for (const u of ['https://query1.finance.yahoo.com/v8/finance/chart/PTT.BK?range=5d&interval=1d', 'https://query2.finance.yahoo.com/v7/finance/quote?symbols=PTT.BK,KBANK.BK', 'https://www.set.or.th/api/set/stock/PTT/info', 'https://www.finnomena.com/fn3/api/fund/nav/q?fund=K-INDIA&range=1M', 'https://www.finnomena.com/fn3/api/fund/public/filter/overview', 'https://www.finnomena.com/fn3/api/fund/v2/public/funds/K-INDIA', 'https://api.sec.or.th/FundFactsheet/fund/amc', 'https://api.sec.or.th/FundDailyInfo/M0001_2539/dailynav/2026-12-11']) {
-    try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } }); console.log('probe', u, r.status, (await r.text()).slice(0, 700)); } catch (e) { console.log('probe', u, 'failed', e.message); }
-  }
   try {
     const rows = await (await fetch('https://apicheckprice.huasengheng.com/api/values/getprice/', { headers: { Accept: 'application/json' } })).json();
     const row = t => (Array.isArray(rows) ? rows : []).find(r => r && r.GoldType === t) || {};
@@ -54,7 +102,7 @@ async function goldPrice() {
 const ref = db.doc('prices/latest');
 const prevSnap = await ref.get();
 const prev = prevSnap.exists ? JSON.parse(prevSnap.get('json') || '{}') : {};
-const out = { at: new Date().toISOString(), stocks: Object.assign({}, prev.stocks || {}), gold: prev.gold || null };
+const out = { at: new Date().toISOString(), stocks: Object.assign({}, prev.stocks || {}), funds: Object.assign({}, prev.funds || {}), gold: prev.gold || null };
 
 // SEED (comma separated) adds symbols to the list first; the pull_request run uses it to check the Finnhub path
 for (const sym of String(process.env.SEED || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean)) if (!DRY) await db.doc('syms/' + sym).set({ a: 1 });
@@ -63,8 +111,8 @@ console.log('symbols:', syms.length);
 let ok = 0, gone = 0;
 for (const sym of syms) {
   try {
-    const q = await quote(sym);
-    if (q && q.c > 0) { out.stocks[sym] = { p: q.c, cur: curOf(sym), t: q.t ? ymd(new Date(q.t * 1000)) : ymd(new Date()) }; ok++; }
+    const yh = /\.[A-Z]+$/.test(sym), q = yh ? await yquote(sym) : await quote(sym);
+    if (q && q.c > 0) { out.stocks[sym] = { p: q.c, cur: (yh && q.cur) || curOf(sym), t: q.t ? ymd(new Date(q.t * 1000)) : ymd(new Date()) }; ok++; }
     else if (q && q.c === 0 && q.d == null) {   // not a symbol Finnhub knows: drop it so the list stays clean
       delete out.stocks[sym]; gone++;
       if (!DRY) await db.doc('syms/' + sym).delete();
@@ -73,6 +121,23 @@ for (const sym of syms) {
   await sleep(1100);   // free plan: 60 calls a minute
 }
 console.log('stocks priced:', ok, 'unknown removed:', gone);
+
+for (const c of String(process.env.SEED_FUNDS || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean)) if (!DRY) await db.doc('fnds/' + c).set({ a: 1 });
+const fcodes = (await db.collection('fnds').limit(MAX_SYMS).get()).docs.map(d => d.id);
+console.log('funds:', fcodes.length, SEC_KEY ? '' : '(no SEC_API_KEY: not priced)');
+if (SEC_KEY && fcodes.length) {
+  let fok = 0, fgone = 0;
+  try {
+    const idx = await fundIndex();
+    for (const code of fcodes) {
+      const f = idx[fcode(code)];
+      if (!f) { delete out.funds[code]; fgone++; if (!DRY) await db.doc('fnds/' + code).delete(); continue; }   // not a fund the SEC lists
+      try { const n = await fundNav(f); if (n) { out.funds[code] = n; fok++; } } catch (e) { console.log('fund', code, 'failed:', e.message); }
+      await sleep(300);
+    }
+  } catch (e) { console.log('funds failed:', e.message); }
+  console.log('funds priced:', fok, 'unknown removed:', fgone);
+}
 
 const g = await goldPrice();
 if (g) { out.gold = Object.assign(g, { t: ymd(new Date()) }); console.log('gold bar buy', g.bar.buy, 'ornament buy', g.orn.buy, 'from', g.src, g.upd); }

@@ -2709,13 +2709,13 @@ async function remPatch(o) {
   try { await put(o); }
   catch (e) {
     // Firestore rules from before bill reminders refuse b and dy: keep the daily reminder working (when it is on) until they are updated
-    if (!('b' in o || 'dy' in o) || o.dy === false) throw e;
-    const x = Object.assign({}, o); delete x.b; delete x.dy; await put(x);
+    if (!('b' in o || 'dy' in o || 'fp' in o) || o.dy === false) throw e;
+    const x = Object.assign({}, o); delete x.b; delete x.dy; delete x.fp; await put(x);
   }
 }
 // dy: the daily reminder is on (a browser can be signed up for bill reminders alone). b: the bill reminder days, see billDates
 const remBase = () => ({ h: remHour(), tz: new Date().getTimezoneOffset(), lang: curLang(), last: LS.get('remLast', '') || (wroteToday() ? todayStr() : ''),
-  dy: !!cfg.daily, b: cfg.notify ? billDates() : [] });
+  dy: !!cfg.daily, b: cfg.notify ? billDates() : [], fp: !!cfg.fpush });
 // this browser's push address: added when the reminder is turned on, removed when it is turned off
 async function remWebSub(on) {
   if (!webPushable() || !fbUser) return 'none';
@@ -2745,7 +2745,7 @@ async function setDaily(on) {
   cfg.daily = !!on; saveCfg(); render();
   if (IOS) { scheduleReminders(); if (on) toast(th ? 'จะเตือนทุกวันตอน ' + remHour() + ':00 ถ้ายังไม่ได้จด' : 'A reminder at ' + remHour() + ':00 on days with nothing written down'); return; }
   let r = 'none';
-  try { r = await remWebSub(!!(cfg.daily || cfg.notify)); } catch (e) { r = 'err'; }
+  try { r = await remWebSub(remWanted()); } catch (e) { r = 'err'; }
   if (!on) return;
   if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน ' + remHour() + ':00 ถ้าวันนั้นยังไม่ได้จด' : 'On: a reminder at ' + remHour() + ':00 on days with nothing written down');
   else if (r === 'denied') toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.');
@@ -2757,12 +2757,25 @@ async function setBillsWeb(on) {
   if (on && !fbUser) { toast(th ? 'เข้าสู่ระบบก่อน เพื่อให้แจ้งเตือนบิลได้' : 'Sign in first, so bill reminders can reach you'); return; }
   cfg.notify = !!on; saveCfg(); render();
   let r = 'none';
-  try { r = await remWebSub(!!(cfg.daily || cfg.notify)); } catch (e) { r = 'err'; }
+  try { r = await remWebSub(remWanted()); } catch (e) { r = 'err'; }
   LS.set('remB', '');
   if (!on) return;
   if (r === 'ok') toast(th ? 'เปิดแล้ว จะเตือนตอน 9:00 ก่อนบิลครบกำหนด' : 'On: a reminder at 9:00 before a bill is due');
   else if (r === 'denied') { cfg.notify = false; saveCfg(); render(); toast(th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.'); }
   else { cfg.notify = false; saveCfg(); render(); toast(th ? 'เบราว์เซอร์นี้ส่งแจ้งเตือนไม่ได้' : 'This browser can’t show reminders'); }
+}
+// this browser stays signed up for pushes while any of them is on
+const remWanted = () => !!(cfg.daily || cfg.notify || cfg.fpush);
+// pushes from friends (web): when a friend asks to be friends, records something with you, says they paid, or adds to a group
+async function setFriendPush(on) {
+  const th = curLang() === 'th';
+  if (on && !fbUser) { toast(th ? 'เข้าสู่ระบบก่อน' : 'Sign in first'); return; }
+  cfg.fpush = !!on; saveCfg(); render();
+  let r = 'none';
+  try { r = await remWebSub(remWanted()); } catch (e) { r = 'err'; }
+  if (!on) return;
+  if (r === 'ok') toast(th ? 'เปิดแล้ว จะแจ้งเมื่อเพื่อนเพิ่มรายการหรือจ่ายเงิน' : 'On: you’ll hear when a friend adds something or pays');
+  else { cfg.fpush = false; saveCfg(); render(); toast(r === 'denied' ? (th ? 'เบราว์เซอร์ไม่อนุญาตแจ้งเตือน เปิดได้ในตั้งค่าของเบราว์เซอร์' : 'Notifications are blocked. Allow them in your browser settings.') : (th ? 'เบราว์เซอร์นี้ส่งแจ้งเตือนไม่ได้' : 'This browser can’t show reminders')); }
 }
 // bills, cards or the date changed: send the new reminder days (only when they differ from what was sent last)
 let remBT = 0;
@@ -2812,8 +2825,8 @@ function remNudge() {
 setTimeout(remNudge, 5000);
 document.addEventListener('visibilitychange', () => setTimeout(remNudge, 1200));
 // opened from a reminder: go straight to Add (the daily one) or to Bills (a bill reminder)
-const remGo = { entry: 'entry', subs: 'subs' };
-{ const m = /[?&]go=(entry|subs)\b/.exec(location.search); if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage(remGo[m[1]]); render(); } }, 600); } }
+const remGo = { entry: 'entry', subs: 'subs', friends: 'friends' };
+{ const m = /[?&]go=(entry|subs|friends)\b/.exec(location.search); if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => { if (!setupActive()) { showPage(remGo[m[1]]); render(); } }, 600); } }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const g = ev.data && remGo[ev.data.go]; if (g && !setupActive()) { showPage(g); render(); } });
 
 /* ================= subscriptions ================= */
@@ -3986,7 +3999,10 @@ function settingsModel(colors) {
     if (!IOS) { const th = curLang() === 'th';
       secs.push({ footer: th ? 'เตือนตอน 9:00 ก่อนบิล รายการประจำ หรือบิลบัตรเครดิตครบกำหนด ตามที่ตั้ง "เตือนล่วงหน้า" ไว้ในแต่ละรายการ (บัตรเครดิตเตือน 3 วันก่อนและวันครบกำหนด) การแจ้งเตือนบอกแค่จำนวนบิล ไม่มีชื่อหรือยอดเงิน'
           : 'At 9:00 before a bill, subscription or card statement is due, as set by each one\u2019s "Remind me" (cards: 3 days before and on the day). The notification only says how many bills; no names or amounts.', keepFoot: true,
-        rows: [{ type: 'switch', id: 'notify', title: th ? 'แจ้งเตือนบิล' : 'Bill reminders', on: !!cfg.notify }] }); }
+        rows: [{ type: 'switch', id: 'notify', title: th ? 'แจ้งเตือนบิล' : 'Bill reminders', on: !!cfg.notify }] });
+      secs.push({ footer: th ? 'เมื่อเพื่อนขอเป็นเพื่อน บันทึกรายการกับคุณ บอกว่าจ่ายแล้ว หรือเพิ่มรายการในกลุ่ม (ช้าสุดราว 10 นาที) การแจ้งเตือนมีแค่ชื่อเพื่อน ไม่มียอดเงิน'
+          : 'When a friend asks to be friends, records something with you, says they paid, or adds to a group (within about 10 minutes). It shows only their name, no amounts.', keepFoot: true,
+        rows: [{ type: 'switch', id: 'fpush', title: th ? 'แจ้งเตือนจากเพื่อน' : 'Friend notifications', on: !!cfg.fpush }] }); }
     secs.push({ header: { title: 'Data' }, rows: [nav('backup', '')].concat(fbUser ? [] : [nav('connect', cfg.url ? 'Connected' : 'Not set')]) });
     return Object.assign({ page: 'settings', sections: secs }, base);
   }
@@ -4823,13 +4839,16 @@ function saveAssets(arr) {
   saveQueue();
 }
 const cleanSym = s => String(s || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 15);
+// a Thai fund's code as the fund house writes it (K-INDIA, KFGTECH-A, SCBS&P500)
+const cleanFund = s => String(s || '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9.&()+_\-]/g, '').slice(0, 30);
+const isThSym = sym => /\.BK$/.test(sym);
 // prices/latest is public: read without signing in, at most every 3 hours
 let pxBusy = false;
 const pxData = () => (LS.get('prices', null) || {}).data || null;
 async function pricesFetch(force) {
   const have = LS.get('prices', null);
   // every 3 hours; every 10 minutes while a symbol someone holds has no price yet (a new one waits for the job's next run)
-  const P = have && have.data, missing = assetsList().some(a => a.kind === 'stock' && a.sym && !(P && P.stocks && P.stocks[a.sym]));
+  const P = have && have.data, missing = assetsList().some(a => (a.kind === 'stock' && a.sym && !(P && P.stocks && P.stocks[a.sym])) || (a.kind === 'fund' && a.fc && !(P && P.funds && P.funds[a.fc])));
   if (pxBusy || (!force && have && Date.now() - have.got < (missing ? 600000 : 3 * 3600000))) return;
   pxBusy = true;
   try {
@@ -4842,9 +4861,9 @@ async function pricesFetch(force) {
   if (refreshAssetValues()) render();
 }
 // a symbol someone added goes on the shared list the daily job prices (the symbol only)
-function registerSym(sym) {
+function registerSym(sym, col) {
   if (!sym) return;
-  fetch(fsBase() + 'syms?documentId=' + encodeURIComponent(sym), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { a: { integerValue: '1' } } }) }).catch(() => {});
+  fetch(fsBase() + (col || 'syms') + '?documentId=' + encodeURIComponent(sym), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { a: { integerValue: '1' } } }) }).catch(() => {});
 }
 /* what an auto-priced asset is worth today: { v, line } or null when there is no price (yet) */
 function autoValue(a) {
@@ -4858,6 +4877,13 @@ function autoValue(a) {
     if (!fx) { fxFetch(); return null; }
     return { v: r2(qty * q.p * fx.rate), hand: !!q.hand, line: qty + ' × ' + (cur === 'THB' ? baht(q.p) : fxMoney(cur, q.p)) + (cur === 'THB' ? '' : ' · 1 ' + cur + ' = ' + Number(fx.rate.toPrecision(4)) + ' ฿') + (q.hand ? (curLang() === 'th' ? ' · ราคาที่ใส่เอง' : ' · your price') : q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
   }
+  if (a.kind === 'fund' && a.fc) {
+    // the fund's latest NAV from the SEC; until there is one, a NAV typed by hand (mp)
+    let q = P && P.funds && P.funds[a.fc];
+    if (!q || !(q.p > 0)) { if (!(Number(a.mp) > 0)) return null; q = { p: Number(a.mp), t: a.md || '', hand: true }; }
+    const th = curLang() === 'th';
+    return { v: r2(qty * q.p), hand: !!q.hand, line: qty + (th ? ' หน่วย × NAV ' : ' units × NAV ') + Number(q.p.toFixed(4)) + (q.hand ? (th ? ' · ราคาที่ใส่เอง' : ' · your price') : q.t ? ' · ' + F_DM.format(parseYmd(q.t)) : '') };
+  }
   if (a.kind === 'gold') {
     const g = P && P.gold && P.gold[a.gt === 'orn' ? 'orn' : 'bar']; if (!g || !(g.buy > 0)) return null;
     const th = curLang() === 'th', kindTxt = th ? (a.gt === 'orn' ? 'ราคารับซื้อทองรูปพรรณ' : 'ราคารับซื้อทองแท่ง') : (a.gt === 'orn' ? 'jewellery buy-back price' : 'bar buy-back price');
@@ -4869,7 +4895,8 @@ function autoValue(a) {
 // a symbol's trading currency from its exchange suffix (NVDA → USD, PTT.BK → THB), as in tools/prices.mjs
 const SYM_CUR = { BK: 'THB', T: 'JPY', HK: 'HKD', L: 'GBP', SI: 'SGD', KS: 'KRW', TW: 'TWD', AX: 'AUD', DE: 'EUR', PA: 'EUR', AS: 'EUR' };
 const symCur = sym => { const m = String(sym || '').match(/\.([A-Z]+)$/); return m ? (SYM_CUR[m[1]] || 'USD') : 'USD'; };
-const isAutoAsset = a => (a.kind === 'stock' && !!a.sym) || (a.kind === 'gold' && Number(a.qty) > 0);
+const isAutoAsset = a => (a.kind === 'stock' && !!a.sym) || (a.kind === 'gold' && Number(a.qty) > 0) || (a.kind === 'fund' && !!a.fc && Number(a.qty) > 0);
+const pricedKind = k => k === 'stock' || k === 'gold' || k === 'fund';
 // today's value of every auto-priced asset goes into its history (one value a day); true when something changed
 function refreshAssetValues() {
   if (hasBackend() && !settingsPulled) return false;   // never save over the account's settings before they have been read
@@ -4888,30 +4915,46 @@ function refreshAssetValues() {
 let af = null;
 function openAssetForm(id) {
   const a = id ? assetsList().find(x => x.id === id) : null;
-  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: a.sym || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', gu: goldUnit(a.gu), value: String(assetVal(a, todayStr())) }
-         : { id: '', name: '', kind: 'stock', sym: '', qty: '', mp: '', gt: 'bar', gu: 'baht', value: '' };
-  if (af.kind === 'stock' || af.kind === 'gold') pricesFetch();
+  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: isThSym(a.sym || '') ? a.sym.slice(0, -3) : (a.sym || ''), mkt: isThSym(a.sym || '') ? 'th' : 'us', fc: a.fc || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', gu: goldUnit(a.gu), value: String(assetVal(a, todayStr())) }
+         : { id: '', name: '', kind: 'stock', sym: '', mkt: 'us', fc: '', qty: '', mp: '', gt: 'bar', gu: 'baht', value: '' };
+  if (pricedKind(af.kind)) pricesFetch();
   formSession++; pushChrome();
 }
-const afDraft = () => ({ kind: af.kind, sym: cleanSym(af.sym), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt, gu: goldUnit(af.gu),
+const afSym = () => { const s = cleanSym(af.sym); return s && af.mkt === 'th' && !/\.[A-Z]+$/.test(s) ? s + '.BK' : s; };
+const pxFund = fc => { const P = pxData(), q = P && P.funds && P.funds[fc]; return !!(q && q.p > 0); };
+const afDraft = () => ({ kind: af.kind, sym: afSym(), fc: cleanFund(af.fc), qty: parseFloat(String(af.qty).replace(/,/g, '')) || 0, gt: af.gt, gu: goldUnit(af.gu),
   mp: parseFloat(String(af.mp || '').replace(/,/g, '')) || 0, md: todayStr() });
 const pxHas = sym => { const P = pxData(), q = P && P.stocks && P.stocks[sym]; return !!(q && q.p > 0); };
-const afAuto = () => (af.kind === 'stock' || af.kind === 'gold') ? autoValue(afDraft()) : null;
+const afAuto = () => pricedKind(af.kind) ? autoValue(afDraft()) : null;
 function assetForm() {
   const a = af.id ? assetsList().find(x => x.id === af.id) : null, th = curLang() === 'th';
-  const stock = af.kind === 'stock', gold = af.kind === 'gold', av = afAuto();
+  const stock = af.kind === 'stock', gold = af.kind === 'gold', fund = af.kind === 'fund', av = afAuto();
   const secs = [{ header: { title: 'Type' }, rows: [{ type: 'chips', id: 'akind', sel: af.kind, items: chipItems(ASSET_KINDS.map(([v, n]) => ({ v, n }))) }] }];
   if (stock) {
-    secs.push({ header: { title: 'Symbol' }, footer: 'The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.',
-      rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: 'e.g. NVDA' }] });
+    const thm = af.mkt === 'th';
+    secs.push({ header: { title: th ? 'ตลาด' : 'Market' }, rows: [{ type: 'chips', id: 'amkt', sel: thm ? 'th' : 'us', items: [{ v: 'us', n: th ? 'หุ้นอเมริกา' : 'US' }, { v: 'th', n: th ? 'หุ้นไทย (SET)' : 'Thai (SET)' }] }] });
+    secs.push({ header: { title: 'Symbol' }, footer: thm ? (th ? 'ชื่อย่อหุ้น เช่น PTT, KBANK, CPALL ราคาปิดอัปเดตเองทุกวัน (เป็นบาท)' : 'The SET symbol, for example PTT, KBANK or CPALL. The closing price updates by itself every day, in baht.')
+        : 'The ticker, for example NVDA, VOO or AAPL. US stocks and ETFs are priced by themselves.',
+      rows: [{ type: 'field', id: 'asym', left: true, kbd: 'text', value: af.sym, placeholder: thm ? EG('PTT') : 'e.g. NVDA' }] });
     secs.push({ header: { title: 'Shares' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: EG('12.5') }] });
+  } else if (fund) {
+    secs.push({ header: { title: th ? 'รหัสกองทุน' : 'Fund code' }, footer: th ? 'ชื่อย่อกองทุนตามที่ บลจ. ใช้ เช่น K-INDIA, SCBS&P500, KFGTECH-A ใส่รหัสกับจำนวนหน่วยแล้ว มูลค่าจะอัปเดตเองตาม NAV จาก ก.ล.ต. ไม่ใส่ก็ได้ แล้วพิมพ์มูลค่าเอง'
+        : 'The code the fund house uses, for example K-INDIA, SCBS&P500 or KFGTECH-A. With the code and your units, the value follows the NAV from the SEC by itself. Leave it empty to type the value yourself.',
+      rows: [{ type: 'field', id: 'afc', left: true, kbd: 'text', value: af.fc, placeholder: EG('K-INDIA') }] });
+    if (cleanFund(af.fc)) secs.push({ header: { title: th ? 'จำนวนหน่วย' : 'Units' }, rows: [{ type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: EG('1520.3456') }] });
   } else if (gold) {
     secs.push({ header: { title: 'Weight' }, footer: 'Leave it empty to type the value yourself instead.', rows: [
       { type: 'chips', id: 'agu', sel: goldUnit(af.gu), items: chipItems(GOLD_UNITS.map(([v, n]) => ({ v, n }))) },
       { type: 'field', id: 'aqty', kbd: 'decimal', value: af.qty, placeholder: EG(goldUnit(af.gu) === 'g' ? '15.2' : goldUnit(af.gu) === 'oz' ? '1' : '2') }] });
     secs.push({ rows: [{ type: 'chips', id: 'agt', sel: af.gt, items: chipItems(GOLD_TYPES.map(([v, n]) => ({ v, n }))) }] });
   }
-  const sym = cleanSym(af.sym);
+  const sym = afSym(), fc = cleanFund(af.fc);
+  if (fund && fc && Number(af.qty) > 0 && !pxFund(fc)) {   // no NAV for this fund yet: ask for it until the job has one
+    secs.push({ header: { title: th ? 'NAV ต่อหน่วย (บาท)' : 'NAV per unit (baht)' },
+      footer: th ? 'ยังไม่มี NAV ของ ' + fc + ' ใส่ NAV ล่าสุดจากแอป บลจ. ไปก่อน พอรอบอัปเดตถัดไปมี NAV แล้ว แอปจะใช้ NAV อัตโนมัติแทน (ถ้ารหัสไม่ตรงกับ ก.ล.ต. จะไม่อัปเดตเอง)'
+        : 'There is no NAV for ' + fc + ' yet. Type the latest NAV from your fund app for now. Once the next update has one, that is used instead (if the SEC does not know the code, it stays yours).',
+      rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.0000' }] });
+  }
   if (stock && sym && !pxHas(sym)) {   // no daily price for this symbol yet: ask for the price of one share, in its own currency
     const cur = symCur(sym);
     secs.push({ header: { title: th ? 'ราคาต่อหุ้น (' + cur + ')' : 'Price per share (' + cur + ')' },
@@ -4920,12 +4963,12 @@ function assetForm() {
       rows: [{ type: 'field', id: 'amp', big: true, kbd: 'decimal', value: af.mp, placeholder: '0.00' }] });
   }
   if (av) secs.push({ header: { title: th ? 'มูลค่าตอนนี้ (คำนวณให้)' : 'Worth now (worked out for you)' }, footer: av.hand ? '' : 'Worked out from the latest price, once or twice a day.', rows: [{ type: 'row', title: baht(av.v), sub: av.line }] });
-  else if (!stock) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' },
+  else if (!stock && !(fund && fc)) secs.push({ header: { title: th ? 'มูลค่ารวมวันนี้ (บาท)' : 'Total value today (baht)' },
     footer: gold && Number(af.qty) > 0 ? 'No gold price yet. Type the value for now.'
       : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
         : 'All of it, in baht, as it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
     rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
-  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : 'e.g. Gold 2 baht, SSF fund' }] });
+  secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : fund && fc ? fc : 'e.g. Gold 2 baht, SSF fund' }] });
   if (a) {
     const hs = assetHist(a).slice(-6).reverse();
     if (hs.length) secs.push({ header: { title: 'Updates' }, rows: hs.map(x => ({ type: 'row', title: F_FULL.format(parseYmd(x.d)), value: baht(x.v) })) });
@@ -4935,8 +4978,9 @@ function assetForm() {
 }
 const afComplete = () => {
   if (!af) return false;
-  const d = afDraft(), named = af.name.trim().length > 0 || (af.kind === 'stock' && !!d.sym);
+  const d = afDraft(), named = af.name.trim().length > 0 || (af.kind === 'stock' && !!d.sym) || (af.kind === 'fund' && !!d.fc);
   if (af.kind === 'stock') return !!(d.sym && d.qty > 0 && afAuto());   // a daily price, or a price per share typed in
+  if (af.kind === 'fund' && d.fc) return !!(d.qty > 0 && afAuto());     // the NAV, or one typed in
   return named && (!!afAuto() || (String(af.value).trim() !== '' && parseAmount(af.value) >= 0));
 };
 function afAction(kind, v) {
@@ -4944,9 +4988,11 @@ function afAction(kind, v) {
   if (kind === 'field') {
     if (o.id === 'aname') af.name = String(o.v); else if (o.id === 'aval') af.value = numOnly(String(o.v));
     else if (o.id === 'asym') af.sym = cleanSym(o.v); else if (o.id === 'aqty') af.qty = numOnly(String(o.v));
+    else if (o.id === 'afc') { const had = !!cleanFund(af.fc); af.fc = cleanFund(o.v); if (had !== !!af.fc) formSession++; }
     else if (o.id === 'amp') af.mp = numOnly(String(o.v));
   }
-  else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (af.kind === 'stock' || af.kind === 'gold') pricesFetch(); formSession++; }
+  else if (kind === 'chip' && o.id === 'akind') { af.kind = String(o.v); if (pricedKind(af.kind)) pricesFetch(); formSession++; }
+  else if (kind === 'chip' && o.id === 'amkt') { af.mkt = o.v === 'th' ? 'th' : 'us'; formSession++; }
   else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
   else if (kind === 'chip' && o.id === 'agu') { af.gu = goldUnit(String(o.v)); formSession++; }
   else if (kind === 'button' && v === 'adel') deleteAsset();
@@ -4963,10 +5009,12 @@ function assetSheetAction() {
   const v = av ? av.v : parseAmount(af.value);
   let hist = old ? assetHist(old) : [];
   if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
-  const a = { id: af.id || uid(), name: af.name.trim() || d.sym, kind: af.kind, hist };
+  const a = { id: af.id || uid(), name: af.name.trim() || d.sym || d.fc, kind: af.kind, hist };
   if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty }, !pxHas(d.sym) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
   if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt }, d.gu !== 'baht' ? { gu: d.gu } : {});
+  if (af.kind === 'fund' && d.fc && d.qty > 0) Object.assign(a, { fc: d.fc, qty: d.qty }, !pxFund(d.fc) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
   if (a.sym && (!old || old.sym !== a.sym)) registerSym(a.sym);
+  if (a.fc && (!old || old.fc !== a.fc)) registerSym(a.fc, 'fnds');
   saveAssets(old ? assetsList().map(x => x.id === a.id ? a : x) : assetsList().concat([a]));
   af = null; render(); toast('Saved'); sync();
 }
@@ -4975,7 +5023,7 @@ function assetsSection() {
   if (list.some(isAutoAsset)) pricesFetch();
   return { kind: 'assets', header: { title: 'Other assets', action: { id: 'addasset', title: '+ Add' } },
     rows: list.length ? list.map(a => { const hs = assetHist(a), last = hs[hs.length - 1];
-      const what = a.kind === 'stock' && a.sym ? a.sym + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'gold' && a.qty ? a.qty + goldUnitTxt(a.gu, th) + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
+      const what = a.kind === 'stock' && a.sym ? a.sym.replace(/\.BK$/, '') + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'fund' && a.fc ? a.fc + ' · ' + a.qty + (th ? ' หน่วย' : ' units') : a.kind === 'gold' && a.qty ? a.qty + goldUnitTxt(a.gu, th) + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
       return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
       : [{ type: 'empty', text: 'Gold, funds, stocks, a car… add them to see your whole net worth', mascot: 'smile' }] };
 }
@@ -5715,6 +5763,7 @@ function screenAction(kind, v) {
     else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') (IOS ? setNotify(!!o.on) : setBillsWeb(!!o.on)).then(refreshScreen);
     else if (o.id === 'daily') setDaily(!!o.on).then(refreshScreen);
+    else if (o.id === 'fpush') setFriendPush(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
     else if (String(o.id).startsWith('broll:')) {      // Set budget › Carry over: kept as a draft until "Done"
@@ -5761,6 +5810,18 @@ function fsPlain(d) {
   return o;
 }
 async function fsList(path) { const r = await fsRest('GET', path + '?pageSize=300'); return ((r && r.documents) || []).map(fsPlain); }
+/* Notifications between friends: a small note in nq/{id} { to, k (what happened), n (my name), by, at }, no amounts or items.
+   .github/workflows/friend-push.yml picks them up every 10 minutes and sends a Web Push to each friend who turned it on.
+   k: req (asks to be friends), acc (accepted), debt (recorded something with you), paid (marked it paid back),
+   claim (says they paid you), grp (added to a group you are in), gadd (added you to a group) */
+function frNotify(uids, k) {
+  if (!fbUser) return;
+  const fr = new Set((frState.list || []).map(f => f.uid));   // the rules take notes only for friends (one refused note would sink the batch)
+  const to = [...new Set((Array.isArray(uids) ? uids : [uids]).filter(u => u && u !== fbUser.uid && (k === 'req' || k === 'acc' || fr.has(u))))].slice(0, 30);
+  if (!to.length) return;
+  const n = String(profileName() || '').slice(0, 40), at = Date.now();
+  fsRest('POST', ':commit', { writes: to.map(u => ({ update: { name: fsDocPath('nq/' + uid()), fields: fsFields({ to: u, k, n, by: fbUser.uid, at }) } })) }).catch(() => {});
+}
 // a small square photo (96 px JPEG, a few KB) for friends to see
 let frPicSrc = null, frPicOut = '';
 function frPic() {
@@ -5863,6 +5924,7 @@ async function frSend() {
     try {
       await fsRest('POST', ':commit', { writes: [{ update: { name: fsDocPath('reqs/' + who.uid + '/in/' + fbUser.uid), fields: fsFields({ name: profileName() || '', pic: await frPic(), code: c, at: Date.now() }) }, currentDocument: { exists: false } }] });
     } catch (e) { if (!/firestore (400|403|409)/.test(String(e.message))) throw e; }   // sent before: it is still waiting
+    frNotify(who.uid, 'req');
     frOut = frOut.filter(x => x.uid !== who.uid).concat([{ uid: who.uid, name: who.name || '', pic: who.pic || '', at: Date.now() }]);
     frCodeIn = ''; frSave(); toast(th ? '✓ ส่งคำขอแล้ว' : '✓ Request sent'); showPage('friends');
   } catch (e) { toast(th ? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t send. Try again.'); }
@@ -5876,6 +5938,7 @@ async function frAccept(uid) {
       { update: { name: fsDocPath('fr/' + uid + '/f/' + me), fields: fsFields({ at }) } },
       { delete: fsDocPath('reqs/' + me + '/in/' + uid) }] });
     if (frOut.some(x => x.uid === uid)) fsRest('DELETE', 'reqs/' + uid + '/in/' + me).catch(() => {});
+    frNotify(uid, 'acc');
     const r = frState.reqs.find(x => x.uid === uid) || { uid };
     frState.reqs = frState.reqs.filter(x => x.uid !== uid);
     frOut = frOut.filter(x => x.uid !== uid);
@@ -6095,7 +6158,7 @@ async function shSync() {
   shBusy = true;
   try {
     const remote = {}; (await fsQuery('from', fbUser.uid)).forEach(d => { remote[d._id] = d; });
-    const local = debtsList().filter(e => e.fuid && e.fs && isItem(e));
+    const local = debtsList().filter(e => e.fuid && e.fs && isItem(e)), news = { debt: [], paid: [] };
     const keys = ['to', 'kind', 'owed', 'what', 'cat', 'date', 'paid', 'pdate', 'pt', 'of', 'ox'];
     const val = (d, k) => (k === 'pt' || k === 'owed' || k === 'ox') ? String(Number(d[k]) || 0) : String(d[k] == null ? '' : d[k]);
     for (const e of local) {
@@ -6106,8 +6169,13 @@ async function shSync() {
       const mask = SH_OWN.slice();
       if (!have) { want.st = 'open'; want.cl = ''; mask.push('st', 'cl'); }
       else if (have.cl === 'p' && (want.paid || val(have, 'pt') !== val(want, 'pt'))) { want.cl = ''; mask.push('cl'); if (remote[e.id]) remote[e.id].cl = ''; }   // their "I paid" has been taken in
-      try { await fsRest('PATCH', 'shared/' + e.id + shMask(mask), { fields: fsFields(want) }); } catch (err) { /* not friends any more: it stays on this device only */ }
+      try {
+        await fsRest('PATCH', 'shared/' + e.id + shMask(mask), { fields: fsFields(want) });
+        if (!have) news.debt.push(want.to); else if (want.paid && !have.paid) news.paid.push(want.to);
+      } catch (err) { /* not friends any more: it stays on this device only */ }
     }
+    if (news.debt.length) frNotify(news.debt, 'debt');
+    if (news.paid.length) frNotify(news.paid, 'paid');
     const ids = new Set(local.map(e => e.id));
     for (const id of Object.keys(remote)) if (!ids.has(id)) await fsRest('DELETE', 'shared/' + id).catch(() => {});
     const mine = {}; Object.keys(remote).forEach(id => { const d = remote[id]; if (ids.has(id)) mine[id] = { st: d.st || 'open', cl: d.cl || '', camt: Number(d.camt) || 0, cdate: d.cdate || '', cx: Number(d.cx) || 0 }; });
@@ -6253,6 +6321,7 @@ async function offsetPerson(key) {
     try { await fsRest('PATCH', 'shared/' + sid + shMask(['cl', 'camt', 'cdate', 'cx']), { fields: fsFields({ cl: 'p', camt: claims[sid], cdate: date, cx: 1 }) }); }
     catch (err) { toast(th ? 'ส่งให้เพื่อนไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t reach your friend. Try again.'); continue; }
     const d = shInbox.find(x => x.id === sid);
+    if (d && d.from) frNotify(d.from, 'claim');
     shInbox = shInbox.map(x => x.id === sid ? Object.assign({}, x, { cl: 'p', camt: claims[sid], cdate: date, cx: 1 }) : x);
     if (pend[sid]) off.push({ sid, pt0: d ? Number(d.pt) || 0 : 0, mine: pend[sid] });
   }
@@ -6299,6 +6368,7 @@ async function shClaim(f, quiet) {
   try { await fsRest('PATCH', 'shared/' + f.sid + shMask(['cl', 'camt', 'cdate']), { fields: fsFields({ cl: 'p', camt: a, cdate: date }) }); }
   catch (e) { toast(th ? 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t send it. Try again.'); return; }
   if (f.acct) shMetaSet(f.sid, { pacct: f.acct });
+  { const d0 = shInbox.find(d => d.id === f.sid); if (d0 && d0.from) frNotify(d0.from, 'claim'); }
   shInbox = shInbox.map(d => d.id === f.sid ? Object.assign({}, d, { cl: 'p', camt: a, cdate: date }) : d); LS.set('shIn', shInbox);
   if (quiet) return;
   if (ui.page === 'fpay') goBack(); else render(); toast(th ? '✓ ส่งให้ ' + dfName(f.person) + ' ยืนยันแล้ว' : '✓ Sent to ' + dfName(f.person) + ' to confirm');
@@ -6336,6 +6406,7 @@ async function shSendLater(id) {
 /* ---------- groups (Friends, part 6): a trip or a flat shares its spending, and can keep a pot ----------
    groups/{gid}        { o: owner, name, mem: { mid: { n: name, u: uid or '' } }, pot: per person (0 = none), tr: who holds the pot (a mid), at }
    groups/{gid}/x/{id} { t: 'e' (someone paid, split) | 'c' (someone paid into the pot) | 's' (paid from the pot, split), by: uid, what, amt, pay: mid, sp: [mid], date, cat, at }
+     sh: { mid: amount } when the split is set by hand instead of equal parts (it adds up to amt)
    gm/{uid}/g/{gid}    { o, at }: the groups a person is in (only the owner adds people, and only friends)
    A member is 'u' + uid for someone in the app, 'n' + id for a name typed in. The pot is money its holder (tr) keeps, so paying in
    moves a debt to the holder, and spending from it is the holder paying: everyone's balance comes out right by itself. */
@@ -6366,8 +6437,13 @@ async function grRefresh() {
 }
 const grLast = g => Math.max(Number(g.at) || 0, ...(g.x || []).map(x => Number(x.at) || 0));
 // equal shares; the odd cents go to the first person
+// each person's share of a split item: sh (amounts set by hand) when it is there and adds up, otherwise equal parts
 function grShares(x, g) {
   const sp = (x.sp || []).filter(m => g.mem[m]); if (!sp.length) return [];
+  if (x.sh && typeof x.sh === 'object') {
+    const v = sp.map(m => [m, r2(Number(x.sh[m]) || 0)]);
+    if (Math.abs(v.reduce((s, y) => s + y[1], 0) - x.amt) < 0.005) return v;
+  }
   const each = Math.floor(x.amt / sp.length * 100) / 100, rem = r2(x.amt - each * sp.length);
   return sp.map((m, i) => [m, i === 0 ? r2(each + rem) : each]);
 }
@@ -6458,7 +6534,7 @@ function grItemRow(g, x, th) {
   const mine = (grShares(x, g).find(([m]) => m === grMe()) || [])[1] || 0;
   if (x.t === 'p') return { type: 'row', id: 'gx:' + x.id, tap: true, title: x.what || (th ? 'โอนคืน' : 'Paid back'), sub: grName(g, x.pay) + ' → ' + grName(g, x.to), value: baht(x.amt), vk: 'muted' };
   const sub = x.t === 'c' ? grName(g, x.pay) + (th ? ' จ่ายเข้ากองกลาง' : ' paid into the pot')
-    : (x.t === 's' ? (th ? 'จากกองกลาง' : 'from the pot') : grName(g, x.pay) + (th ? ' จ่าย' : ' paid')) + (th ? ' · หาร ' + (x.sp || []).length + ' คน' : ' · split ' + (x.sp || []).length);
+    : (x.t === 's' ? (th ? 'จากกองกลาง' : 'from the pot') : grName(g, x.pay) + (th ? ' จ่าย' : ' paid')) + (x.sh ? (th ? ' · แบ่งตามยอด ' + (x.sp || []).length + ' คน' : ' · split by amount, ' + (x.sp || []).length) : th ? ' · หาร ' + (x.sp || []).length + ' คน' : ' · split ' + (x.sp || []).length);
   return { type: 'row', id: 'gx:' + x.id, tap: true, title: x.what || (x.t === 'c' ? (th ? 'เงินเข้ากองกลาง' : 'Into the pot') : (th ? 'รายจ่าย' : 'Spending')), sub,
     value: baht(x.amt), vk: x.t === 'c' ? 'income' : 'muted', caption: mine ? (th ? 'ส่วนคุณ ' : 'yours ') + baht(mine) : '' };
 }
@@ -6492,7 +6568,8 @@ function openGxItem(t, x) {
   const g = grById(grSel); if (!g) return;
   const me = grMe(), c = grCalc(g);
   gx = { kind: 'item', gid: g.id, id: x ? x.id : '', t: x ? x.t : t, amount: x ? String(x.amt) : '', what: x ? x.what || '' : '', pay: x ? x.pay : me, to: x ? x.to || '' : '',
-    sp: x ? (x.sp || []).slice() : grMids(g), date: x ? x.date : todayStr(), cat: x ? x.cat || '' : '' };
+    sp: x ? (x.sp || []).slice() : grMids(g), date: x ? x.date : todayStr(), cat: x ? x.cat || '' : '',
+    shm: x && x.sh ? 'amt' : 'eq', sh: x && x.sh ? Object.fromEntries(Object.entries(x.sh).map(([m, v]) => [m, String(v)])) : {} };
   if (!x && t === 'c' && g.pot) { const due = r2(g.pot - (c.inPot[me] || 0)); if (due > 0) gx.amount = String(due); }
   formSession++; pushChrome();
 }
@@ -6501,8 +6578,11 @@ function gxComplete() {
   if (gx.kind === 'group') return !!gx.name.trim() && Object.keys(gx.mem).length >= 2 && (!gx.potOn || !gx.pot || parseAmount(gx.pot) >= 0);
   const a = parseAmount(gx.amount); if (!(a > 0)) return false;
   if (gx.t === 'p') return !!gx.pay && !!gx.to && gx.pay !== gx.to;
-  return gx.t === 'c' ? !!gx.pay : (gx.sp.length > 0 && (gx.t === 's' || !!gx.pay));
+  return gx.t === 'c' ? !!gx.pay : (gx.sp.length > 0 && (gx.t === 's' || !!gx.pay) && (gx.shm !== 'amt' || Math.abs(gxShLeft()) < 0.005));
 }
+// hand-set shares: what is still to share out (negative when they add up to more than the amount)
+const gxShSum = () => r2(gx.sp.reduce((s, m) => s + (parseAmount(gx.sh[m] || '') || 0), 0));
+const gxShLeft = () => r2(parseAmount(gx.amount) - gxShSum());
 function gxTitle() { const th = curLang() === 'th'; return gx.kind === 'group' ? (gx.id ? (th ? 'แก้ไขกลุ่ม' : 'Edit group') : (th ? 'สร้างกลุ่ม' : 'New group')) : gx.t === 'p' ? (th ? 'บันทึกการโอนคืน' : 'Record a payment') : gx.t === 'c' ? (th ? 'จ่ายเข้ากองกลาง' : 'Pay into the pot') : gx.t === 's' ? (th ? 'ใช้เงินกองกลาง' : 'Spend from the pot') : (th ? 'รายจ่ายในกลุ่ม' : 'Group spending'); }
 function gxForm() {
   const th = curLang() === 'th', secs = [], me = grMe();
@@ -6532,8 +6612,15 @@ function gxForm() {
   secs.push({ header: { title: th ? 'ยอด' : 'Amount' }, rows: [{ type: 'field', id: 'gamt', big: true, kbd: 'decimal', value: gx.amount, placeholder: '0.00' }] });
   if (gx.t === 'e' || gx.t === 'c') secs.push({ header: { title: gx.t === 'c' ? (th ? 'ใครจ่ายเข้ากอง' : 'Who paid in') : (th ? 'ใครจ่าย' : 'Who paid') }, rows: [{ type: 'chips', id: 'gpayer', sel: gx.pay, items: chipItems(mi) }] });
   if (gx.t !== 'c') {
-    const a = parseAmount(gx.amount), each = gx.sp.length && a > 0 ? Math.floor(a / gx.sp.length * 100) / 100 : 0;
-    secs.push({ header: { title: th ? 'หารกับใคร' : 'Split between' }, footer: each ? (th ? 'คนละ ' : 'Each ') + baht(each) : '', rows: [{ type: 'chips', id: 'gsp', sels: gx.sp, items: chipItems(mi) }] });
+    const a = parseAmount(gx.amount), each = gx.sp.length && a > 0 ? Math.floor(a / gx.sp.length * 100) / 100 : 0, byAmt = gx.shm === 'amt';
+    secs.push({ header: { title: th ? 'หารกับใคร' : 'Split between' }, footer: !byAmt && each ? (th ? 'คนละ ' : 'Each ') + baht(each) : '',
+      rows: [{ type: 'chips', id: 'gsp', sels: gx.sp, items: chipItems(mi) }, { type: 'seg', id: 'gshm', plain: true, sel: byAmt ? 'amt' : 'eq', items: segItems([['eq', th ? 'หารเท่ากัน' : 'Equally'], ['amt', th ? 'กำหนดยอดเอง' : 'By amount']]) }] });
+    if (byAmt && gx.sp.length) {
+      const left = gxShLeft();
+      secs.push({ header: { title: th ? 'แต่ละคนจ่ายเท่าไหร่' : 'Each person’s share' },
+        footer: !(a > 0) ? (th ? 'ใส่ยอดรวมก่อน' : 'Type the amount first.') : Math.abs(left) < 0.005 ? (th ? '✓ ครบ ' + baht(a) : '✓ Adds up to ' + baht(a)) : left > 0 ? (th ? 'ยังเหลือ ' + baht(left) + ' จาก ' + baht(a) : baht(left) + ' of ' + baht(a) + ' still to share out') : (th ? 'เกินยอดรวม ' + baht(-left) : baht(-left) + ' more than the amount'),
+        keepFoot: true, rows: gx.sp.map(m => ({ type: 'field', id: 'gsh:' + m, title: grName(g, m), kbd: 'decimal', value: gx.sh[m] || '', placeholder: '0.00' })) });
+    }
   }
   secs.push({ header: { title: th ? 'โน้ต' : 'Note' }, rows: [{ type: 'field', id: 'gwhat', kbd: 'text', value: gx.what, placeholder: th ? 'เช่น ค่าที่พัก' : 'e.g. Hotel' }] });
   if (gx.t !== 'c') { const cats = settings.expense.map(x => parseItem(x).name); secs.push({ header: { title: 'Category (optional)' }, rows: [{ type: 'chips', id: 'gcat', sel: gx.cat, items: chipItems(cats.map(n => ({ v: n, n }))) }] }); }
@@ -6556,12 +6643,21 @@ function gxAction(kind, v) {
     return;
   }
   if (kind === 'seg' && o.id === 'gt') { gx.t = o.v; if (o.v === 'c') gx.pay = gx.pay || grMe(); }
-  else if (kind === 'field') { if (o.id === 'gamt') gx.amount = numOnly(String(o.v)); else if (o.id === 'gwhat') gx.what = String(o.v); else if (o.id === 'gdate') gx.date = String(o.v) || todayStr(); }
+  else if (kind === 'seg' && o.id === 'gshm') {
+    gx.shm = o.v === 'amt' ? 'amt' : 'eq';
+    if (gx.shm === 'amt' && !gx.sp.some(m => gx.sh[m])) {   // start from equal parts, the odd cents with the first person
+      const a = parseAmount(gx.amount), n = gx.sp.length;
+      if (a > 0 && n) { const each = Math.floor(a / n * 100) / 100; gx.sp.forEach((m, i) => { gx.sh[m] = String(i === 0 ? r2(a - each * (n - 1)) : each); }); }
+    }
+    formSession++;
+  }
+  else if (kind === 'field') { if (o.id === 'gamt') gx.amount = numOnly(String(o.v)); else if (o.id === 'gwhat') gx.what = String(o.v); else if (o.id === 'gdate') gx.date = String(o.v) || todayStr();
+    else if (String(o.id).startsWith('gsh:')) gx.sh[String(o.id).slice(4)] = numOnly(String(o.v)); }
   else if (kind === 'chip') {
     if (o.id === 'gpayer') { gx.pay = o.v; if (gx.to === o.v) gx.to = ''; }
     else if (o.id === 'gto') gx.to = o.v;
     else if (o.id === 'gcat') gx.cat = gx.cat === o.v ? '' : o.v;
-    else if (o.id === 'gsp') gx.sp = gx.sp.includes(o.v) ? gx.sp.filter(m => m !== o.v) : gx.sp.concat(o.v);
+    else if (o.id === 'gsp') { gx.sp = gx.sp.includes(o.v) ? gx.sp.filter(m => m !== o.v) : gx.sp.concat(o.v); if (gx.shm === 'amt') formSession++; }
   }
 }
 async function gxSheetAction() {
@@ -6587,6 +6683,7 @@ async function gxSave() {
       after.forEach(u => { if (!before.has(u)) writes.push({ update: { name: fsDocPath('gm/' + u + '/g/' + id), fields: fsFields({ o: doc.o, at: now }) } }); });
       before.forEach(u => { if (!after.has(u)) writes.push({ delete: fsDocPath('gm/' + u + '/g/' + id) }); });
       await fsRest('POST', ':commit', { writes });
+      frNotify([...after].filter(u => !before.has(u)), 'gadd');
       const g = Object.assign({}, old || { x: [] }, doc, { id });
       grState.list = [g].concat(grState.list.filter(x => x.id !== id)); grSave();
       gx = null; grMarkSeen(id);
@@ -6599,7 +6696,9 @@ async function gxSave() {
     const doc = { t: f.t, by: old ? old.by : fbUser.uid, what: f.what.trim().slice(0, 80), amt: r2(parseAmount(f.amount)), pay: f.t === 's' ? '' : f.pay, sp: f.t === 'c' || f.t === 'p' ? [] : f.sp.filter(m => g.mem[m]),
       date: f.date || todayStr(), cat: f.t === 'c' || f.t === 'p' ? '' : (f.cat || ''), at: now };
     if (f.t === 'p') doc.to = f.to;
+    if (f.shm === 'amt' && doc.sp.length) doc.sh = Object.fromEntries(doc.sp.map(m => [m, r2(parseAmount(f.sh[m] || '') || 0)]));
     await fsRest('PATCH', 'groups/' + g.id + '/x/' + id, { fields: fsFields(doc) });
+    if (!old) frNotify(Object.values(g.mem).map(m => m.u).filter(Boolean), 'grp');
     g.x = (g.x || []).filter(x => x.id !== id).concat([Object.assign({ id }, doc)]); grSave(); grMarkSeen(g.id);
     gx = null; if (ui.page === 'fpay') goBack(); else render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Saved');
   } catch (e) { toast(th ? 'บันทึกไม่สำเร็จ ต้องต่อเน็ต ลองใหม่อีกครั้ง' : 'Couldn’t save. You need to be online. Try again.'); }

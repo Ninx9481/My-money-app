@@ -1,6 +1,6 @@
 name: Asset prices
 
-# ดึงราคาหุ้น/ETF และราคาทอง แล้วเขียนลง Firestore (prices/latest) ให้แอปใช้คำนวณมูลค่าทรัพย์สิน
+# ดึงราคาหุ้น/ETF (สหรัฐและไทย) ราคากองทุน (NAV จาก ก.ล.ต.) และราคาทอง แล้วเขียนลง Firestore (prices/latest) ให้แอปใช้คำนวณมูลค่าทรัพย์สิน
 on:
   schedule:
     - cron: '30 22 * * *'   # 05:30 เวลาไทย หลังตลาดอเมริกาปิด
@@ -33,5 +33,7 @@ jobs:
         env:
           PRICE_BOT_SA: ${{ secrets.PRICE_BOT_SA }}
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
-          SEED: ${{ github.event_name == 'pull_request' && 'AAPL' || '' }}
+          SEC_API_KEY: ${{ secrets.SEC_API_KEY }}
+          SEED: ${{ github.event_name == 'pull_request' && 'AAPL,PTT.BK' || '' }}
+          SEED_FUNDS: ${{ github.event_name == 'pull_request' && 'K-INDIA,SCBS&P500' || '' }}
         run: node tools/prices.mjs

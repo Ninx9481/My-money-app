@@ -1,0 +1,34 @@
+name: Friend notifications
+
+# แจ้งเตือนระหว่างเพื่อน (Web Push): ทุก 10 นาที ส่งให้คนที่เปิด "แจ้งเตือนจากเพื่อน" ไว้ เมื่อเพื่อนขอเป็นเพื่อน บันทึกรายการ บอกว่าจ่ายแล้ว หรือเพิ่มรายการในกลุ่ม
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/friendpush.mjs'
+      - '.github/workflows/friend-push.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: friend-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: cd tools && npm init -y >/dev/null && npm i --no-audit --no-fund firebase-admin@13 web-push@3
+      - name: Send
+        env:
+          PRICE_BOT_SA: ${{ secrets.PRICE_BOT_SA }}
+        run: node tools/friendpush.mjs ${{ github.event_name == 'pull_request' && '--dry' || '' }}
