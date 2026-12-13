@@ -6996,7 +6996,7 @@ function qkRules(name, plus) {   // the word lists: used when the AI is not sure
   return { type: 'expense', cat };
 }
 const QK_QTY = /^\s*(?:แก้ว|ขวด|ชิ้น|อัน|ถุง|กล่อง|แพ็ค|แพ็ก|แพค|ห่อ|จาน|ชาม|ถ้วย|ฟอง|ลูก|ตัว|คน|ท่าน|ใบ|เล่ม|คู่|กก\.?|กิโล|ขีด|ลิตร|ซอง|แผ่น|ด้าม|เม็ด|แท่ง|หลอด|กระป๋อง|โหล|ที่|ครั้ง|รอบ|ชั่วโมง|ชม\.|คืน|เดือน|ปี|ไม้|พวง|มัด|กำ|หัว|ตลับ|เส้น|cups?|pcs|pieces?|bottles?|boxes|box|packs?|kg|nights?|months?|hours?|hrs?)(?![ก-ฮa-z])/i;
-function qkParse(text) {   // the items, each with its own day: a day word before it on its line, else one after it on that line, else one from a line above with no amount
+function qkParse(text) {   // the items, each with its own day: a day word before it on its line, else one that ends that line, else one from a line above with no amount
   const d = qkDate(String(text || ''));
   const items = [], s = d.text;
   let last = 0, m, pend = '';
@@ -7022,7 +7022,8 @@ function qkParse(text) {   // the items, each with its own day: a day word befor
     if (!L.items.length) { if (L.marks.length) carry = L.marks[L.marks.length - 1].date; return; }
     L.items.forEach(it => {
       const bef = L.marks.filter(x => x.pos < it.pos), aft = L.marks.filter(x => x.pos > it.pos);
-      it.date = bef.length ? bef[bef.length - 1].date : aft.length ? aft[0].date : carry;
+      const tail = aft.length && !L.items.some(o => o.pos > aft[0].pos) ? aft[0] : null;   // ข้าว 50 เมื่อวาน: a day word that ends the line reaches back
+      it.date = bef.length ? bef[bef.length - 1].date : tail ? tail.date : carry;
     });
   });
   const days = [...new Set(items.map(it => it.date))];
