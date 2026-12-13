@@ -2344,3 +2344,32 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 #webui .w-qk-sw button.on { background: var(--brand); color: var(--text); cursor: default; }
 #webui .w-qk-sw .wi { display: inline-grid; place-items: center; }
 #webui .w-qk-sw button:not(.on):active { transform: scale(.94); }
+/* v223 — one button for a slip or receipt photo; in Type it it sits beside the switch */
+#webui .w-qk-tr { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+#webui .w-qk-top .w-qk-slip { width: 36px; height: 36px; min-width: 36px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); display: grid; place-items: center; padding: 0; cursor: pointer; }
+#webui .w-qk-top .w-qk-slip .wi { display: inline-grid; place-items: center; }
+#webui .w-card.wentry .w-clip.on { background: var(--text); color: var(--bg); }
+/* v224 — switching between Fill in and Type it */
+#webui .w-flip-ai .w-card.wentry.wqk { position: relative; overflow: hidden; animation: wQkIn .38s calc(var(--fa, 0ms) + 0s) cubic-bezier(.2, .8, .2, 1) both; }
+#webui .w-flip-ai .w-qk-in, #webui .w-flip-ai .w-qk-out { animation: wQkRise .42s calc(var(--fa, 0ms) + .06s) cubic-bezier(.2, .8, .2, 1) both; }
+#webui .w-flip-ai .w-qk-sw button.on { animation: wQkKnobL .34s calc(var(--fa, 0ms) + 0s) cubic-bezier(.3, 1.3, .5, 1) both; }
+#webui .w-flip-ai .w-qk-sw button.on .wi { animation: wQkSpark .6s calc(var(--fa, 0ms) + .12s) ease-out both; }
+#webui .w-flip-ai .w-save-row { animation: wQkRise .4s calc(var(--fa, 0ms) + .1s) cubic-bezier(.2, .8, .2, 1) both; }
+#webui .w-qk-shine { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(110deg, transparent 25%, color-mix(in srgb, var(--brand) 45%, transparent) 50%, transparent 75%) no-repeat;
+  background-size: 60% 100%; animation: wQkShine .8s calc(var(--fa, 0ms) + .08s) ease-out both; }
+#webui .w-flip-form .w-card.wentry, #webui .w-flip-form .w-emode { animation: wQkForm .34s calc(var(--fa, 0ms) + 0s) cubic-bezier(.2, .8, .2, 1) both; }
+
+#webui .w-flip-form .w-qk-tg { animation: wQkPop .42s calc(var(--fa, 0ms) + .1s) cubic-bezier(.3, 1.4, .5, 1) both; }
+#webui .w-flip-form .w-save-row { animation: wQkRise .36s calc(var(--fa, 0ms) + .08s) cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes wQkIn { from { opacity: .4; transform: scale(.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes wQkRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes wQkKnobL { from { transform: translateX(42px); } to { transform: none; } }
+@keyframes wQkSpark { 0% { transform: scale(.6) rotate(-40deg); } 60% { transform: scale(1.2) rotate(10deg); } 100% { transform: none; } }
+@keyframes wQkShine { from { background-position: -80% 0; opacity: 1; } to { background-position: 180% 0; opacity: 0; } }
+@keyframes wQkForm { from { opacity: 0; transform: translateY(-8px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes wQkPop { 0% { transform: scale(.4) rotate(-60deg); opacity: 0; } 70% { transform: scale(1.15) rotate(8deg); opacity: 1; } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #webui .w-flip-ai *, #webui .w-flip-form *, #webui .w-flip-ai .w-card.wentry.wqk { animation: none !important; }
+  #webui .w-qk-shine { display: none; }
+}

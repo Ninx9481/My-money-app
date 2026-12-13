@@ -191,7 +191,7 @@ let inflight = null;
 const ui = {
   page: 'entry',
   mode: 'expense',            // expense | income | travel
-  smart: LS.get('entrySmart', false), qkOv: {},   // the Add page in "Type it" mode, and categories picked by hand for typed names
+  smart: LS.get('entrySmart', false), qkOv: {}, qkRc: {},   // the Add page in "Type it" mode, and categories picked by hand for typed names
   cur: LS.get('entryCur', ''), // a foreign currency the amount is typed in ('' = baht); kept for the whole trip
   method: 'account',          // account | cash | card
   card: '',
@@ -3473,10 +3473,10 @@ function entryAction(kind, v) {
   switch (kind) {
     case 'receipt': {
       const h = chromeH(); if (!h) break;
-      if (!entryReceipt) { h.postMessage({ photo: 3 }); break; }
+      if (!entryReceipt) { h.postMessage({ readSlip: 1 }); break; }
       askAlert('Receipt photo', 'A photo is attached and will be saved with this entry.',
         [{ id: 'view', title: 'View' }, { id: 'pick', title: 'Change photo' }, { id: 'rm', title: 'Remove photo', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }])
-        .then(r => { if (r === 'view') h.postMessage({ viewImage: entryReceipt }); else if (r === 'pick') h.postMessage({ photo: 3 }); else if (r === 'rm') { entryReceipt = ''; renderEntry(); } });
+        .then(r => { if (r === 'view') h.postMessage({ viewImage: entryReceipt }); else if (r === 'pick') h.postMessage({ readSlip: 1 }); else if (r === 'rm') { entryReceipt = ''; renderEntry(); } });
       break;
     }
     case 'sub': ui.sub = ui.sub === v ? '' : v; renderEntry(); break;
@@ -7113,6 +7113,7 @@ function qkPay(type) {   // the account on the form; a card cannot receive incom
   const a = ui.account || accountNames()[0] || '';
   return { method: 'account', account: a, label: acctLabel(a) || 'Account' };
 }
+const qkRcKey = it => qkKey(it.name) + '|' + it.amount;
 const qkDay = d => d === todayStr() ? T('Today') : T(dateLabel(d));
 function qkModel(text) {   // what the Add page shows under the box, rebuilt on every keystroke by webui.js
   const r = qkParse(text), mp = maps();
@@ -7121,7 +7122,7 @@ function qkModel(text) {   // what the Add page shows under the box, rebuilt on 
     const info = itemInfo(t, mp);
     const kind = it.type === 'income' ? 'Income' : it.travel ? 'Travel' : 'Expense';
     return { i, at: it.at, key: qkKey(it.name), mode: it.type === 'income' ? 'income' : it.travel ? 'travel' : 'expense', cat: it.cat || '', name: it.name || T(info.title), icon: info.icon, tint: info.tint, img: info.img,
-      ai: !!it.ai, sub: (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel && !it.fare ? T(kind) + ' · ' + T(info.title) : T(info.title)) + (it.fare ? ' · ' + (curLang() === 'th' ? 'ค่าโดยสาร' + { general: 'ทั่วไป', student: 'นักเรียน', senior: 'ผู้สูงอายุ' }[it.fare] : T(FARE_TL[it.fare]) + ' fare') : ''), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
+      ai: !!it.ai, rc: !!(ui.qkRc || {})[qkRcKey(it)], sub: (r.date ? '' : qkDay(it.date) + ' · ') + (it.type === 'income' && !it.cat ? T(kind) : it.travel && !it.fare ? T(kind) + ' · ' + T(info.title) : T(info.title)) + (it.fare ? ' · ' + (curLang() === 'th' ? 'ค่าโดยสาร' + { general: 'ทั่วไป', student: 'นักเรียน', senior: 'ผู้สูงอายุ' }[it.fare] : T(FARE_TL[it.fare]) + ' fare') : ''), date: it.date, amt: (it.type === 'income' ? '+' : '−') + baht(it.amount), vk: it.type === 'income' ? 'inc' : it.travel ? 'trv' : 'exp' };
   });
   const n = items.length, th = curLang() === 'th';
   const pay = qkPay('expense'), day = r.date ? qkDay(r.date) : (th ? 'หลายวัน' : 'Several days');
@@ -7141,14 +7142,16 @@ function qkSave(text) {
     const pay = qkPay(it.type);
     const t = { id: uid(), date: it.date || todayStr(), type: it.type, amount: it.amount, method: pay.method, account: pay.account,
       category: it.travel ? TRAVEL : (it.cat || NONE), sub: it.travel ? it.cat : '', note: it.name, travel: it.travel ? 1 : 0, createdAt: new Date(now + k).toISOString() };
+    const rc = (ui.qkRc || {})[qkRcKey(it)]; if (rc) t.rc = 1;
     tx.push(t); queue.push({ op: 'add', tx: t }); saved.push(t);
+    if (rc) receiptPut(t.id, rc);
     const ov = (ui.qkOv || {})[qkKey(it.name)];   // a category the user picked by hand: remembered for this name
     if (ov && it.name && it.type === 'expense' && !it.travel && it.cat) { const cats = LS.get('slipCats', {}); cats[SlipParser.nameKey(it.name)] = it.cat; LS.set('slipCats', cats); }
   });
   saveTx(); saveQueue();
   statAdd('type', r.items.length); missionDone('type');
   const total = r.items.reduce((a, it) => a + (it.type === 'income' ? 0 : it.amount), 0), inc = r.items.every(it => it.type === 'income');
-  ui.qkOv = {}; entryClear++; entryFill = ''; entryNote = '';
+  ui.qkOv = {}; ui.qkRc = {}; entryClear++; entryFill = ''; entryNote = '';
   renderEntry();
   const th = curLang() === 'th', n = r.items.length;
   toast('✓ ' + (th ? 'บันทึก ' + n + ' รายการแล้ว' : 'Saved ' + n + (n === 1 ? ' entry' : ' entries')) + (total > 0 ? ' · ' + baht(total) : ''), null, inc ? 'coins' : '');
@@ -7179,15 +7182,20 @@ function ppPayload(id, amount) {
   p += '6304';
   return p + crc16(p);
 }
-function applySlip(lines, thai) {
+function applySlip(lines, thai, img) {   // img: the photo, attached to what the slip becomes (or alone, when it is not a slip)
   const r = SlipParser.parse(lines);
+  const typed = ui.smart && ui.page === 'entry' && typeof window.LMQKADD === 'function';
   if (r.from && !r.to) {      // the receiver block was not found: look for a wallet's name anywhere on the slip
     const all = SlipParser.norm((lines || []).join(' '));
     const w = ['gwallet', 'truemoney', 'paotang', 'เป๋าตัง'].find(x => all.includes(x));
     if (w) { const b = ({ 'เป๋าตัง': 'paotang' })[w] || w; r.to = { name: '', bank: b, digits: '', last3: '', key: b + ':', blockText: '' }; }
   }
-  if (!lines || !lines.length) { statInc('ocr_fail'); toast("Couldn't read this image"); return; }
-  if (!(r.amount > 0)) { statInc('ocr_fail'); toast("Couldn't find an amount on this slip"); return; }
+  if (!lines || !lines.length || !(r.amount > 0)) {
+    statInc('ocr_fail');
+    if (img && !typed) { if (ui.page !== 'entry') showPage('entry'); entryReceipt = img; renderEntry(); toast(curLang() === 'th' ? '📎 ไม่พบสลิปในรูปนี้ · แนบรูปไว้กับรายการแล้ว' : '📎 No slip found · the photo is attached to this entry'); return; }
+    if (img && typed) { toast(curLang() === 'th' ? 'ไม่พบสลิปในรูปนี้ · ถ้าจะแนบรูปใบเสร็จ กดดินสอเพื่อกรอกเอง' : 'No slip found · to attach a receipt photo, switch to Fill in'); return; }
+    toast(!lines || !lines.length ? "Couldn't read this image" : "Couldn't find an amount on this slip"); return;
+  }
   statInc('ocr_ok'); statUse('slip');
   if (ui.page !== 'entry') showPage('entry');
   const fa = slipResolve(r.from), ta = slipResolve(r.to);
@@ -7200,6 +7208,19 @@ function applySlip(lines, thai) {
   const toMe = !!(r.to && r.to.name && me && SlipParser.samePerson(r.to.name, me));
   if ((fa && ta && fa !== ta) || r.sameName || toMe || r.topup || walletTo) kind = 'transfer';
   else if (ta && !fa) kind = 'income';
+  const dup0 = r.ref && LS.get('slipRefs', []).includes(r.ref);
+  if (typed && kind !== 'transfer') {   // Type it: the slip becomes one more line, with its photo
+    let name = kind === 'income' ? (r.from ? SlipParser.cleanName(r.from.name) : '') : (r.to ? SlipParser.cleanName(r.to.name) : '');
+    if (kind === 'expense' && r.to) { const rk = SlipParser.nameKey(r.to.name); const hit = rk && merchantNames().find(n => { const k = SlipParser.norm(n); return k.length >= 3 && (rk.includes(k) || k.includes(rk)); }); if (hit) name = hit; }
+    name = String(name || '').replace(/[\d.,]+/g, ' ').replace(/\s+/g, ' ').trim() || (curLang() === 'th' ? (kind === 'income' ? 'รับโอน' : 'โอนจ่าย') : (kind === 'income' ? 'Received' : 'Paid'));
+    const dd = r.date && r.date !== todayStr() ? (() => { const d = parseYmd(r.date); return d.getDate() + '/' + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '') + ' '; })() : '';
+    const line = dd + (kind === 'income' ? '+' : '') + name + ' ' + (Math.round(r.amount * 100) / 100);
+    const it = qkParse(line).items.pop();
+    if (img && it) ui.qkRc[qkRcKey(it)] = img;
+    window.LMQKADD(line);
+    toast(dup0 ? 'This slip was already added' : (curLang() === 'th' ? 'อ่านสลิปแล้ว · เพิ่มเป็นบรรทัดใหม่' + (img ? ' พร้อมแนบรูป' : '') : 'Slip read · added as a new line' + (img ? ' with its photo' : '')));
+    return;
+  }
   let note = '';
   ui.slip = { ref: r.ref, from: r.from, to: r.to, merchant: kind === 'expense' && r.to ? r.to.name : '' };
   if (kind === 'transfer') { ui.mode = 'transfer'; ui.from = fa; ui.to = (ta && ta !== fa) ? ta : ''; }
@@ -7217,6 +7238,7 @@ function applySlip(lines, thai) {
   entryFill = String(Math.round(r.amount * 100) / 100); entryNote = note;
   $('#amount').value = entryFill; $('#note').value = note; sizeAmount();
   entryClear++; ui.smart = false;
+  if (img) entryReceipt = img;
   renderEntry();
   const missing = kind === 'transfer' ? (!fa || !ta) : kind === 'income' ? !ta : !fa;
   const dup = r.ref && LS.get('slipRefs', []).includes(r.ref);
@@ -7425,7 +7447,7 @@ window.__chrome = {
     toast('✓ Saved ' + baht(amt) + ' — nice!'); sync(); render();
     return true;
   },
-  slip(lines, thai) { try { applySlip(Array.isArray(lines) ? lines : [], thai); } catch (e) { toast("Couldn't read this slip"); } },
+  slip(lines, thai, img) { try { applySlip(Array.isArray(lines) ? lines : [], thai, /^data:image\//.test(String(img || '')) ? String(img) : ''); } catch (e) { toast("Couldn't read this slip"); } },
   googleResult(token, err) { googleResult(token, err); },
   auth(kind, v) {
     const o = (v && typeof v === 'object') ? v : {};
