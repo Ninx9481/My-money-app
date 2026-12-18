@@ -555,6 +555,8 @@ function addEntry() {
   }
   if (entryReceipt) { t.rc = 1; receiptPut(t.id, entryReceipt); entryReceipt = ''; }
   tx.push(t); ui.sub = '';
+  if (shRecPend && t.type === 'expense' && Math.abs(t.amount - shRecPend.amt) < 0.005) shMetaSet(shRecPend.sid, { rx: 1 });
+  shRecPend = null;
   queue.push({ op: 'add', tx: t });
   saveTx(); saveQueue();
   if (ui.mode !== 'transfer') LS.set('lastAccount', ui.account);
@@ -3736,7 +3738,7 @@ function debtMoves() {
       title: lent ? (th ? 'ให้ ' + who + ' ยืม' : 'Lent to ' + who) : (th ? 'ยืมจาก ' : 'Borrowed from ') + who };
   });
   // paid back: a split the friend already recorded as an expense is that money out already
-  return loans.concat(all.filter(e => e.paid && !e.ox && Number(e.owed) && (e.paidAcct || (e.inbox && !(e.kind === 'split' && e.rec)))).map(e => {
+  return loans.concat(all.filter(e => e.paid && !e.ox && Number(e.owed) && (e.paidAcct || (e.inbox && !(e.kind === 'split' && e.rx)))).map(e => {
     const inn = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.paidDate || e.date;
     return { id: 'dm:' + e.id, debt: e.id, date: d, createdAt: d + 'T23:59', type: inn ? 'income' : 'expense', amount: Math.abs(Number(e.owed)),
       cash: e.paidAcct === CASH_KEY, account: e.paidAcct, what: e.what || e.note || '', sid: e.inbox ? (e.of || e.sid) : '', mk: 'pacct',
@@ -4737,7 +4739,7 @@ function openClaimForm(v) {
   df = newDf('claim'); df.sid = v.sid; df.person = v.person; df.net = v.owed; df.amount = String(Math.abs(v.owed)); df.kind = v.kind;
   // the money goes back through an account, so it shows in Recent and the balance: the loan's own account if they recorded one.
   // A split they already recorded as an expense is the money out already, so it gets none.
-  df.pick = !(v.kind === 'split' && v.rec); df.acct = df.pick ? (v.acct || dfDefaultAcct()) : '';
+  df.pick = !(v.kind === 'split' && v.rx); df.acct = df.pick ? (v.acct || dfDefaultAcct()) : '';
   formSession++; pushChrome();
 }
 const dfPart = () => df && (df.mode === 'claim' || (df.mode === 'pay' && df.items.length === 1));
@@ -6345,7 +6347,7 @@ function shVirtual() {
   return shInbox.map(d => { const m = meta[d.of || d.id] || {};   // a part paid back keeps the account its whole item was recorded on
     return { id: 's:' + d.id, sid: d.id, person: frName(d.from) || d.fname || '?', fuid: d.from, owed: -d.owed, kind: SH_KIND_FLIP[d.kind] || 'split', what: d.what, note: d.what,
       cat: d.cat, date: d.date, paid: d.paid, paidDate: d.pdate, paidAcct: d.paid ? (m.pacct || m.acct || '') : '', createdAt: new Date(d.at).toISOString(), with: [], acct: m.acct || '',
-      inbox: 1, ed: d.ed, rec: !!m.rec, pt: d.pt, of: d.of, cl: d.cl, camt: d.camt, cx: d.cx, ox: d.ox }; });
+      inbox: 1, ed: d.ed, rec: !!m.rec, rx: !!m.rx, pt: d.pt, of: d.of, cl: d.cl, camt: d.camt, cx: d.cx, ox: d.ox }; });
 }
 const debtsAll = () => debtsList().concat(shVirtual());
 // new or changed items count on the bell until Notifications is opened
@@ -6369,10 +6371,13 @@ function shLine(d, th) {
   return (th ? who + ' บันทึกว่าค้างคุณ ' : who + ' owes you ') + a + w;
 }
 // "Record as expense": the Add page filled in with the amount, the note and the category (if this person has it)
+let shRecPend = null;
 function shRecordExpense(v) {
   const cats = settings.expense.map(x => parseItem(x).name), cat = cats.includes(v.cat) ? v.cat : '';
   shMetaSet(v.sid, { rec: 1 });
+  shRecPend = { sid: v.of || v.sid, amt: Math.abs(v.owed) };   // counts as recorded (rx) only once the expense is saved
   fillFromTx({ type: 'expense', amount: Math.abs(v.owed), category: cat || NONE, note: v.what || '', method: 'account', account: ui.account });
+  if (window.WEBUI && WEBUI.add) WEBUI.add();   // the web shows the Add form, not Home
   showPage('entry'); renderEntry();
 }
 async function shRecordMoney(v) {
