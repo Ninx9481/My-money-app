@@ -3726,15 +3726,23 @@ const segItems = pairs => pairs.map(([v, n]) => ({ v, n }));
 /* a debt paid back through an account, shown in Recent and Today next to the entries (read-only: the debt itself moves the balance, so it is not a tx).
    Both sides get one: the one who lent sees money in once they confirm, the friend sees money out from the account they picked when they said they paid. */
 function debtMoves() {
-  const th = curLang() === 'th';
-  return debtsAll().filter(e => e.paid && e.paidAcct && !e.ox && Number(e.owed)).map(e => {
+  const th = curLang() === 'th', all = debtsAll();
+  // the loan itself: money out for the one who lent, money in for the one who borrowed (a part paid back keeps its whole item's account, so only the whole item counts, with what was paid of it)
+  const loans = all.filter(e => e.acct && e.kind !== 'split' && !e.of && Number(e.owed)).map(e => {
+    const lent = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.date;
+    return { id: 'dm:' + e.id + ':l', debt: e.id, date: d, createdAt: e.createdAt || d, type: lent ? 'expense' : 'income', amount: r2(Math.abs(Number(e.owed)) + (Number(e.pt) || 0)),
+      cash: e.acct === CASH_KEY, account: e.acct, what: e.what || e.note || '',
+      title: lent ? (th ? 'ให้ ' + who + ' ยืม' : 'Lent to ' + who) : (th ? 'ยืมจาก ' : 'Borrowed from ') + who };
+  });
+  return loans.concat(all.filter(e => e.paid && e.paidAcct && !e.ox && Number(e.owed)).map(e => {
     const inn = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.paidDate || e.date;
     return { id: 'dm:' + e.id, debt: e.id, date: d, createdAt: d + 'T23:59', type: inn ? 'income' : 'expense', amount: Math.abs(Number(e.owed)),
       cash: e.paidAcct === CASH_KEY, account: e.paidAcct, what: e.what || e.note || '',
       title: inn ? (th ? 'ได้รับคืนจาก ' : 'Paid back by ') + who : (th ? 'คืนเงินให้ ' : 'Paid back to ') + who };
-  });
+  }));
 }
 const isDm = t => String(t && t.id).indexOf('dm:') === 0;
+const dmItem = v => String(v).slice(3).replace(/:l$/, '');
 function dmRow(t) {
   const th = curLang() === 'th';
   return { type: 'row', id: t.id, tap: true, icon: 'sf:person.2.fill@3', title: t.title,
@@ -5271,7 +5279,7 @@ function homeAction(kind, v) {
     if (v === 'h:bal') { ui.sumView = 'balance'; showPage('summary'); }
     else if (v === 'h:sum') { ui.sumView = 'summary'; showPage('summary'); }
     else if (v === 'h:subs') showPage('subs');
-    else if (String(v).indexOf('dm:') === 0) showItemDetail(String(v).slice(3));
+    else if (String(v).indexOf('dm:') === 0) showItemDetail(dmItem(v));
     else if (txById(v)) openTxPage(v);
   } else if (kind === 'button') {
     if (v === 'h:add') showPage('entry');
@@ -5747,7 +5755,7 @@ function screenAction(kind, v) {
     if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
     if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
-    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else if (String(v).indexOf('dm:') === 0) showItemDetail(String(v).slice(3)); else openTxPage(v); }
+    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else if (String(v).indexOf('dm:') === 0) showItemDetail(dmItem(v)); else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
@@ -7712,7 +7720,7 @@ window.__chrome = {
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
     else if (name === 'unlock') unlock();
-    else if (String(name).indexOf('txn:dm:') === 0) showItemDetail(String(name).slice(7));   // a debt paid back opens its item
+    else if (String(name).indexOf('txn:dm:') === 0) showItemDetail(dmItem(String(name).slice(4)));   // a debt paid back opens its item
     else if (String(name).indexOf('txn:') === 0) openTxPage(String(name).slice(4));   // the web Home page opens an entry
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
