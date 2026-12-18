@@ -175,7 +175,7 @@ window.LMDATA = () => {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
-    dm: debtMoves().map(t => Object.assign({}, t, { method: t.cash ? 'cash' : 'account', note: '', icon: 'sf:person.2.fill@3', tint: '' })),   // debts paid back, for the Today list only
+    dm: debtMoves().map(t => Object.assign({}, t, { method: t.cash ? 'cash' : 'account', note: '', account: t.account || dmNoAcct(curLang()), icon: 'sf:person.2.fill@3', tint: '' })),   // debts paid back, for the Today list only
     subs: dueList(), fixedPlan,
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone, missions: missionsData(),
@@ -3728,25 +3728,38 @@ const segItems = pairs => pairs.map(([v, n]) => ({ v, n }));
 function debtMoves() {
   const th = curLang() === 'th', all = debtsAll();
   // the loan itself: money out for the one who lent, money in for the one who borrowed (a part paid back keeps its whole item's account, so only the whole item counts, with what was paid of it)
-  const loans = all.filter(e => e.acct && e.kind !== 'split' && !e.of && Number(e.owed)).map(e => {
+  // an item a friend sent shows even before its account is picked (tapping the row picks one); your own items only with an account
+  const loans = all.filter(e => (e.acct || e.inbox) && e.kind !== 'split' && !e.of && Number(e.owed)).map(e => {
     const lent = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.date;
     return { id: 'dm:' + e.id + ':l', debt: e.id, date: d, createdAt: e.createdAt || d, type: lent ? 'expense' : 'income', amount: r2(Math.abs(Number(e.owed)) + (Number(e.pt) || 0)),
-      cash: e.acct === CASH_KEY, account: e.acct, what: e.what || e.note || '',
+      cash: e.acct === CASH_KEY, account: e.acct, what: e.what || e.note || '', sid: e.inbox ? (e.of || e.sid) : '', mk: 'acct',
       title: lent ? (th ? 'ให้ ' + who + ' ยืม' : 'Lent to ' + who) : (th ? 'ยืมจาก ' : 'Borrowed from ') + who };
   });
-  return loans.concat(all.filter(e => e.paid && e.paidAcct && !e.ox && Number(e.owed)).map(e => {
+  // paid back: a split the friend already recorded as an expense is that money out already
+  return loans.concat(all.filter(e => e.paid && !e.ox && Number(e.owed) && (e.paidAcct || (e.inbox && !(e.kind === 'split' && e.rec)))).map(e => {
     const inn = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.paidDate || e.date;
     return { id: 'dm:' + e.id, debt: e.id, date: d, createdAt: d + 'T23:59', type: inn ? 'income' : 'expense', amount: Math.abs(Number(e.owed)),
-      cash: e.paidAcct === CASH_KEY, account: e.paidAcct, what: e.what || e.note || '',
+      cash: e.paidAcct === CASH_KEY, account: e.paidAcct, what: e.what || e.note || '', sid: e.inbox ? (e.of || e.sid) : '', mk: 'pacct',
       title: inn ? (th ? 'ได้รับคืนจาก ' : 'Paid back by ') + who : (th ? 'คืนเงินให้ ' : 'Paid back to ') + who };
   }));
 }
 const isDm = t => String(t && t.id).indexOf('dm:') === 0;
 const dmItem = v => String(v).slice(3).replace(/:l$/, '');
+const dmNoAcct = lang => lang === 'th' ? 'ยังไม่เลือกบัญชี · แตะเพื่อเลือก' : 'No account yet · tap to pick';
+// tapping a row: one with no account yet (an item a friend sent) asks which account the money went through; the rest open the debt item
+async function dmTap(v) {
+  const t = debtMoves().find(x => x.id === String(v)); if (!t) return;
+  if (t.account || !t.sid) { showItemDetail(dmItem(t.id)); return; }
+  const th = curLang() === 'th', names = accountNames(), inn = t.type === 'income';
+  const opts = names.slice(0, 6).map(n => ({ id: 'a:' + n, title: T(tn(n)) })).concat([{ id: 'a:' + CASH_KEY, title: th ? 'เงินสด' : 'Cash' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
+  const r = await askAlert(inn ? (th ? 'เงินเข้าบัญชีไหน' : 'Money in to') : (th ? 'เงินออกจากบัญชีไหน' : 'Money out from'), t.title + ' · ' + baht(t.amount), opts);
+  if (!r || r === 'x') return;
+  shMetaSet(t.sid, t.mk === 'acct' ? { acct: r.slice(2), rec: 1 } : { pacct: r.slice(2) }); render(); toast(th ? '✓ บันทึกแล้ว' : '✓ Recorded');
+}
 function dmRow(t) {
   const th = curLang() === 'th';
   return { type: 'row', id: t.id, tap: true, icon: 'sf:person.2.fill@3', title: t.title,
-    sub: [th ? 'หนี้' : 'Debt', t.what, t.cash ? 'Cash' : (tn(acctLabel(t.account)) || 'Account')].filter(Boolean).join(' · '),
+    sub: [th ? 'หนี้' : 'Debt', t.what, t.cash ? 'Cash' : t.account ? (tn(acctLabel(t.account)) || 'Account') : dmNoAcct(curLang())].filter(Boolean).join(' · '),
     value: (t.type === 'income' ? '+' : '−') + baht(t.amount), vk: t.type };
 }
 function txRow(t, mp) {
@@ -5279,7 +5292,7 @@ function homeAction(kind, v) {
     if (v === 'h:bal') { ui.sumView = 'balance'; showPage('summary'); }
     else if (v === 'h:sum') { ui.sumView = 'summary'; showPage('summary'); }
     else if (v === 'h:subs') showPage('subs');
-    else if (String(v).indexOf('dm:') === 0) showItemDetail(dmItem(v));
+    else if (String(v).indexOf('dm:') === 0) dmTap(v);
     else if (txById(v)) openTxPage(v);
   } else if (kind === 'button') {
     if (v === 'h:add') showPage('entry');
@@ -5755,7 +5768,7 @@ function screenAction(kind, v) {
     if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
     if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
-    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else if (String(v).indexOf('dm:') === 0) showItemDetail(dmItem(v)); else openTxPage(v); }
+    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else if (String(v).indexOf('dm:') === 0) dmTap(v); else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
@@ -7720,7 +7733,7 @@ window.__chrome = {
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
     else if (name === 'unlock') unlock();
-    else if (String(name).indexOf('txn:dm:') === 0) showItemDetail(dmItem(String(name).slice(4)));   // a debt paid back opens its item
+    else if (String(name).indexOf('txn:dm:') === 0) dmTap(String(name).slice(4));   // a debt row opens its item (or asks for its account)
     else if (String(name).indexOf('txn:') === 0) openTxPage(String(name).slice(4));   // the web Home page opens an entry
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
