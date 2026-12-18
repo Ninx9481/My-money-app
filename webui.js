@@ -1713,13 +1713,13 @@
   function openPayPicker(e) {
     const opts = [{ n: L('Cash'), on: e.method === 'cash', go: () => send('entry', 'method', 'cash') }];
     const accs = e.allAccounts || [], cur = e.account || accs[0], subs = e.subAccts || {};
-    // an account with sub-accounts opens in place: its main part, then each sub-account
+    // an account with sub-accounts opens in the same box (its size stays): a row back, its main part, then each sub-account
     const isSub = a => Object.keys(subs).some(p => subs[p].includes(a)), grpOf = a => Object.keys(subs).find(p => p === a || subs[p].includes(a)) || '';
     let open = e.method === 'account' ? grpOf(cur) : '';
     const pick = a => () => { send('entry', 'method', 'account'); send('entry', 'account', a); };
     accs.filter(a => !isSub(a)).forEach(a => {
       if (!subs[a]) { opts.push({ n: a, logo: (e.accLogos || {})[a], on: e.method === 'account' && cur === a, go: pick(a) }); return; }
-      opts.push({ n: a, logo: (e.accLogos || {})[a], grp: a, sub: subs[a].length + ' ' + L('sub-accounts'), more: true, go: () => { open = open === a ? '' : a; draw(); } });
+      opts.push({ n: a, logo: (e.accLogos || {})[a], grp: a, sub: subs[a].length + ' ' + L('sub-accounts'), more: true, go: () => { open = a; draw(); } });
       [a].concat(subs[a]).forEach(x => opts.push({ n: x === a ? L('Main') : x.slice(a.length + 3), logo: (e.accLogos || {})[x], in: a, on: e.method === 'account' && cur === x, go: pick(x) }));
     });
     if (e.cardOn) (e.cards || []).forEach(c => opts.push({ n: c, sub: L('Credit card'), on: e.method === 'card' && e.card === c, go: () => { send('entry', 'method', 'card'); send('entry', 'card', c); } }));
@@ -1729,13 +1729,16 @@
       h('h3', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }),
       h('div', { class: 'opts' }),
       h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
-    const draw = () => { const list = box.querySelector('.opts'); list.textContent = '';
-      opts.filter(o => !o.in || o.in === open).forEach(o => list.appendChild(h('button', { class: 'opt' + (o.on ? ' on' : '') + (o.in ? ' sub' : ''), onclick: () => { if (o.more) { o.go(); return; } close(); o.go(); } },
+    const draw = () => { const list = box.querySelector('.opts'); list.textContent = ''; list.scrollTop = 0;
+      if (open) list.appendChild(h('button', { class: 'opt back', onclick: () => { open = ''; draw(); } }, h('span', { class: 'chev', html: '&#8249;' }), h('span', { class: 'pm' }, h('b', { text: open }))));
+      opts.filter(o => open ? o.in === open : !o.in).forEach(o => list.appendChild(h('button', { class: 'opt' + (o.on ? ' on' : ''), onclick: () => { if (o.more) { o.go(); return; } close(); o.go(); } },
         bankAv('pi', o.n, o.logo, pastel(o.n)), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null),
-        o.on ? svg('check', false, 18) : o.more ? h('span', { class: 'chev' + (open === o.grp ? ' up' : ''), html: '&#8250;' }) : null))); };
-    draw();
+        o.on ? svg('check', false, 18) : o.more ? h('span', { class: 'chev', html: '&#8250;' }) : null))); };
+    const start = open; open = ''; draw();
     alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
     alertEl.appendChild(box); alertEl.hidden = false;
+    { const l = box.querySelector('.opts'); l.style.height = l.offsetHeight + 'px'; }   // the box keeps the size of the account list
+    if (start) { open = start; draw(); }
     const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
   }
   const CUR_N = { THB: ['Thai baht', 'บาท'], JPY: ['Japanese yen', 'เยน ญี่ปุ่น'], USD: ['US dollar', 'ดอลลาร์สหรัฐ'], EUR: ['Euro', 'ยูโร'], GBP: ['British pound', 'ปอนด์ อังกฤษ'],
