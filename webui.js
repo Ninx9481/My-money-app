@@ -28,7 +28,7 @@
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
     'Pick a day to see its entries.': 'แตะวันที่เพื่อดูรายการของวันนั้น', 'This day hasn’t come yet.': 'ยังไม่ถึงวันนี้', 'No spending this day. Nice!': 'วันนี้ไม่ได้ใช้เงินเลย เก่งมาก!', 'Pick a day': 'เลือกวัน', 'Filters': 'ตัวกรอง', 'Clear filters': 'ล้างตัวกรอง', 'Search note, category, amount, #tag': 'ค้นหาโน้ต หมวด ยอดเงิน #แท็ก', 'Calendar': 'ปฏิทิน', 'Spent that day': 'ใช้ไป', 'Fixed costs': 'ค่าใช้จ่ายคงที่', 'Bills & fixed costs': 'บิล/ค่าคงที่', 'Weekday': 'วันธรรมดา', 'Weekend': 'วันหยุด', 'Spent that month': 'ใช้ไปเดือนนั้น', 'Spent this month': 'ใช้ไปเดือนนี้',
-    'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
+    'Nothing due soon': 'ยังไม่มีบิลใกล้ถึง', 'Receive': 'รับเงิน', 'Split bill': 'หารบิล', 'Paid from': 'จ่ายจาก', 'sub-accounts': 'บัญชีย่อย', 'Main': 'บัญชีหลัก', 'Received in': 'เข้าบัญชี', 'Date': 'วันที่',
     'This week': 'สัปดาห์นี้', 'Nothing yet today. Tap Add to start.': 'วันนี้ยังไม่มีรายการ แตะ เพิ่ม เพื่อเริ่ม',
     'Add a note, shop or receipt': 'เพิ่มโน้ต ร้านค้า หรือใบเสร็จ', 'Add a note': 'เพิ่มโน้ต', 'Credit card': 'บัตรเครดิต',
     'Type it': 'พิมพ์จด', 'Sorted by the app': 'แอพจัดหมวดให้', 'Slip or receipt': 'สลิปหรือใบเสร็จ', 'Read on this phone. The photo is attached to the entry.': 'อ่านในเครื่องนี้ รูปจะแนบไว้กับรายการ', 'Fill in': 'กรอกเอง', 'Type what you paid, e.g.': 'พิมพ์สิ่งที่จ่าย เช่น', 'Add an amount after': 'ใส่จำนวนเงินต่อท้าย',
@@ -289,7 +289,7 @@
   /* ---------- page transitions: push slides in from the right, pop slides back; tabs just fade ---------- */
   const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const wide = () => !!(window.matchMedia && matchMedia('(min-width: 900px)').matches);
-  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ recent: 1, friends: 1, notifs: 1, fadd: 2, friend: 2, fpay: 3, group: 1, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
+  const depthOf = p => { p = String(p || ''); if (p === 'settings') return 2; if (p === 'settings:taxinc') return 4; if (p.indexOf('settings') === 0) return 3; return ({ acct: 1, recent: 1, friends: 1, notifs: 1, fadd: 2, friend: 2, fpay: 3, group: 1, person: 1, profile: 1, goal: 1, txn: 2 })[p] || 0; };
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   let skipNext = false;
   // copy what is on screen now, so it can slide away while the new page is drawn underneath
@@ -1712,18 +1712,33 @@
   /* "Paid from" picker on the Add page: cash, every account and (for spending) every credit card in one list */
   function openPayPicker(e) {
     const opts = [{ n: L('Cash'), on: e.method === 'cash', go: () => send('entry', 'method', 'cash') }];
-    const accs = e.allAccounts || [], cur = e.account || accs[0];
-    accs.forEach(a => opts.push({ n: a, logo: (e.accLogos || {})[a], on: e.method === 'account' && cur === a, go: () => { send('entry', 'method', 'account'); send('entry', 'account', a); } }));
+    const accs = e.allAccounts || [], cur = e.account || accs[0], subs = e.subAccts || {};
+    // an account with sub-accounts opens in the same box (its size stays): a row back, its main part, then each sub-account
+    const isSub = a => Object.keys(subs).some(p => subs[p].includes(a)), grpOf = a => Object.keys(subs).find(p => p === a || subs[p].includes(a)) || '';
+    let open = e.method === 'account' ? grpOf(cur) : '';
+    const pick = a => () => { send('entry', 'method', 'account'); send('entry', 'account', a); };
+    accs.filter(a => !isSub(a)).forEach(a => {
+      if (!subs[a]) { opts.push({ n: a, logo: (e.accLogos || {})[a], on: e.method === 'account' && cur === a, go: pick(a) }); return; }
+      opts.push({ n: a, logo: (e.accLogos || {})[a], grp: a, sub: subs[a].length + ' ' + L('sub-accounts'), more: true, go: () => { open = a; draw(); } });
+      [a].concat(subs[a]).forEach(x => opts.push({ n: x === a ? L('Main') : x.slice(a.length + 3), logo: (e.accLogos || {})[x], in: a, on: e.method === 'account' && cur === x, go: pick(x) }));
+    });
     if (e.cardOn) (e.cards || []).forEach(c => opts.push({ n: c, sub: L('Credit card'), on: e.method === 'card' && e.card === c, go: () => { send('entry', 'method', 'card'); send('entry', 'card', c); } }));
     const close = () => { alertEl.hidden = true; alertEl.textContent = ''; alertEl.onclick = null; };
     alertEl.textContent = '';
     const box = h('div', { class: 'w-alert w-picker', role: 'dialog', 'aria-label': L(e.mode === 'income' ? 'Received in' : 'Paid from') },
       h('h3', { text: L(e.mode === 'income' ? 'Received in' : 'Paid from') }),
-      h('div', { class: 'opts' }, ...opts.map(o => h('button', { class: 'opt' + (o.on ? ' on' : ''), onclick: () => { close(); o.go(); } },
-        bankAv('pi', o.n, o.logo, pastel(o.n)), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null), o.on ? svg('check', false, 18) : null))),
+      h('div', { class: 'opts' }),
       h('button', { class: 'cancel', text: L('Cancel'), onclick: close }));
+    const draw = () => { const list = box.querySelector('.opts'); list.textContent = ''; list.scrollTop = 0;
+      if (open) list.appendChild(h('button', { class: 'opt back', onclick: () => { open = ''; draw(); } }, h('span', { class: 'chev', html: '&#8249;' }), h('span', { class: 'pm' }, h('b', { text: open }))));
+      opts.filter(o => open ? o.in === open : !o.in).forEach(o => list.appendChild(h('button', { class: 'opt' + (o.on ? ' on' : ''), onclick: () => { if (o.more) { o.go(); return; } close(); o.go(); } },
+        bankAv('pi', o.n, o.logo, pastel(o.n)), h('span', { class: 'pm' }, h('b', { text: o.n }), o.sub ? h('small', { text: o.sub }) : null),
+        o.on ? svg('check', false, 18) : o.more ? h('span', { class: 'chev', html: '&#8250;' }) : null))); };
+    const start = open; open = ''; draw();
     alertEl.onclick = ev => { if (ev.target === alertEl) close(); };
     alertEl.appendChild(box); alertEl.hidden = false;
+    { const l = box.querySelector('.opts'); l.style.height = l.offsetHeight + 'px'; }   // the box keeps the size of the account list
+    if (start) { open = start; draw(); }
     const f = box.querySelector('.opt.on') || box.querySelector('.opt'); if (f) f.focus();
   }
   const CUR_N = { THB: ['Thai baht', 'บาท'], JPY: ['Japanese yen', 'เยน ญี่ปุ่น'], USD: ['US dollar', 'ดอลลาร์สหรัฐ'], EUR: ['Euro', 'ยูโร'], GBP: ['British pound', 'ปอนด์ อังกฤษ'],
@@ -2294,7 +2309,7 @@
       }
       const bare = sec.bare || (rows.length > 0 && rows.every(r => r.type === 'nav' || (r.type === 'seg' && r.plain) || r.type === 'button'));
       const pg = model.page;
-      const isAcc = isBal && si === heroIdx + 1 + sparkOn && rows.length && !edit && !asList;
+      const isAcc = ((isBal && si === heroIdx + 1 + sparkOn) || sec.tiles) && rows.length && !edit && !asList;
       const isPeople = pg === 'debts' && !edit && rows.length && rows.every(r => String(r.id || '').indexOf('p:') === 0 && r.vk !== 'expense');
       const isNw = isBal && sec.kind === 'nw' && rows.some(r => r.type === 'row') && !edit;
       const isAssets = isBal && sec.kind === 'assets' && rows.length && rows.every(r => String(r.id || '').indexOf('as:') === 0) && !edit && !asList;

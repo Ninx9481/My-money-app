@@ -2415,3 +2415,9 @@ body[data-page="fadd"] #webui .w-photo img, body[data-page="friend"] #webui .w-p
 /* the version at the foot of Home: small and faint */
 #webui .w-ver { margin: 22px 0 4px; text-align: center; font-size: 11px; color: var(--muted); opacity: .6; letter-spacing: .2px; }
 #webui .w-ver:empty { display: none; }
+
+/* the Paid from picker: an account's sub-accounts open in the same box, with a row back */
+#webui .w-picker .opt .chev { margin-left: auto; font-size: 24px; line-height: 1; color: var(--muted); }
+#webui .w-picker .opt.back { min-height: 40px; color: var(--muted); }
+#webui .w-picker .opt.back .chev { margin: 0 4px 0 2px; }
+#webui .w-picker .opt.back b { font-weight: 600; color: var(--text); }
