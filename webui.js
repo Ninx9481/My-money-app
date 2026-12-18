@@ -1489,6 +1489,16 @@
   /* ---------- Home (web only): a dashboard drawn from window.LMDATA (app.js) ---------- */
   let homeOn = true, backHome = false, lastModel = null, curHome = false, spPage = 0;
   let calOpen = false, calYM = '', calSel = '';      // the week strip opened into a month calendar: which month, which day is picked
+  // the app's version at the foot of Home: the cache the service worker keeps (money-app-v240) names the version running now
+  let appVer = '';
+  function verEl() {
+    const el = h('div', { class: 'w-ver', text: appVer ? 'Lemoney ' + appVer : '' });
+    if (!appVer && window.caches) caches.keys().then(ks => {
+      const v = ks.map(k => (/^money-app-(v\d+)$/.exec(k) || [])[1]).filter(Boolean).sort((a, b) => b.slice(1) - a.slice(1))[0];
+      if (v) { appVer = v; el.textContent = 'Lemoney ' + v; }
+    }).catch(() => {});
+    return el;
+  }
   function goTab(page) { homeOn = false; backHome = false; act(page); if (lastModel && lastModel.page === page) apply(lastModel); }
   function showHome() { homeOn = true; backHome = false; if (lastModel && lastModel.page !== 'entry') act('entry'); else if (lastModel) apply(lastModel); }
   const MOOD = { good: ['#7ED9A6', 'M10 19 Q15 23 20 19'], ok: ['#FF8A4C', 'M11 20 H19'], over: ['#F6A6C8', 'M10 21 Q15 17 20 21'] };
@@ -1677,7 +1687,7 @@
 
     main.appendChild(h('div', { class: 'w-home' }, g, strip,
       h('div', { class: 'w-hgrid' }, balCard, h('div', { class: 'col' }, budCard, dueCard)), quick, misCard(D.missions),
-      h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl));
+      h('div', { class: 'w-sec-h' }, h('span', { text: L('Today') }), h('button', { class: 'act', text: L('See all'), onclick: () => act('recent') })), listEl, verEl()));
     if (calOpen) calPage();
 
     // the calendar as its own page over Home (back closes it; the phone's back gesture too)
