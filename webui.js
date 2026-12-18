@@ -1657,7 +1657,7 @@
 
     // a day's entries (today on Home, the picked day on the calendar page)
     const dayList = (listDay, max) => {
-    const todays = D.tx.filter(t => t.date === listDay).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const todays = D.tx.concat(D.dm || []).filter(t => t.date === listDay).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     let listEl;
     if (todays.length) {
       listEl = h('div', { class: 'w-hlist' });

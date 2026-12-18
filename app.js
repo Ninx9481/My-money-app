@@ -175,6 +175,7 @@ window.LMDATA = () => {
     bal: balances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
+    dm: debtMoves().map(t => Object.assign({}, t, { method: t.cash ? 'cash' : 'account', note: '', icon: 'sf:person.2.fill@3', tint: '' })),   // debts paid back, for the Today list only
     subs: dueList(), fixedPlan,
     people: peopleStat().map(p => ({ name: p.name, bal: p.bal })),
     tourDone: !!settings.tourDone, setupDone: !!settings.setupDone, missions: missionsData(),
@@ -774,11 +775,13 @@ function balances() {
     const r = side(t.method === 'cash', t.account);
     if (t.type === 'income') r.inc += t.amount; else r.exp += t.amount;
   });
-  debtsList().concat(shVirtual().filter(v => v.acct)).forEach(e => {   // money lent / borrowed / paid back moves an account too (and a friend's loan once recorded here)
+  debtsList().concat(shVirtual().filter(v => v.acct || v.paidAcct)).forEach(e => {   // money lent / borrowed / paid back moves an account too (and a friend's loan once recorded here)
     const o = Number(e.owed) || 0; if (!o) return;
-    const nm = tn(e.acct) || 'Account';
-    const r = e.acct === CASH_KEY ? row(CASH_KEY, 'Cash', true) : row(nm, nm, false);
-    if (o > 0) r.exp += o; else r.inc += -o;
+    if (e.acct) {   // the money that went out (lent) or came in (borrowed) when the item was made; a friend's item can have only the pay-back side
+      const nm = tn(e.acct) || 'Account';
+      const r = e.acct === CASH_KEY ? row(CASH_KEY, 'Cash', true) : row(nm, nm, false);
+      if (o > 0) r.exp += o; else r.inc += -o;
+    }
     if (e.paid && e.paidAcct) {   // settled: the money moved the other way on the account it was paid through
       const pn = tn(e.paidAcct) || 'Account';
       const pr = e.paidAcct === CASH_KEY ? row(CASH_KEY, 'Cash', true) : row(pn, pn, false);
@@ -3720,7 +3723,26 @@ const refreshScreen = () => { screenNonce++; pushChrome(); };   // forces the na
 const numOnly = v => String(v).replace(/[^\d.,]/g, '');
 const segItems = pairs => pairs.map(([v, n]) => ({ v, n }));
 
+/* a debt paid back through an account, shown in Recent and Today next to the entries (read-only: the debt itself moves the balance, so it is not a tx).
+   Both sides get one: the one who lent sees money in once they confirm, the friend sees money out from the account they picked when they said they paid. */
+function debtMoves() {
+  const th = curLang() === 'th';
+  return debtsAll().filter(e => e.paid && e.paidAcct && !e.ox && Number(e.owed)).map(e => {
+    const inn = e.owed > 0, who = (e.fuid && frName(e.fuid)) || e.person || '?', d = e.paidDate || e.date;
+    return { id: 'dm:' + e.id, debt: e.id, date: d, createdAt: d + 'T23:59', type: inn ? 'income' : 'expense', amount: Math.abs(Number(e.owed)),
+      cash: e.paidAcct === CASH_KEY, account: e.paidAcct, what: e.what || e.note || '',
+      title: inn ? (th ? 'ได้รับคืนจาก ' : 'Paid back by ') + who : (th ? 'คืนเงินให้ ' : 'Paid back to ') + who };
+  });
+}
+const isDm = t => String(t && t.id).indexOf('dm:') === 0;
+function dmRow(t) {
+  const th = curLang() === 'th';
+  return { type: 'row', id: t.id, tap: true, icon: 'sf:person.2.fill@3', title: t.title,
+    sub: [th ? 'หนี้' : 'Debt', t.what, t.cash ? 'Cash' : (tn(acctLabel(t.account)) || 'Account')].filter(Boolean).join(' · '),
+    value: (t.type === 'income' ? '+' : '−') + baht(t.amount), vk: t.type };
+}
 function txRow(t, mp) {
+  if (isDm(t)) return dmRow(t);
   const info = itemInfo(t, mp);
   const end = (cash, name) => cash ? 'Cash' : (tn(acctLabel(name)) || 'Account');
   const way = t.type === 'transfer' ? end(t.method === 'cash', t.account) + ' → ' + end(t.sub === TO_CASH, t.sub) : end(t.method === 'cash', t.account);
@@ -3738,7 +3760,7 @@ function daySections(list, all) {
     g.items.push(t);
   });
   return groups.map(g => {
-    const dayExp = sum(all.filter(x => x.date === g.date && x.type === 'expense'));
+    const dayExp = sum(all.filter(x => x.date === g.date && x.type === 'expense' && !isDm(x)));
     return { header: { title: dateLabel(g.date), trailing: dayExp ? 'Spent ' + baht(dayExp) : '' }, rows: g.items.map(t => txRow(t, mp)) };
   });
 }
@@ -4692,7 +4714,9 @@ function openPayForm(ids, pre) {
 // the friend's side of an item: "I paid" (or "I got the money"), all or part of it, for the one who added it to confirm
 function openClaimForm(v) {
   df = newDf('claim'); df.sid = v.sid; df.person = v.person; df.net = v.owed; df.amount = String(Math.abs(v.owed)); df.kind = v.kind;
-  df.acct = v.acct || '';   // a loan they recorded on an account: the money goes back through one too
+  // the money goes back through an account, so it shows in Recent and the balance: the loan's own account if they recorded one.
+  // A split they already recorded as an expense is the money out already, so it gets none.
+  df.pick = !(v.kind === 'split' && v.rec); df.acct = df.pick ? (v.acct || dfDefaultAcct()) : '';
   formSession++; pushChrome();
 }
 const dfPart = () => df && (df.mode === 'claim' || (df.mode === 'pay' && df.items.length === 1));
@@ -4761,7 +4785,7 @@ function debtForm() {
     secs.push({ header: { title: out ? (th ? 'ยอดที่จ่าย' : 'Amount paid') : (th ? 'ยอดที่ได้รับ' : 'Amount received') },
       footer: a > Math.abs(df.net) + 0.001 ? (th ? 'มากกว่ายอดที่ค้าง' : 'More than what is owed.') : a > 0 && left > 0 ? (th ? 'บางส่วน: ยังค้างอีก ' + baht(left) : 'Part: ' + baht(left) + ' still owed.') : '',
       rows: [{ type: 'field', id: 'pamt', big: true, kbd: 'decimal', value: df.amount, placeholder: '0.00' }] });
-    if (df.kind !== 'split' && df.acct) {
+    if (df.pick) {
       const names = accountNames(), items = names.map(n => ({ v: n, n })).concat([{ v: CASH_KEY, n: 'Cash' }]);
       secs.push({ header: { title: out ? 'Money out from' : 'Money in to' }, rows: [{ type: 'chips', id: 'dacc', sel: df.acct, items: chipItems(items) }] });
     }
@@ -5220,7 +5244,7 @@ function homeModel(colors) {
   const nx = dueList().filter(x => !x.card)[0], nd = nx ? nx.days : 0;
   const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
   const mp = maps();
-  const todays = tx.filter(t => t.date === today).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const todays = tx.filter(t => t.date === today).concat(debtMoves().filter(t => t.date === today)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   return { page: 'home', colors, sections: [
     { rows: [{ type: 'greet', title: hi + (first ? ' ' + first : '') + '!' }] },
     { rows: [{ type: 'week', label: th ? 'สัปดาห์นี้' : 'This week', days: days.map(x => ({ wd: x.wd, v: x.v, mood: x.mood, today: x.today, fut: x.fut })) }] },
@@ -5247,6 +5271,7 @@ function homeAction(kind, v) {
     if (v === 'h:bal') { ui.sumView = 'balance'; showPage('summary'); }
     else if (v === 'h:sum') { ui.sumView = 'summary'; showPage('summary'); }
     else if (v === 'h:subs') showPage('subs');
+    else if (String(v).indexOf('dm:') === 0) showItemDetail(String(v).slice(3));
     else if (txById(v)) openTxPage(v);
   } else if (kind === 'button') {
     if (v === 'h:add') showPage('entry');
@@ -5506,10 +5531,11 @@ function screenModel() {
     let sorted = sortTx(tx);
     if (q) sorted = sorted.filter(t => searchText(t, mp).includes(q));
     if (fon) sorted = sorted.filter(passFilters);
+    else sorted = sortTx(sorted.concat(debtMoves().filter(t => !q || (t.title + ' ' + t.what).toLowerCase().includes(q))));
     const shown = sorted.slice(0, ui.recentN);
     let secs = [];
     if (narrowed && sorted.length) {      // what the search found: totals and where the spending went
-      const exp = sorted.filter(t => t.type === 'expense'), inc = sorted.filter(t => t.type === 'income');
+      const exp = sorted.filter(t => t.type === 'expense' && !isDm(t)), inc = sorted.filter(t => t.type === 'income' && !isDm(t));
       const rows = [];
       if (exp.length) rows.push({ type: 'row', title: 'Spent', sub: exp.length + (exp.length === 1 ? ' entry' : ' entries'), value: baht(sum(exp)), vk: 'neg' });
       if (inc.length) rows.push({ type: 'row', title: 'Income', sub: inc.length + (inc.length === 1 ? ' entry' : ' entries'), value: baht(sum(inc)), vk: 'income' });
@@ -5721,7 +5747,7 @@ function screenAction(kind, v) {
     if (ui.page === 'summary' && /^ym:\d{4}-\d{2}$/.test(String(v))) { const [y, m] = String(v).slice(3).split('-').map(Number); ui.range = 'month'; ui.anchor = new Date(y, m - 1, 1); ui.budEdit = false; renderSummary(); pushChrome(); return; }
     if (ui.page === 'summary' && String(v).startsWith('tag:')) { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { tag: String(v).slice(4) }); ui.recentN = 50; showPage('recent'); return; }
     if (ui.page === 'subs') { if (String(v).startsWith('c:')) showCardDetail(String(v).slice(2)); else showSubDetail(v); }
-    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else openTxPage(v); }
+    else if (ui.page === 'recent') { if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } else if (String(v).indexOf('dm:') === 0) showItemDetail(String(v).slice(3)); else openTxPage(v); }
     else if (ui.page === 'summary' && ui.sumView === 'goals') { if (String(v).indexOf('g:') === 0) openGoalPage(String(v).slice(2)); }
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
@@ -6297,7 +6323,7 @@ function shVirtual() {
   const meta = shMeta();
   return shInbox.map(d => { const m = meta[d.of || d.id] || {};   // a part paid back keeps the account its whole item was recorded on
     return { id: 's:' + d.id, sid: d.id, person: frName(d.from) || d.fname || '?', fuid: d.from, owed: -d.owed, kind: SH_KIND_FLIP[d.kind] || 'split', what: d.what, note: d.what,
-      cat: d.cat, date: d.date, paid: d.paid, paidDate: d.pdate, paidAcct: d.paid && m.acct ? (m.pacct || m.acct) : '', createdAt: new Date(d.at).toISOString(), with: [], acct: m.acct || '',
+      cat: d.cat, date: d.date, paid: d.paid, paidDate: d.pdate, paidAcct: d.paid ? (m.pacct || m.acct || '') : '', createdAt: new Date(d.at).toISOString(), with: [], acct: m.acct || '',
       inbox: 1, ed: d.ed, rec: !!m.rec, pt: d.pt, of: d.of, cl: d.cl, camt: d.camt, cx: d.cx, ox: d.ox }; });
 }
 const debtsAll = () => debtsList().concat(shVirtual());
@@ -7686,6 +7712,7 @@ window.__chrome = {
     else if (name === 'goal-delete') { if (ui.page === 'goal') deleteGoal(ui.goal); }
     else if (name === 'sync') $('#syncBtn').click();
     else if (name === 'unlock') unlock();
+    else if (String(name).indexOf('txn:dm:') === 0) showItemDetail(String(name).slice(7));   // a debt paid back opens its item
     else if (String(name).indexOf('txn:') === 0) openTxPage(String(name).slice(4));   // the web Home page opens an entry
     else if (TITLES[name] && name !== 'recent') showPage(name);
   },
