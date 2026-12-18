@@ -6198,7 +6198,7 @@ async function fpayDone() {
     const r = await askAlert(th ? 'แจ้ง ' + who + ' ว่าจ่ายแล้ว?' : 'Tell ' + who + ' you paid?', (th ? sent.length + ' รายการ · ' : sent.length + (sent.length === 1 ? ' item · ' : ' items · ')) + baht(tot),
       [{ id: 'ok', title: th ? 'แจ้ง' : 'Tell them', style: 'default' }, { id: 'x', title: th ? 'ยกเลิก' : 'Cancel', style: 'cancel' }]);
     if (r !== 'ok') return;
-    for (const v of sent) await shClaim({ sid: v.sid, person: v.person, amount: String(Math.abs(v.owed)), date: todayStr(), acct: v.acct || '' }, true);
+    for (const v of sent) await shClaim({ sid: v.sid, person: v.person, amount: String(Math.abs(v.owed)), date: todayStr(), acct: v.acct || (v.kind === 'split' && v.rx ? '' : dfDefaultAcct()) }, true);
     render(); toast(th ? '✓ แจ้ง ' + who + ' แล้ว รอยืนยัน' : '✓ Sent. Waiting for ' + who + ' to confirm');
   }
   if (mine.length) openPayForm(mine.map(e => e.id));
@@ -6541,7 +6541,11 @@ async function shConfirmClaim(id) {
     baht(a) + (a < Math.abs(e.owed) ? (th ? ' จากที่ค้าง ' : ' of ') + baht(Math.abs(e.owed)) : '') + ' · ' + itemTitle(e) + (r.cdate ? '\n' + F_FULL.format(parseYmd(r.cdate)) : ''),
     [{ id: 'ok', title: out ? (th ? 'ได้รับแล้ว' : 'Got it') : (th ? 'ใช่ จ่ายแล้ว' : 'Yes, paid'), style: 'default' },
      { id: 'no', title: out ? (th ? 'ยังไม่ได้รับ' : 'Not received') : (th ? 'ยังไม่ได้จ่าย' : 'Not paid yet'), style: 'destructive' }, { id: 'x', title: th ? 'ไว้ก่อน' : 'Later', style: 'cancel' }]);
-  if (q === 'ok') openPayForm([id], { amount: a, date: r.cdate });
+  if (q === 'ok') {   // recorded at once: into (or out of) the account the item was made on, else the usual one
+    const acct = e.acct || dfDefaultAcct();
+    settleItems([{ id, amt: a, acct, date: r.cdate || todayStr() }]); render(); sync();
+    toast((th ? '✓ บันทึกแล้ว · ' + (out ? 'เงินเข้า ' : 'เงินออกจาก ') : '✓ Recorded · ' + (out ? 'money in to ' : 'money out of ')) + (acct === CASH_KEY ? (th ? 'เงินสด' : 'Cash') : tn(acct)));
+  }
   else if (q === 'no') {
     try { await fsRest('PATCH', 'shared/' + id + shMask(['cl']), { fields: fsFields({ cl: 'r' }) }); }
     catch (err) { toast(th ? 'ไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Couldn’t do that. Try again.'); return; }
