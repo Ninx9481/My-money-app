@@ -172,7 +172,7 @@ window.LMDATA = () => {
     : xp([t]).reduce((s, p) => s + ((p.travel ? groupOf(TRAVEL) : groupOf(tn(p.category))) === 'fixed' ? (Number(p.amount) || 0) : 0), 0);
   const fixedPlan = subsList().filter(x => !isInc(x)).reduce((s, x) => s + (Number(isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)) || 0), 0);
   return {
-    bal: balances().map(r => ({ name: r.name, bal: r.bal })),
+    bal: topBalances().map(r => ({ name: r.name, bal: r.bal })),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
     dm: debtMoves().map(t => Object.assign({}, t, { method: t.cash ? 'cash' : 'account', note: '', account: t.account || dmNoAcct(curLang()), icon: 'sf:person.2.fill@3', tint: '' })),   // debts paid back, for the Today list only
@@ -375,7 +375,16 @@ const sortTx = arr => arr.slice().sort((a, b) => (b.date.localeCompare(a.date)) 
 
 /* ================= entry page ================= */
 function listFor(mode) { return mode === 'income' ? settings.income : mode === 'travel' ? settings.travel : settings.expense; }
-const accountNames = () => settings.accounts.map(a => parseItem(a).name);
+/* sub-accounts (one level): settings.subaccts = { parent: [sub names] }. Each is a full account named "Parent · Sub" (its own balance,
+   starting balance and entries), listed right after its parent; the parent can keep money of its own too. */
+const SUBSEP = ' · ';
+const subAccts = () => (settings.subaccts && typeof settings.subaccts === 'object') ? settings.subaccts : {};
+const subsOf = p => (Array.isArray(subAccts()[p]) ? subAccts()[p] : []).map(x => p + SUBSEP + x);
+const parentOf = n => { n = String(n || ''); const i = n.indexOf(SUBSEP); if (i < 0) return ''; const p = n.slice(0, i); return subsOf(p).includes(n) ? p : ''; };
+const subLabel = n => parentOf(n) ? String(n).slice(parentOf(n).length + SUBSEP.length) : n;
+const topAccountNames = () => settings.accounts.map(a => parseItem(a).name);
+const accountNames = () => topAccountNames().flatMap(n => [n].concat(subsOf(n)));
+const accIn = (a, f) => a === f || (!!a && parentOf(a) === f);   // an account or one of its sub-accounts
 /* credit cards: a card is stored on an entry as account "card:<name>" (method stays "account", so every sheet/backend keeps it) */
 const CARD_PFX = 'card:';
 const isCardAcct = a => String(a || '').startsWith(CARD_PFX);
@@ -456,10 +465,9 @@ function renderEntry() {
   const names = accountNames();
   if (!names.includes(ui.account)) ui.account = names[0] || '';
   const accRow = $('#accountRow');
-  if (ui.method === 'account' && settings.accounts.length > 1) {
-    accRow.innerHTML = settings.accounts.map((a, i) => {
-      const p = parseItem(a);
-      return `<button type="button" class="chip${p.name === ui.account ? ' on' : ''}" data-acc="${i}">${esc(p.name)}</button>`;
+  if (ui.method === 'account' && names.length > 1) {
+    accRow.innerHTML = names.map((n, i) => {
+      return `<button type="button" class="chip${n === ui.account ? ' on' : ''}" data-acc="${i}">${esc(n)}</button>`;
     }).join('');
   } else accRow.innerHTML = '';
 
@@ -649,7 +657,7 @@ function passFilters(t) {
   if (rb && (t.date < rb[0] || t.date > rb[1])) return false;
   if (f.type && (f.type === 'travel' ? !(t.type === 'expense' && t.travel) : t.type !== f.type)) return false;
   if (f.cat) { const cats = isSplit(t) ? t.splits.map(p => tn(p.c)) : [t.travel ? TRAVEL : tn(t.category)]; if (!cats.includes(f.cat)) return false; }
-  if (f.acc && wayOf(t) !== f.acc && !(t.type === 'transfer' && (t.sub === TO_CASH ? CASH_KEY : acctLabel(t.sub)) === f.acc)) return false;
+  if (f.acc && !accIn(wayOf(t), f.acc) && !(t.type === 'transfer' && accIn(t.sub === TO_CASH ? CASH_KEY : acctLabel(t.sub), f.acc))) return false;
   if (f.amt && AMT_F[f.amt]) { const a = Number(t.amount) || 0; if (a < AMT_F[f.amt][0] || a >= AMT_F[f.amt][1]) return false; }
   if (f.tag && !tagsOf(t.note).includes(f.tag)) return false;
   if (f.quick === 'big' && !(t.type !== 'transfer' && (Number(t.amount) || 0) >= 1000)) return false;
@@ -1009,7 +1017,7 @@ function saveGoals(arr) {
   saveQueue(); sync();
 }
 function goalInfo(g) {
-  const bal = (balances().find(r => r.key === g.acct) || { bal: 0 }).bal;
+  const bal = acctTotal(balances(), g.acct);   // an account with sub-accounts counts them too
   const target = Number(g.target) || 0, left = Math.max(target - bal, 0);
   const pct = target ? Math.max(0, Math.min(bal / target, 1)) : 0;
   let note = Math.round((target ? bal / target : 0) * 100) + '% · ' + baht(left) + ' to go', per = 0, past = false;
@@ -1225,7 +1233,8 @@ const firstGlyph = str => { str = String(str || '').trim(); if (!str) return '';
 function openListEdit(sub, i) {
   const raw = (draft[sub] || [])[i]; if (raw === undefined) return;
   const it = parseItem(raw);
-  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : (styleOf(sub, it.name).img || ''), tint: CAT_SUBS.includes(sub) ? (styleOf(sub, it.name).c || '') : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
+  lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : (styleOf(sub, it.name).img || ''), tint: CAT_SUBS.includes(sub) ? (styleOf(sub, it.name).c || '') : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, sacc: sub === 'accounts' ? (subAccts()[it.name] || []).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
+  if (lf.sacc) lf.saccOn = lf.sacc.length > 0;
   formSession++; pushChrome();
 }
 function iconMatches() {
@@ -1256,6 +1265,12 @@ function listForm() {
       { header: { title: 'Or choose a bank' }, rows: [{ type: 'chips', id: 'lbank', sel: Object.keys(BANK_LOGO).find(b => BANK_LOGO[b] === lf.logo) || '', items: Object.keys(BANK_LOGO).map(b => ({ v: b, n: b, logo: BANK_LOGO[b] })) }] }] : lf.sub === 'people' && !IOSN ? [{ header: { title: 'Picture' }, rows: [{ type: 'pavrow', name: lf.orig }] }] : !IOSN && window.LMSYM ? iconSections().map(x => Object.assign(x, { _pane: 'icon' })) : IOSN ? iconSections().concat([{ header: { title: 'Or type an emoji' }, footer: 'Type any emoji you like. It replaces the icon above.', rows: [{ type: 'field', id: 'lemoji', left: true, kbd: 'text', value: lf.icon && !String(lf.icon).startsWith('sf:') ? lf.icon : '', placeholder: '🙂' }] }]) : [{ header: { title: 'Emoji' }, footer: 'Pick one or type your own. Leave it empty for none.', rows: [
       { type: 'field', id: 'lemoji', left: true, kbd: 'text', value: iconOut(lf.icon), placeholder: '🙂' },
       { type: 'chips', id: 'lemo', sel: lf.icon, items: EMOJI_PICKS.map(e => ({ v: e, n: e })) }] }]),
+    ...(lf.sacc ? [(() => { const th = curLang() === 'th';
+      return { header: { title: th ? 'บัญชีย่อย' : 'Sub-accounts' },
+        footer: lf.saccOn ? (th ? 'เช่น กระเป๋าใน MAKE แต่ละบัญชีย่อยมียอดของตัวเอง เลือกได้ตอนจดรายการและโอนเงิน หน้ายอดเงินจะแสดงยอดรวม แตะชื่อเพื่อลบ' : 'Like the pockets in MAKE. Each has its own balance and can be picked when you add or transfer; Balance shows the total. Tap one to remove it.')
+          : (th ? 'เปิดถ้าบัญชีนี้แบ่งเงินเป็นกระเป๋าย่อย' : 'Turn on if this account keeps money in pockets.'),
+        rows: [{ type: 'switch', id: 'lsacc', title: th ? 'มีบัญชีย่อย' : 'Has sub-accounts', on: !!lf.saccOn }].concat(lf.saccOn ? lf.sacc.map((n, k) => ({ type: 'row', id: 'lsaccdel:' + k, tap: true, title: n, value: '✕' }))
+          .concat([{ type: 'field', id: 'lsaccadd', commit: true, kbd: 'text', value: '', placeholder: th ? 'เพิ่มบัญชีย่อย…' : 'Add sub-account…' }]) : []) }; })()] : []),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
       rows: lf.subs.map((n, k) => ({ type: 'row', id: 'lsubdel:' + k, tap: true, title: n, value: '✕' }))
         .concat([{ type: 'field', id: 'lsubadd', commit: true, kbd: 'text', value: '', placeholder: 'Add subcategory…' }]) }] : []),
@@ -1276,12 +1291,16 @@ const lfComplete = () => !!lf && lf.name.trim().length > 0 && !lfNameTaken();
 function lfAction(kind, v) {
   const o = (v && typeof v === 'object') ? v : {};
   if (kind === 'seg' && o.id === 'lpane') { lf.pane = String(o.v); formSession++; return; }
+  if (kind === 'commit' && (o.id === 'lsaccadd' || o.id === 'lsubadd')) kind = 'field';   // the web sends a typed-and-done field as a commit
   if (kind === 'field') {
     if (o.id === 'lname') lf.name = String(o.v);
     else if (o.id === 'lemoji') { lf.icon = firstGlyph(o.v); }
     else if (o.id === 'lsearch') lf.q = String(o.v);
+    else if (o.id === 'lsaccadd' && lf.sacc) { const n = String(o.v).replace(/·/g, '').trim(); if (n && !lf.sacc.some(x => x.toLowerCase() === n.toLowerCase())) { lf.sacc.push(n); formSession++; } }
     else if (o.id === 'lsubadd' && lf.subs) { const n = String(o.v).trim(); if (n && !lf.subs.some(x => x.toLowerCase() === n.toLowerCase())) { lf.subs.push(n); formSession++; } }
   }
+  else if (kind === 'toggle' && o.id === 'lsacc' && lf.sacc) { lf.saccOn = !!o.on; formSession++; }
+  else if (kind === 'row' && lf.sacc && String(v).startsWith('lsaccdel:')) { lf.sacc.splice(Number(String(v).slice(9)), 1); formSession++; }
   else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
     if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
     else if (o.id === 'lbank') { lf.logo = lf.logo === BANK_LOGO[o.v] ? '' : (BANK_LOGO[o.v] || ''); formSession++; }
@@ -1301,6 +1320,7 @@ async function deleteListItem() {
   const r = await askAlert('Delete this item?', 'Past entries are not changed.', [{ id: 'del', title: 'Delete', style: 'destructive' }, { id: 'no', title: 'Cancel', style: 'cancel' }]);
   if (r !== 'del' || lf !== f) return;
   if (draft[f.sub]) draft[f.sub].splice(f.i, 1);
+  if (f.sub === 'accounts' && subAccts()[f.orig]) { const sa = Object.assign({}, subAccts()); delete sa[f.orig]; settings = Object.assign({}, settings, { subaccts: sa }); pushSettings(); }
   lf = null; persistLists(); render(); toast('Deleted');
 }
 function saveListEdit() {
@@ -1311,6 +1331,10 @@ function saveListEdit() {
   if (lf.subs) {
     const sc = Object.assign({}, settings.subcats || {}); delete sc[lf.orig]; if (lf.subs.length) sc[name] = lf.subs.slice();
     if (JSON.stringify(sc) !== JSON.stringify(settings.subcats || {})) { settings = Object.assign({}, settings, { subcats: sc }); pushSettings(); }
+  }
+  if (lf.sacc) {   // sub-accounts follow the account's name; off keeps none (past entries keep their account names)
+    const sa = Object.assign({}, subAccts()); delete sa[lf.orig]; if (lf.saccOn && lf.sacc.length) sa[name] = lf.sacc.slice();
+    if (JSON.stringify(sa) !== JSON.stringify(subAccts())) { settings = Object.assign({}, settings, { subaccts: sa }); pushSettings(); }
   }
   if (lf.sub === 'accounts' && ((lf.logo || '') !== logoOf(lf.orig) || name !== lf.orig)) {
     const lg = Object.assign({}, settings.logos || {}); delete lg[lf.orig]; if (lf.logo) lg[name] = lf.logo;
@@ -3508,7 +3532,7 @@ const CAT_SUBS = ['expense', 'income', 'travel'];
 const CAT_HEX = ['#F6B58E', '#C9A27E', '#8ED9B0', '#8FC4F5', '#F5D86A', '#F4A6C6', '#F29AA8', '#C3B4FA', '#F2998A', '#8E9BEA', '#B8B2A8', '#7CCFC8'];
 const styleOf = (sub, name) => { const m = settings.cstyle; return (m && typeof m === 'object' && m[sub + '|' + name]) || {}; };
 const stFor = (sub, raw) => { const a = styleOf(sub, raw); return (a.c || a.img) ? a : styleOf(sub, tn(raw)); };
-const logoOf = name => { const m = settings.logos; return (m && typeof m === 'object' && typeof m[name] === 'string') ? m[name] : ''; };   // bank logo the user added to an account (a small image)
+const logoOf = name => { const m = settings.logos, p = parentOf(name); return (m && typeof m === 'object' && typeof m[name] === 'string') ? m[name] : (p ? logoOf(p) : ''); };   // bank logo the user added to an account (a small image)
 function setProfile(p) {
   settings = Object.assign({}, settings, { profile: Object.assign({}, settings.profile || {}, p) });
   saveSettingsLocal();
@@ -3643,7 +3667,8 @@ function entryState() {
   return {
     mode: ui.mode, method: effMethod(), cardOn: ui.mode !== 'income' && ui.mode !== 'transfer', cards: cnames, card: ui.card,
     accounts: (!isTr && ui.method === 'account' && names.length > 1) ? favChips(names, 'accounts', ui.account, ui.accOpen) : [],
-    account: ui.account, accLogos: settings.logos || {}, allAccounts: names,   // every account, for the web app's "Paid from" picker
+    account: ui.account, accLogos: Object.assign({}, ...names.map(n => logoOf(n) ? { [n]: logoOf(n) } : {})), allAccounts: names,   // a sub-account shows its account's logo
+      // every account, for the web app's "Paid from" picker
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
     tags: tagList().slice(0, 30),
@@ -4259,8 +4284,18 @@ async function showSubDetail(id) {
   if (r === 'edit') openSub(id);
 }
 
+// an account with sub-accounts: its own money plus theirs
+const topBalances = () => { const l = balances(); return l.filter(r => !parentOf(r.key)).map(r => Object.assign({}, r, { bal: acctTotal(l, r.key) })); };
+const acctTotal = (list, key) => r2(list.filter(x => x.key === key || parentOf(x.key) === key).reduce((s, x) => s + x.bal, 0));
 function showBalanceDetail(key) {
-  const r = balances().find(x => x.key === key); if (!r) return;
+  const list = balances(), r = list.find(x => x.key === key); if (!r) return;
+  const subs = subsOf(key);
+  if (subs.length) {   // the total, then each part
+    const th = curLang() === 'th', b = k => (list.find(x => x.key === k) || { bal: 0 }).bal;
+    const lines = [(th ? 'บัญชีหลัก  ' : 'Main  ') + baht(b(key))].concat(subs.map(k => subLabel(k) + '  ' + baht(b(k))), [(th ? 'รวม  ' : 'Total  ') + baht(acctTotal(list, key))]);
+    askAlert(r.name, lines.join('\n'), [{ id: 'ok', title: 'Close', style: 'cancel' }]);
+    return;
+  }
   const lines = [];
   if (r.open) lines.push('Start  ' + baht(r.open));
   lines.push('In  ' + baht(r.inc), 'Out  ' + baht(r.exp), 'Balance  ' + baht(r.bal));
@@ -5263,7 +5298,7 @@ function homeModel(colors) {
   const hr = new Date().getHours();
   const hi = th ? (hr < 12 ? 'อรุณสวัสดิ์' : hr < 18 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น') : (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening');
   const first = String(profileName() || '').trim().split(/\s+/)[0];
-  const bal = balances(), total = bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
+  const bal = topBalances(), total = bal.reduce((a, r) => a + (Number(r.bal) || 0), 0);
   const nx = dueList().filter(x => !x.card)[0], nd = nx ? nx.days : 0;
   const dueTxt = n => n < 0 ? (th ? 'เลยกำหนด' : 'Overdue') : n === 0 ? (th ? 'ครบกำหนดวันนี้' : 'Due today') : n === 1 ? (th ? 'พรุ่งนี้' : 'Due tomorrow') : (th ? 'อีก ' + n + ' วัน' : 'Due in ' + n + ' days');
   const mp = maps();
@@ -5308,12 +5343,14 @@ function balanceSections() {
   const list = balances();
   const total = Math.round(list.reduce((s, r) => s + r.bal, 0) * 100) / 100;
   const spark = window.WEBUI ? sevenDaySpend() : null;   // web only: the iPhone app ignores it
+  const nTop = list.filter(r => !parentOf(r.key)).length;   // sub-accounts count with their account
   return [
-    { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: list.length > 1 ? 'Across ' + list.length + ' places' : '' }] },
+    { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: nTop > 1 ? 'Across ' + nTop + ' places' : '' }] },
     ...(spark ? [{ rows: [spark] }] : []),
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
-      rows: list.map(r => ({ type: 'row', id: r.key, tap: true, logo: logoOf(r.name), title: r.name, sub: (r.editable || r.open) ? '' : 'Not in your account list',
-        value: baht(r.bal), vk: r.bal < 0 ? 'neg' : '' })) },
+      rows: list.filter(r => !parentOf(r.key)).map(r => { const n = subsOf(r.key).length, bal = acctTotal(list, r.key);
+        return { type: 'row', id: r.key, tap: true, logo: logoOf(r.name), title: r.name, sub: n ? (curLang() === 'th' ? n + ' บัญชีย่อย' : n + (n === 1 ? ' sub-account' : ' sub-accounts')) : (r.editable || r.open) ? '' : 'Not in your account list',
+          value: baht(bal), vk: bal < 0 ? 'neg' : '' }; }) },
     assetsSection(),
     netWorthSection()
   ];
@@ -7877,7 +7914,7 @@ $('#transferGroup').addEventListener('click', e => {
 $('#swapBtn').addEventListener('click', () => { [ui.from, ui.to] = [ui.to, ui.from]; renderEntry(); });
 $('#accountRow').addEventListener('click', e => {
   const b = e.target.closest('button[data-acc]'); if (!b) return;
-  ui.account = parseItem(settings.accounts[Number(b.dataset.acc)]).name; renderEntry();
+  ui.account = accountNames()[Number(b.dataset.acc)] || ui.account; renderEntry();
 });
 $('#catChips').addEventListener('click', e => {
   const b = e.target.closest('button[data-cat]'); if (!b) return;
