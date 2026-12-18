@@ -384,6 +384,9 @@ const parentOf = n => { n = String(n || ''); const i = n.indexOf(SUBSEP); if (i 
 const subLabel = n => parentOf(n) ? String(n).slice(parentOf(n).length + SUBSEP.length) : n;
 const topAccountNames = () => settings.accounts.map(a => parseItem(a).name);
 const accountNames = () => topAccountNames().flatMap(n => [n].concat(subsOf(n)));
+// pickers: sub-accounts show only once their account (or one of them) is picked
+const acctGroup = n => parentOf(n) || n;
+const pickNames = (names, picked) => { const g = new Set(picked.filter(Boolean).map(acctGroup)); return names.filter(n => !parentOf(n) || g.has(parentOf(n))); };
 const accIn = (a, f) => a === f || (!!a && parentOf(a) === f);   // an account or one of its sub-accounts
 /* credit cards: a card is stored on an entry as account "card:<name>" (method stays "account", so every sheet/backend keeps it) */
 const CARD_PFX = 'card:';
@@ -3667,7 +3670,7 @@ function entryState() {
   return {
     mode: ui.mode, method: effMethod(), cardOn: ui.mode !== 'income' && ui.mode !== 'transfer', cards: cnames, card: ui.card,
     accounts: (!isTr && ui.method === 'account' && names.length > 1) ? favChips(names, 'accounts', ui.account, ui.accOpen) : [],
-    account: ui.account, accLogos: Object.assign({}, ...names.map(n => logoOf(n) ? { [n]: logoOf(n) } : {})), allAccounts: names,   // a sub-account shows its account's logo
+    account: ui.account, accLogos: Object.assign({}, ...names.map(n => logoOf(n) ? { [n]: logoOf(n) } : {})), allAccounts: names, subAccts: Object.fromEntries(topAccountNames().filter(n => subsOf(n).length).map(n => [n, subsOf(n)])),   // a sub-account shows its account's logo
       // every account, for the web app's "Paid from" picker
     catLabel: ui.mode === 'travel' ? 'Travel type' : 'Category',
     fareOn: ui.mode === 'travel' && /MRT|BTS|ARL|Airport|แอร์พอร์ต/i.test(String(ui.category || '')),
@@ -3676,7 +3679,7 @@ function entryState() {
     mers: (ui.mode === 'expense' || ui.mode === 'travel') ? favChips(merchantNames(), 'merchants', ui.merchant, ui.merOpen) : [], merchant: ui.merchant,
     subs: ui.mode === 'expense' ? subcatsOf(ui.category) : [], sub: ui.sub || '',
     cats: isTr ? [] : favChips(listFor(ui.mode).map(c => parseItem(c).name), ui.mode, ui.category, ui.catOpen), category: ui.category,
-    ends: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n }))) : [], toEnds: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(names.map(n => ({ v: n, n })), cnames.map(n => ({ v: CARD_PFX + n, n }))) : [], from: ui.from, to: ui.to,
+    ends: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(pickNames(names, [ui.from]).map(n => ({ v: n, n }))) : [], toEnds: isTr ? [{ v: CASH_KEY, n: 'Cash' }].concat(pickNames(names, [ui.from, ui.to]).map(n => ({ v: n, n })), cnames.map(n => ({ v: CARD_PFX + n, n }))) : [], from: ui.from, to: ui.to,
     date: ui.date, saveTitle: $('#saveBtn').textContent,
     due: ui.page === 'entry' ? dueLabel(NATIVE) : '',   // computed here, not read from the DOM: the DOM banner is refreshed a moment after a page change
     ...(ui.page === 'entry' ? todayModel() : {}),
@@ -4085,7 +4088,7 @@ const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categorie
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
   income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
-const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'friend') ? ((frState.list.find(x => x.uid === frSel) || {}).name || 'Friend') : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
+const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'acct') ? (ui.acctSel || 'Account') : (ui.page === 'friend') ? ((frState.list.find(x => x.uid === frSel) || {}).name || 'Friend') : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
   const t = ['mrt', 'bts', 'arl'].map(userFareType);
@@ -4287,9 +4290,9 @@ async function showSubDetail(id) {
 // an account with sub-accounts: its own money plus theirs
 const topBalances = () => { const l = balances(); return l.filter(r => !parentOf(r.key)).map(r => Object.assign({}, r, { bal: acctTotal(l, r.key) })); };
 const acctTotal = (list, key) => r2(list.filter(x => x.key === key || parentOf(x.key) === key).reduce((s, x) => s + x.bal, 0));
-function showBalanceDetail(key) {
+function showBalanceDetail(key, own) {   // own: only this account's own part, not its sub-accounts
   const list = balances(), r = list.find(x => x.key === key); if (!r) return;
-  const subs = subsOf(key);
+  const subs = own ? [] : subsOf(key);
   if (subs.length) {   // the total, then each part
     const th = curLang() === 'th', b = k => (list.find(x => x.key === k) || { bal: 0 }).bal;
     const lines = [(th ? 'บัญชีหลัก  ' : 'Main  ') + baht(b(key))].concat(subs.map(k => subLabel(k) + '  ' + baht(b(k))), [(th ? 'รวม  ' : 'Total  ') + baht(acctTotal(list, key))]);
@@ -4616,6 +4619,19 @@ async function createPayLink(p) {
   const text = th ? `${p.name} ค้างอยู่ ${baht(amt)} สแกน QR จ่ายผ่านพร้อมเพย์ได้ที่ลิงก์นี้` : `${p.name}, you owe ${baht(amt)}. Pay with PromptPay here:`;
   const h = chromeH();
   if (h) h.postMessage({ shareLink: { text, url } });
+}
+/* an account with sub-accounts: its own page, one card for the main part and one for each sub-account (like Balance) */
+function openAcctPage(key) { ui.acctSel = key; showPage('acct'); }
+function acctModel(colors) {
+  const key = ui.acctSel, list = balances(), th = curLang() === 'th', b = k => (list.find(x => x.key === k) || { bal: 0 }).bal, tot = acctTotal(list, key);
+  const keys = [key].concat(subsOf(key));
+  return { page: 'acct', colors, sections: [
+    { rows: [{ type: 'row', title: th ? 'ยอดรวม' : 'Total', sub: th ? keys.length + ' กระเป๋า' : keys.length + ' pockets', value: baht(tot), vk: tot < 0 ? 'neg' : '' }] },
+    { header: { title: th ? 'กระเป๋า' : 'Pockets' }, tiles: true,
+      rows: keys.map(k => ({ type: 'row', id: k, tap: true, logo: logoOf(k), title: k === key ? (th ? 'บัญชีหลัก' : 'Main') : subLabel(k), value: baht(b(k)), vk: b(k) < 0 ? 'neg' : '' })) },
+    { footer: th ? 'แตะกระเป๋าเพื่อดูยอดเข้าออก ย้ายเงินระหว่างกระเป๋าใช้ “โอนเงิน” เพิ่มหรือลบกระเป๋าได้ที่ ตั้งค่า › บัญชี' : 'Tap a pocket for its money in and out. Move money between pockets with Transfer. Add or remove pockets in Settings › Accounts.',
+      rows: [{ type: 'button', id: 'acctrec', title: th ? 'ดูรายการของบัญชีนี้' : 'See this account’s entries' }] }
+  ] };
 }
 function personModel(colors) {
   const p = peopleStat().find(x => x.key === ui.person);
@@ -5533,6 +5549,7 @@ function screenModel() {
   if (ui.page === 'balance') return { page: 'balance', colors, sections: balanceSections() };
   if (ui.page === 'debts') return debtsModel(colors);
   if (ui.page === 'person') return personModel(colors);
+  if (ui.page === 'acct') return acctModel(colors);
   if (ui.page === 'profile') return profileModel(colors);
   if (ui.page === 'goal') return goalPageModel(colors);
   if (FR_PAGES[ui.page]) return friendsScreen(colors);
@@ -5812,10 +5829,11 @@ function screenAction(kind, v) {
     else if (ui.page === 'summary' && v === 'recap') openRecap(false);
     else if (ui.page === 'summary' && /^yrecap:\d{4}$/.test(String(v))) openYearRecap(Number(String(v).slice(7)), false);
     else if (ui.page === 'summary' && v === 'excsv') { const p = periodOf(ui.range, ui.anchor); exportReadable(p.s, p.e, ui.range === 'year' ? String(p.y) : p.s + '_' + p.e); }
-    else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else showBalanceDetail(v); }
+    else if ((ui.page === 'summary' && ui.sumView === 'balance') || ui.page === 'balance') { if (String(v).startsWith('as:')) openAssetForm(String(v).slice(3)); else if (subsOf(String(v)).length) openAcctPage(String(v)); else showBalanceDetail(v); }
     else if (ui.page === 'summary') { if (ui.sumView === 'balance') showBalanceDetail(v); else if (v === 'detail') $('#detailToggle').click(); else openTxPage(v); }
     else if (ui.page === 'debts') { if (String(v).startsWith('p:')) openPersonPage(String(v).slice(2)); else if (String(v).startsWith('i:')) showItemDetail(String(v).slice(2)); else if (String(v).startsWith('g:')) openGroup(String(v).slice(2)); }
     else if (ui.page === 'person') showItemDetail(String(v));
+    else if (ui.page === 'acct') showBalanceDetail(String(v), true);
     else if (ui.page === 'profile') {
       if (v === 'photo') { const hh = chromeH(); if (hh) hh.postMessage({ photo: 1 }); }
       else if (v === 'rmphoto') setProfile({ photo: '' });
@@ -5843,6 +5861,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); else if (v === 'mis') { missionStart(); if (window.WEBUI && window.WEBUI.home) window.WEBUI.home(); } }
     else if (ui.page === 'person' && v === 'offset') offsetPerson(ui.person);
+    else if (ui.page === 'acct' && v === 'acctrec') { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { acc: ui.acctSel }); ui.recentN = 50; showPage('recent'); }
     else if (ui.page === 'person' && v === 'plink') linkPersonToFriend(ui.person);
     else if (ui.page === 'person' && v === 'fpayall') { const p = peopleStat().find(x => x.key === ui.person); if (p && p.fuid) openFriendPay(p.fuid, p.bal, ''); }
     else if (ui.page === 'person' && v === 'paylink') { const p = peopleStat().find(x => x.key === ui.person); if (p) askPay(p); }
@@ -7842,7 +7861,7 @@ window.__chrome = {
 
 /* ================= navigation / render ================= */
 const TITLES = { friends: 'Friends', fadd: 'Add friend', friend: 'Friend', notifs: 'Notifications', fpay: 'Pay', group: 'Group', home: 'Lemoney', import: 'Review import', entry: 'Lemoney', subs: 'Bills', recent: 'Recent', summary: 'Summary', balance: 'Balance', debts: 'Debts', person: 'Person', settings: 'Settings', profile: 'Profile', goal: 'Goal' };
-const SUBPAGE = { friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, group: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
+const SUBPAGE = { acct: 1, friends: 1, fadd: 1, friend: 1, notifs: 1, fpay: 1, group: 1, import: 1, recent: 1, settings: 1, person: 1, profile: 1, goal: 1, txn: 1 };   // full pages without the tab bar, with a back chevron
 function showPage(name) {
   const prevPage = ui.page;
   if (prevPage === 'notifs' && name !== 'notifs' && typeof shMarkSeen === 'function') shMarkSeen();   // leaving Notifications: what was there has been seen
