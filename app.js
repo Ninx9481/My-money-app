@@ -825,11 +825,13 @@ function renderBalance() {
 }
 
 // Starting balances are edited on the Settings page.
+// every account, each followed by its sub-accounts (they have their own starting balance), then cash
+const openRows = () => (draft.accounts || []).map(a => parseItem(a).name).flatMap(n => [n].concat(subsOf(n))).map(n => ({ key: n, name: n })).concat([{ key: CASH_KEY, name: 'Cash' }]);
 let openDraft = {};
 function renderOpenList() {
   $$('#openList input[data-open]').forEach(i => { openDraft[i.dataset.open] = i.value; });   // keep what was typed
   const op = openingMap();
-  const rows = (draft.accounts || []).map(a => ({ key: parseItem(a).name, name: parseItem(a).name })).concat([{ key: CASH_KEY, name: 'Cash' }]);
+  const rows = openRows();
   $('#openList').innerHTML = rows.map(r => {
     const v = r.key in openDraft ? openDraft[r.key] : (op[r.key] || '');
     return `<div class="brow"><div class="mid"><div class="t">${esc(r.name)}</div></div>
@@ -4185,7 +4187,7 @@ function settingsModel(colors) {
   }
   if (sub === 'open') {
     const op = openingMap();
-    const accRows = (draft.accounts || []).map(a => ({ key: parseItem(a).name, name: parseItem(a).name })).concat([{ key: CASH_KEY, name: 'Cash' }]);
+    const accRows = openRows();
     secs.push({ footer: 'How much each account already held before your first entry here. Balance = starting balance + income − expenses.',
       rows: accRows.map(r => ({ type: 'field', id: 'open:' + r.key, title: r.name, kbd: 'decimal', placeholder: '0',
         value: String(r.key in openDraft ? openDraft[r.key] : (op[r.key] || '')) })) });
