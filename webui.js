@@ -3235,7 +3235,7 @@
     }, 1200);
   }
   // the iPhone app's native tab bar and top bar call these
-  window.WEBUI = { post, version: 1, tour, meowReview, stmtReview, shell: SHELL, home: () => showHome(), coach,
+  window.WEBUI = { post, version: 1, tour, meowReview, stmtReview, shell: SHELL, home: () => showHome(), add: () => { homeOn = false; backHome = false; }, coach,
     tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
   // a preview site (each pull request gets one): a small tag, so it is never mistaken for the real app
   if (/--/.test(location.hostname)) {
