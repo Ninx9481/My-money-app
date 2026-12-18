@@ -422,6 +422,7 @@
       else if (!homeOn && m.page !== 'entry' && depthOf(m.page) === 0) backHome = false;
     }
     const onHome = homeOn && m.page === 'entry' && !authOn;
+    window.LMWEBHOME = onHome;   // app.js: the Add page shows amounts even when they are hidden, Home does not
     curHome = onHome;
     root.classList.toggle('on-home', onHome);
     root.classList.toggle('on-entry', !onHome && m.page === 'entry');
@@ -1488,6 +1489,7 @@
 
   /* ---------- Home (web only): a dashboard drawn from window.LMDATA (app.js) ---------- */
   let homeOn = true, backHome = false, lastModel = null, curHome = false, spPage = 0;
+  window.LMWEBHOME = true;
   let calOpen = false, calYM = '', calSel = '';      // the week strip opened into a month calendar: which month, which day is picked
   // the app's version at the foot of Home: the cache the service worker keeps (money-app-v240) names the version running now
   let appVer = '';
@@ -1499,8 +1501,8 @@
     }).catch(() => {});
     return el;
   }
-  function goTab(page) { homeOn = false; backHome = false; act(page); if (lastModel && lastModel.page === page) apply(lastModel); }
-  function showHome() { homeOn = true; backHome = false; if (lastModel && lastModel.page !== 'entry') act('entry'); else if (lastModel) apply(lastModel); }
+  function goTab(page) { homeOn = false; backHome = false; window.LMWEBHOME = false; act(page); if (lastModel && lastModel.page === page) apply(lastModel); }
+  function showHome() { homeOn = true; backHome = false; window.LMWEBHOME = true; if (lastModel && lastModel.page !== 'entry') act('entry'); else if (lastModel) apply(lastModel); }
   const MOOD = { good: ['#7ED9A6', 'M10 19 Q15 23 20 19'], ok: ['#FF8A4C', 'M11 20 H19'], over: ['#F6A6C8', 'M10 21 Q15 17 20 21'] };
   const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const STAR = '<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#F7D24A"/><path d="M15 7.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#fff"/></svg>';
@@ -1622,7 +1624,7 @@
     const balCard = h('button', { class: 'w-hc bal', onclick: () => { if (lpDone) { lpDone = false; return; } goTab('summary'); }, oncontextmenu: e => e.preventDefault(),
       onpointerdown: () => { lpDone = false; clearTimeout(lpT); lpT = setTimeout(() => { lpDone = true; window.LMSETHIDE(!window.LMHIDE); if (navigator.vibrate) navigator.vibrate(12); showToast(L(window.LMHIDE ? 'Amounts hidden' : 'Amounts shown'), null, null, 'ok'); }, 550); },
       onpointerup: lpEnd, onpointerleave: lpEnd, onpointercancel: lpEnd }, deco(),
-      h('span', { class: 'k', text: L('Total balance') }), h('b', { text: B(total) }),
+      h('span', { class: 'k', text: L('Total balance') }), h('b', { text: D.hideTot ? '฿•••' : B(total) }),
       h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), cdEl, h('span', { class: 'mas' }, lemon('sparkle', 96)));
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
@@ -3260,7 +3262,7 @@
     }, 1200);
   }
   // the iPhone app's native tab bar and top bar call these
-  window.WEBUI = { post, version: 1, tour, meowReview, stmtReview, shell: SHELL, home: () => showHome(), add: () => { homeOn = false; backHome = false; }, coach,
+  window.WEBUI = { post, version: 1, tour, meowReview, stmtReview, shell: SHELL, home: () => showHome(), add: () => { homeOn = false; backHome = false; window.LMWEBHOME = false; }, coach,
     tab: page => page === 'home' ? showHome() : goTab(page), act: name => act(name), qr: () => openQR() };
   // a preview site (each pull request gets one): a small tag, so it is never mistaken for the real app
   if (/--/.test(location.hostname)) {

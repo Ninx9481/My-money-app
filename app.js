@@ -13,8 +13,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const NF = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 // hide amounts (the eye button): every amount on screen shows as ••• until it is switched off; kept on this device only
 window.LMHIDE = LS.get('hideAmt', false) === true;
-const money = n => window.LMHIDE ? '•••' : NF.format(n);
-const baht = n => window.LMHIDE ? '฿•••' : (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
+// the Add page (typed or quick add) always shows its amounts; the web's Home sits on that page too (LMWEBHOME), and stays hidden
+const hideNow = () => { if (!window.LMHIDE) return false; try { return !(ui.page === 'entry' && !window.LMWEBHOME); } catch (e) { return true; } };
+const money = n => hideNow() ? '•••' : NF.format(n);
+const bahtOf = n => baht(n);
+const baht = n => hideNow() ? '฿•••' : (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
 window.LMSETHIDE = v => { window.LMHIDE = !!v; LS.set('hideAmt', !!v); try { render(); } catch (e) { /* not ready yet */ } };
 
 const pad = n => String(n).padStart(2, '0');
@@ -172,7 +175,7 @@ window.LMDATA = () => {
     : xp([t]).reduce((s, p) => s + ((p.travel ? groupOf(TRAVEL) : groupOf(tn(p.category))) === 'fixed' ? (Number(p.amount) || 0) : 0), 0);
   const fixedPlan = subsList().filter(x => !isInc(x)).reduce((s, x) => s + (Number(isCard(x) ? x.plan[0] : (x.cycle === 'year' ? x.amount / 12 : x.amount)) || 0), 0);
   return {
-    bal: topBalances().map(r => ({ name: r.name, bal: r.bal })),
+    bal: topBalances().map(r => ({ name: r.name, bal: r.bal })), hideTot: hideTot(),
     tx: tx.map(t => ({ id: t.id, date: t.date, type: t.type, amount: t.amount, category: t.category, note: t.note, method: t.method, account: t.account,
       travel: t.travel ? 1 : 0, fx: fixedOf(t), bill: t.type === 'expense' && subNames.has(String(t.note || '').trim()) ? 1 : 0, createdAt: t.createdAt || '', title: T(itemInfo(t, mp).title), tint: itemInfo(t, mp).tint, img: itemInfo(t, mp).img, icon: itemInfo(t, mp).icon })),
     dm: debtMoves().map(t => Object.assign({}, t, { method: t.cash ? 'cash' : 'account', note: '', account: t.account || dmNoAcct(curLang()), icon: 'sf:person.2.fill@3', tint: '' })),   // debts paid back, for the Today list only
@@ -387,6 +390,12 @@ const accountNames = () => topAccountNames().flatMap(n => [n].concat(subsOf(n)))
 // pickers: sub-accounts show only once their account (or one of them) is picked
 const acctGroup = n => parentOf(n) || n;
 const pickNames = (names, picked) => { const g = new Set(picked.filter(Boolean).map(acctGroup)); return names.filter(n => !parentOf(n) || g.has(parentOf(n))); };
+/* hiding one account, sub-account or asset: its balance shows as ฿••• (tap it to see), on every device (kept in settings).
+   settings.hideAcc = [account names], an asset's own hid: 1; settings.hideTot: totals that include a hidden one hide too */
+const HB = '฿•••';
+const hidA = n => Array.isArray(settings.hideAcc) && settings.hideAcc.includes(n);
+const anyHid = () => accountNames().some(hidA) || assetsList().some(a => a.hid);
+const hideTot = () => !!settings.hideTot && anyHid();
 const accIn = (a, f) => a === f || (!!a && parentOf(a) === f);   // an account or one of its sub-accounts
 /* credit cards: a card is stored on an entry as account "card:<name>" (method stays "account", so every sheet/backend keeps it) */
 const CARD_PFX = 'card:';
@@ -1239,7 +1248,7 @@ function openListEdit(sub, i) {
   const raw = (draft[sub] || [])[i]; if (raw === undefined) return;
   const it = parseItem(raw);
   lf = { sub, i, orig: it.name, icon: it.icon, name: it.name, logo: sub === 'accounts' ? logoOf(it.name) : (styleOf(sub, it.name).img || ''), tint: CAT_SUBS.includes(sub) ? (styleOf(sub, it.name).c || '') : '', subs: sub === 'expense' ? subcatsOf(it.name).slice() : null, sacc: sub === 'accounts' ? (subAccts()[it.name] || []).slice() : null, q: '', col: null, grp: (ICON_LIST.find(x => x.sym === symOf(it.icon)) || { g: 'food' }).g };
-  if (lf.sacc) lf.saccOn = lf.sacc.length > 0;
+  if (lf.sacc) { lf.saccOn = lf.sacc.length > 0; lf.hid = hidA(it.name); lf.hidSubs = lf.sacc.filter(x => hidA(it.name + SUBSEP + x)); }
   formSession++; pushChrome();
 }
 function iconMatches() {
@@ -1276,6 +1285,11 @@ function listForm() {
           : (th ? 'เปิดถ้าบัญชีนี้แบ่งเงินเป็นกระเป๋าย่อย' : 'Turn on if this account keeps money in pockets.'),
         rows: [{ type: 'switch', id: 'lsacc', title: th ? 'มีบัญชีย่อย' : 'Has sub-accounts', on: !!lf.saccOn }].concat(lf.saccOn ? lf.sacc.map((n, k) => ({ type: 'row', id: 'lsaccdel:' + k, tap: true, title: n, value: '✕' }))
           .concat([{ type: 'field', id: 'lsaccadd', commit: true, kbd: 'text', value: '', placeholder: th ? 'เพิ่มบัญชีย่อย…' : 'Add sub-account…' }]) : []) }; })()] : []),
+    ...(lf.sacc ? [(() => { const th = curLang() === 'th';
+      return { header: { title: th ? 'ซ่อนยอดเงิน' : 'Hide the balance' },
+        footer: th ? 'ยอดที่ซ่อนจะขึ้นเป็น ฿••• ทุกเครื่องที่ล็อกอิน แตะการ์ดเพื่อดูยอดจริง ส่วนรายการรับจ่ายยังเห็นปกติ' : 'A hidden balance shows as ฿••• on every device you sign in on. Tap its card to see it. Entries still show their amounts.',
+        rows: [{ type: 'switch', id: 'lhid', title: lf.saccOn && lf.sacc.length ? (th ? 'บัญชีหลัก' : 'Main') : (th ? 'ซ่อนยอดบัญชีนี้' : 'Hide this balance'), on: !!lf.hid }]
+          .concat(lf.saccOn ? lf.sacc.map(n => ({ type: 'switch', id: 'lhids:' + n, title: n, on: lf.hidSubs.includes(n) })) : []) }; })()] : []),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
       rows: lf.subs.map((n, k) => ({ type: 'row', id: 'lsubdel:' + k, tap: true, title: n, value: '✕' }))
         .concat([{ type: 'field', id: 'lsubadd', commit: true, kbd: 'text', value: '', placeholder: 'Add subcategory…' }]) }] : []),
@@ -1305,6 +1319,8 @@ function lfAction(kind, v) {
     else if (o.id === 'lsubadd' && lf.subs) { const n = String(o.v).trim(); if (n && !lf.subs.some(x => x.toLowerCase() === n.toLowerCase())) { lf.subs.push(n); formSession++; } }
   }
   else if (kind === 'toggle' && o.id === 'lsacc' && lf.sacc) { lf.saccOn = !!o.on; formSession++; }
+  else if (kind === 'toggle' && o.id === 'lhid' && lf.sacc) lf.hid = !!o.on;
+  else if (kind === 'toggle' && String(o.id).indexOf('lhids:') === 0 && lf.sacc) { const n = String(o.id).slice(6); lf.hidSubs = lf.hidSubs.filter(x => x !== n).concat(o.on ? [n] : []); }
   else if (kind === 'row' && lf.sacc && String(v).startsWith('lsaccdel:')) { lf.sacc.splice(Number(String(v).slice(9)), 1); formSession++; }
   else if (kind === 'row' && lf.subs && String(v).startsWith('lsubdel:')) { lf.subs.splice(Number(String(v).slice(8)), 1); formSession++; } else if (kind === 'chip') {
     if (o.id === 'lemo') { lf.icon = lf.icon === o.v ? '' : String(o.v); formSession++; }
@@ -1336,6 +1352,12 @@ function saveListEdit() {
   if (lf.subs) {
     const sc = Object.assign({}, settings.subcats || {}); delete sc[lf.orig]; if (lf.subs.length) sc[name] = lf.subs.slice();
     if (JSON.stringify(sc) !== JSON.stringify(settings.subcats || {})) { settings = Object.assign({}, settings, { subcats: sc }); pushSettings(); }
+  }
+  if (lf.sacc) {   // hidden balances follow the account's (and its sub-accounts') names
+    const o = lf.orig, keep = (settings.hideAcc || []).filter(n => n !== o && n.indexOf(o + SUBSEP) !== 0);
+    const subsOn = lf.saccOn ? lf.sacc : [];
+    const hz = keep.concat(lf.hid ? [name] : [], subsOn.filter(x => lf.hidSubs.includes(x)).map(x => name + SUBSEP + x));
+    if (JSON.stringify(hz) !== JSON.stringify(settings.hideAcc || [])) { settings = Object.assign({}, settings, { hideAcc: hz }); pushSettings(); }
   }
   if (lf.sacc) {   // sub-accounts follow the account's name; off keeps none (past entries keep their account names)
     const sa = Object.assign({}, subAccts()); delete sa[lf.orig]; if (lf.saccOn && lf.sacc.length) sa[name] = lf.sacc.slice();
@@ -4151,6 +4173,11 @@ function settingsModel(colors) {
     secs.push({ header: { title: 'Accounts & money' }, rows: [nav('accounts', cnt('accounts')), nav('cards', String(cardsList().length || '')), nav('open', nOpen ? String(nOpen) : ''), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : '')] });
     secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people')), nav('groups', '')] });
     secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
+    { const th = curLang() === 'th';
+      secs.push({ header: { title: th ? 'ความเป็นส่วนตัว' : 'Privacy' }, keepFoot: true,
+        footer: th ? 'ซ่อนยอดบัญชี กระเป๋า หรือทรัพย์สินทีละอันได้ในหน้าแก้ไขของมัน เปิดตัวนี้ถ้าอยากให้ยอดรวมที่นับรายการที่ซ่อนอยู่ (ยอดเงินรวม การ์ดบัญชีที่มีกระเป๋าซ่อน ความมั่งคั่งสุทธิ) ซ่อนด้วย'
+          : 'Hide one account, pocket or asset in its own edit page. Turn this on to also hide totals that include a hidden one (total balance, an account with a hidden pocket, net worth).',
+        rows: [{ type: 'switch', id: 'hidetot', title: th ? 'ซ่อนยอดรวมด้วย' : 'Hide totals too', on: !!settings.hideTot }] }); }
     if (window.WEBUI) secs.push({ header: { title: 'Appearance' }, rows: [
       { type: 'seg', id: 'lang', title: 'Language', plain: true, sel: cfg.lang, items: segItems([['auto', 'Auto'], ['en', 'English'], ['th', 'ไทย']]) },
       { type: 'seg', id: 'week', title: 'Week starts on', plain: true, sel: String(cfg.weekStart), items: segItems([['1', 'Monday'], ['0', 'Sunday']]) }] });
@@ -4291,6 +4318,8 @@ async function showSubDetail(id) {
 
 // an account with sub-accounts: its own money plus theirs
 const topBalances = () => { const l = balances(); return l.filter(r => !parentOf(r.key)).map(r => Object.assign({}, r, { bal: acctTotal(l, r.key) })); };
+// an account's card is hidden when it is, or (totals hidden too) when one of its sub-accounts is
+const acctHid = key => hidA(key) || (!!settings.hideTot && subsOf(key).some(hidA));
 const acctTotal = (list, key) => r2(list.filter(x => x.key === key || parentOf(x.key) === key).reduce((s, x) => s + x.bal, 0));
 function showBalanceDetail(key, own) {   // own: only this account's own part, not its sub-accounts
   const list = balances(), r = list.find(x => x.key === key); if (!r) return;
@@ -4628,9 +4657,9 @@ function acctModel(colors) {
   const key = ui.acctSel, list = balances(), th = curLang() === 'th', b = k => (list.find(x => x.key === k) || { bal: 0 }).bal, tot = acctTotal(list, key);
   const keys = [key].concat(subsOf(key));
   return { page: 'acct', colors, sections: [
-    { rows: [{ type: 'row', title: th ? 'ยอดรวม' : 'Total', sub: th ? keys.length + ' กระเป๋า' : keys.length + ' pockets', value: baht(tot), vk: tot < 0 ? 'neg' : '' }] },
+    { rows: [{ type: 'row', title: th ? 'ยอดรวม' : 'Total', sub: th ? keys.length + ' กระเป๋า' : keys.length + ' pockets', value: acctHid(key) ? HB : baht(tot), vk: tot < 0 && !acctHid(key) ? 'neg' : '' }] },
     { header: { title: th ? 'กระเป๋า' : 'Pockets' }, tiles: true,
-      rows: keys.map(k => ({ type: 'row', id: k, tap: true, logo: logoOf(k), title: k === key ? (th ? 'บัญชีหลัก' : 'Main') : subLabel(k), value: baht(b(k)), vk: b(k) < 0 ? 'neg' : '' })) },
+      rows: keys.map(k => ({ type: 'row', id: k, tap: true, logo: logoOf(k), title: k === key ? (th ? 'บัญชีหลัก' : 'Main') : subLabel(k), value: hidA(k) ? HB : baht(b(k)), vk: b(k) < 0 && !hidA(k) ? 'neg' : '' })) },
     { footer: th ? 'แตะกระเป๋าเพื่อดูยอดเข้าออก ย้ายเงินระหว่างกระเป๋าใช้ “โอนเงิน” เพิ่มหรือลบกระเป๋าได้ที่ ตั้งค่า › บัญชี' : 'Tap a pocket for its money in and out. Move money between pockets with Transfer. Add or remove pockets in Settings › Accounts.',
       rows: [{ type: 'button', id: 'acctrec', title: th ? 'ดูรายการของบัญชีนี้' : 'See this account’s entries' }] }
   ] };
@@ -5114,7 +5143,7 @@ function refreshAssetValues() {
 let af = null;
 function openAssetForm(id) {
   const a = id ? assetsList().find(x => x.id === id) : null;
-  af = a ? { id, name: a.name, kind: a.kind || 'other', sym: isThSym(a.sym || '') ? a.sym.slice(0, -3) : (a.sym || ''), mkt: isThSym(a.sym || '') ? 'th' : 'us', fc: a.fc || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', gu: goldUnit(a.gu), value: String(assetVal(a, todayStr())) }
+  af = a ? { id, hid: !!a.hid, name: a.name, kind: a.kind || 'other', sym: isThSym(a.sym || '') ? a.sym.slice(0, -3) : (a.sym || ''), mkt: isThSym(a.sym || '') ? 'th' : 'us', fc: a.fc || '', qty: a.qty ? String(a.qty) : '', mp: a.mp ? String(a.mp) : '', gt: a.gt || 'bar', gu: goldUnit(a.gu), value: String(assetVal(a, todayStr())) }
          : { id: '', name: '', kind: 'stock', sym: '', mkt: 'us', fc: '', qty: '', mp: '', gt: 'bar', gu: 'baht', value: '' };
   if (pricedKind(af.kind)) pricesFetch();
   formSession++; pushChrome();
@@ -5168,6 +5197,8 @@ function assetForm() {
       : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
         : 'All of it, in baht, as it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
     rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
+  secs.push({ footer: th ? 'มูลค่าจะขึ้นเป็น ฿••• ทุกเครื่องที่ล็อกอิน แตะเพื่อดู' : 'Its value shows as ฿••• on every device you sign in on. Tap it to see.',
+    rows: [{ type: 'switch', id: 'ahid', title: th ? 'ซ่อนมูลค่า' : 'Hide the value', on: !!af.hid }] });
   secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : fund && fc ? fc : 'e.g. Gold 2 baht, SSF fund' }] });
   if (a) {
     const hs = assetHist(a).slice(-6).reverse();
@@ -5196,6 +5227,7 @@ function afAction(kind, v) {
   else if (kind === 'chip' && o.id === 'agt') { af.gt = o.v === 'orn' ? 'orn' : 'bar'; formSession++; }
   else if (kind === 'chip' && o.id === 'agu') { af.gu = goldUnit(String(o.v)); formSession++; }
   else if (kind === 'button' && v === 'adel') deleteAsset();
+  else if (kind === 'toggle' && o.id === 'ahid') af.hid = !!o.on;
 }
 async function deleteAsset() {
   const f = af; if (!f || !f.id) return;
@@ -5209,7 +5241,7 @@ function assetSheetAction() {
   const v = av ? av.v : parseAmount(af.value);
   let hist = old ? assetHist(old) : [];
   if (!old || assetVal(old, today) !== v) hist = hist.filter(x => x.d !== today).concat([{ d: today, v }]);   // one value a day; the last one wins
-  const a = { id: af.id || uid(), name: af.name.trim() || d.sym || d.fc, kind: af.kind, hist };
+  const a = Object.assign({ id: af.id || uid(), name: af.name.trim() || d.sym || d.fc, kind: af.kind, hist }, af.hid ? { hid: 1 } : {});
   if (af.kind === 'stock') Object.assign(a, { sym: d.sym, qty: d.qty }, !pxHas(d.sym) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
   if (af.kind === 'gold' && d.qty > 0) Object.assign(a, { qty: d.qty, gt: d.gt }, d.gu !== 'baht' ? { gu: d.gu } : {});
   if (af.kind === 'fund' && d.fc && d.qty > 0) Object.assign(a, { fc: d.fc, qty: d.qty }, !pxFund(d.fc) && d.mp > 0 ? { mp: d.mp, md: d.md } : {});
@@ -5224,7 +5256,7 @@ function assetsSection() {
   return { kind: 'assets', header: { title: 'Other assets', action: { id: 'addasset', title: '+ Add' } },
     rows: list.length ? list.map(a => { const hs = assetHist(a), last = hs[hs.length - 1];
       const what = a.kind === 'stock' && a.sym ? a.sym.replace(/\.BK$/, '') + ' · ' + a.qty + (th ? ' หุ้น' : ' shares') : a.kind === 'fund' && a.fc ? a.fc + ' · ' + a.qty + (th ? ' หน่วย' : ' units') : a.kind === 'gold' && a.qty ? a.qty + goldUnitTxt(a.gu, th) + ' · ' + T(a.gt === 'orn' ? 'Gold jewellery' : 'Gold bar') : T(assetKind(a.kind));
-      return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: baht(assetVal(a, today)) }; })
+      return { type: 'row', id: 'as:' + a.id, tap: true, title: a.name, sub: what + (last ? ' · ' + (isAutoAsset(a) ? (th ? 'ราคา ' : 'Price ') : 'Updated ') + F_DM.format(parseYmd(last.d)) : ''), value: a.hid ? HB : baht(assetVal(a, today)) }; })
       : [{ type: 'empty', text: 'Gold, funds, stocks, a car… add them to see your whole net worth', mascot: 'smile' }] };
 }
 
@@ -5257,7 +5289,7 @@ function netWorthHistory(n) {
   });
 }
 function netWorthSection() {
-  const d = netWorthData(), th = curLang() === 'th';
+  const d = netWorthData(), th = curLang() === 'th', hz = hideTot(), baht = n => hz ? HB : bahtOf(n);
   const rows = [{ type: 'row', title: 'Accounts & cash', value: baht(d.cash), vk: d.cash < 0 ? 'neg' : '' }];
   if (d.assets) rows.push({ type: 'row', title: 'Other assets', value: baht(d.assets) });
   if (d.owedToMe) rows.push({ type: 'row', title: th ? 'เพื่อนค้างคุณ' : 'Friends owe you', value: baht(d.owedToMe) });
@@ -5265,7 +5297,7 @@ function netWorthSection() {
   if (d.cards) rows.push({ type: 'row', title: th ? 'ยอดค้างบัตรเครดิต' : 'Credit card balances', value: baht(-d.cards), vk: 'neg' });
   const ch = d.change === 0 ? '' : (th ? 'เดือนนี้ ' : 'This month ') + (d.change > 0 ? '+' : '') + baht(d.change);
   rows.push({ type: 'row', title: th ? 'ความมั่งคั่งสุทธิ' : 'Net worth', sub: ch, value: baht(d.nw), vk: d.nw < 0 ? 'neg' : '' });
-  if (tx.length) {
+  if (tx.length && !hz) {
     const hs = netWorthHistory(6), full = m => F_M.format(m.d) + ' ' + m.d.getFullYear();
     // one bar a month: other assets stacked on the rest above the zero line; whatever is below zero (card balances, what you owe) hangs under it,
     // and a tick marks the net worth itself
@@ -5324,7 +5356,7 @@ function homeModel(colors) {
   return { page: 'home', colors, sections: [
     { rows: [{ type: 'greet', title: hi + (first ? ' ' + first : '') + '!' }] },
     { rows: [{ type: 'week', label: th ? 'สัปดาห์นี้' : 'This week', days: days.map(x => ({ wd: x.wd, v: x.v, mood: x.mood, today: x.today, fut: x.fut })) }] },
-    { rows: [{ type: 'hero', id: 'h:bal', tap: true, mas: total < 0 ? 'worried' : 'sparkle', small: 'Total balance', big: B(total), neg: total < 0,
+    { rows: [{ type: 'hero', id: 'h:bal', tap: true, mas: total < 0 ? 'worried' : 'sparkle', small: 'Total balance', big: hideTot() ? HB : B(total), neg: total < 0,
       sub: th ? bal.length + ' บัญชี' : bal.length + (bal.length === 1 ? ' place' : ' places') }] },
     { rows: [{ type: 'spend', id: 'h:sum', pages: [
       { k: weekBudget ? (th ? 'งบเหลือสัปดาห์นี้' : 'Budget left this week') : (th ? 'ใช้ไปสัปดาห์นี้' : 'Spent this week'), v: B(weekBudget ? weekBudget - weekSpent : weekSpent), neg: weekBudget > 0 && weekSpent > weekBudget, bars: bars(days) },
@@ -5363,12 +5395,12 @@ function balanceSections() {
   const spark = window.WEBUI ? sevenDaySpend() : null;   // web only: the iPhone app ignores it
   const nTop = list.filter(r => !parentOf(r.key)).length;   // sub-accounts count with their account
   return [
-    { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: baht(total), neg: total < 0, sub: nTop > 1 ? 'Across ' + nTop + ' places' : '' }] },
+    { rows: [{ type: 'hero', mas: total < 0 ? 'worried' : 'smile', small: 'Total balance', big: hideTot() ? HB : baht(total), neg: total < 0, sub: nTop > 1 ? 'Across ' + nTop + ' places' : '' }] },
     ...(spark ? [{ rows: [spark] }] : []),
     { header: { title: 'Accounts & cash' }, footer: 'Balance = starting balance + income − expenses, adjusted for money you lend, borrow and get back. Set starting balances in Settings.',
       rows: list.filter(r => !parentOf(r.key)).map(r => { const n = subsOf(r.key).length, bal = acctTotal(list, r.key);
         return { type: 'row', id: r.key, tap: true, logo: logoOf(r.name), title: r.name, sub: n ? (curLang() === 'th' ? n + ' บัญชีย่อย' : n + (n === 1 ? ' sub-account' : ' sub-accounts')) : (r.editable || r.open) ? '' : 'Not in your account list',
-          value: baht(bal), vk: bal < 0 ? 'neg' : '' }; }) },
+          value: acctHid(r.key) ? HB : baht(bal), vk: bal < 0 && !acctHid(r.key) ? 'neg' : '' }; }) },
     assetsSection(),
     netWorthSection()
   ];
@@ -5970,6 +6002,7 @@ function screenAction(kind, v) {
     else if (o.id === 'face') setFace(!!o.on).then(refreshScreen);
     else if (o.id === 'notify') (IOS ? setNotify(!!o.on) : setBillsWeb(!!o.on)).then(refreshScreen);
     else if (o.id === 'daily') setDaily(!!o.on).then(refreshScreen);
+    else if (o.id === 'hidetot') { settings = Object.assign({}, settings, { hideTot: !!o.on }); pushSettings(); sync(); render(); }
     else if (o.id === 'fpush') setFriendPush(!!o.on).then(refreshScreen);
     else if (o.id === 'sumw') setSummaryNotify('sumWeek', !!o.on).then(refreshScreen);
     else if (o.id === 'summ') setSummaryNotify('sumMonth', !!o.on).then(refreshScreen);
