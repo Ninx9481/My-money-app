@@ -11,13 +11,13 @@ const LS = {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const NF = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-// hide amounts (the eye button): every amount on screen shows as ••• until it is switched off; kept on this device only
+// hide amounts (the eye button): every amount on screen shows as **** until it is switched off; kept on this device only
 window.LMHIDE = LS.get('hideAmt', false) === true;
 // the Add page (typed or quick add) always shows its amounts; the web's Home sits on that page too (LMWEBHOME), and stays hidden
 const hideNow = () => { if (!window.LMHIDE) return false; try { return !(ui.page === 'entry' && !window.LMWEBHOME); } catch (e) { return true; } };
-const money = n => hideNow() ? '•••' : NF.format(n);
+const money = n => hideNow() ? '****' : NF.format(n);
 const bahtOf = n => baht(n);
-const baht = n => hideNow() ? '฿•••' : (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
+const baht = n => hideNow() ? '฿****' : (n < 0 ? '-' : '') + '฿' + money(Math.abs(n));
 window.LMSETHIDE = v => { window.LMHIDE = !!v; LS.set('hideAmt', !!v); try { render(); } catch (e) { /* not ready yet */ } };
 
 const pad = n => String(n).padStart(2, '0');
@@ -390,9 +390,9 @@ const accountNames = () => topAccountNames().flatMap(n => [n].concat(subsOf(n)))
 // pickers: sub-accounts show only once their account (or one of them) is picked
 const acctGroup = n => parentOf(n) || n;
 const pickNames = (names, picked) => { const g = new Set(picked.filter(Boolean).map(acctGroup)); return names.filter(n => !parentOf(n) || g.has(parentOf(n))); };
-/* hiding one account, sub-account or asset: its balance shows as ฿••• (tap it to see), on every device (kept in settings).
+/* hiding one account, sub-account or asset: its balance shows as ฿**** (tap it to see), on every device (kept in settings).
    settings.hideAcc = [account names], an asset's own hid: 1; settings.hideTot: totals that include a hidden one hide too */
-const HB = '฿•••';
+const HB = '฿****';
 const hidA = n => Array.isArray(settings.hideAcc) && settings.hideAcc.includes(n);
 const anyHid = () => accountNames().some(hidA) || assetsList().some(a => a.hid);
 const hideTot = () => !!settings.hideTot && anyHid();
@@ -1287,7 +1287,7 @@ function listForm() {
           .concat([{ type: 'field', id: 'lsaccadd', commit: true, kbd: 'text', value: '', placeholder: th ? 'เพิ่มบัญชีย่อย…' : 'Add sub-account…' }]) : []) }; })()] : []),
     ...(lf.sacc ? [(() => { const th = curLang() === 'th';
       return { header: { title: th ? 'ซ่อนยอดเงิน' : 'Hide the balance' },
-        footer: th ? 'ยอดที่ซ่อนจะขึ้นเป็น ฿••• ทุกเครื่องที่ล็อกอิน แตะการ์ดเพื่อดูยอดจริง ส่วนรายการรับจ่ายยังเห็นปกติ' : 'A hidden balance shows as ฿••• on every device you sign in on. Tap its card to see it. Entries still show their amounts.',
+        footer: th ? 'ยอดที่ซ่อนจะขึ้นเป็น ฿**** ทุกเครื่องที่ล็อกอิน แตะการ์ดเพื่อดูยอดจริง ส่วนรายการรับจ่ายยังเห็นปกติ' : 'A hidden balance shows as ฿**** on every device you sign in on. Tap its card to see it. Entries still show their amounts.',
         rows: [{ type: 'switch', id: 'lhid', title: lf.saccOn && lf.sacc.length ? (th ? 'บัญชีหลัก' : 'Main') : (th ? 'ซ่อนยอดบัญชีนี้' : 'Hide this balance'), on: !!lf.hid }]
           .concat(lf.saccOn ? lf.sacc.map(n => ({ type: 'switch', id: 'lhids:' + n, title: n, on: lf.hidSubs.includes(n) })) : []) }; })()] : []),
     ...(lf.subs ? [{ header: { title: 'Subcategories' }, footer: 'Optional. Pick one when you add an expense, e.g. Food › Dining out. Tap one to remove it.',
@@ -5206,7 +5206,7 @@ function assetForm() {
       : th ? 'มูลค่าทั้งหมดที่มีตอนนี้ เป็นเงินบาท อัปเดตเป็นครั้งคราวได้ เช่น ตอนราคากองทุนเปลี่ยน ทุกครั้งที่อัปเดตจะถูกเก็บไว้ใช้วาดกราฟความมั่งคั่งสุทธิ'
         : 'All of it, in baht, as it is worth now. Update it now and then (for example when the fund price changes). Each update is kept for the net worth chart.',
     rows: [{ type: 'field', id: 'aval', big: true, kbd: 'decimal', value: af.value, placeholder: '0.00' }] });
-  secs.push({ footer: th ? 'มูลค่าจะขึ้นเป็น ฿••• ทุกเครื่องที่ล็อกอิน แตะเพื่อดู' : 'Its value shows as ฿••• on every device you sign in on. Tap it to see.',
+  secs.push({ footer: th ? 'มูลค่าจะขึ้นเป็น ฿**** ทุกเครื่องที่ล็อกอิน แตะเพื่อดู' : 'Its value shows as ฿**** on every device you sign in on. Tap it to see.',
     rows: [{ type: 'switch', id: 'ahid', title: th ? 'ซ่อนมูลค่า' : 'Hide the value', on: !!af.hid }] });
   secs.push({ header: { title: 'Name' }, rows: [{ type: 'field', id: 'aname', left: true, kbd: 'text', value: af.name, placeholder: stock ? (cleanSym(af.sym) || 'e.g. NVIDIA') : fund && fc ? fc : 'e.g. Gold 2 baht, SSF fund' }] });
   if (a) {

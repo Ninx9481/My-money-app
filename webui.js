@@ -1624,7 +1624,7 @@
     const balCard = h('button', { class: 'w-hc bal', onclick: () => { if (lpDone) { lpDone = false; return; } goTab('summary'); }, oncontextmenu: e => e.preventDefault(),
       onpointerdown: () => { lpDone = false; clearTimeout(lpT); lpT = setTimeout(() => { lpDone = true; window.LMSETHIDE(!window.LMHIDE); if (navigator.vibrate) navigator.vibrate(12); showToast(L(window.LMHIDE ? 'Amounts hidden' : 'Amounts shown'), null, null, 'ok'); }, 550); },
       onpointerup: lpEnd, onpointerleave: lpEnd, onpointercancel: lpEnd }, deco(),
-      h('span', { class: 'k', text: L('Total balance') }), h('b', { text: D.hideTot ? '฿•••' : B(total) }),
+      h('span', { class: 'k', text: L('Total balance') }), h('b', { text: D.hideTot ? '฿****' : B(total) }),
       h('small', { text: th ? D.bal.length + ' บัญชี' : D.bal.length + (D.bal.length === 1 ? ' place' : ' places') }), cdEl, h('span', { class: 'mas' }, lemon('sparkle', 96)));
     // spending widget: swipe between this week (a bar per day) and this month (a bar per day of the month)
     const barsOf = (list, cls) => { const mx = Math.max(1, ...list.map(x => x.v)), el = h('span', { class: 'bars' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
