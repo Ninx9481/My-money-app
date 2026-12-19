@@ -195,6 +195,14 @@ service cloud.firestore {
           || (request.resource.data.k == 'req' && exists(reqDoc(request.resource.data.to, me()))));
       allow read, update, delete: if false;
     }
+    // a code to link LINE (Settings › LINE): 6 digits, my own uid, good for 10 minutes. Nobody reads it but the LINE bot
+    // (line/worker.mjs, a service account), which deletes it once used. lineu/ and lfail/ (the bot's own) match no rule here.
+    match /lnk/{code} {
+      allow create: if request.auth != null && code.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['u', 'exp']) && request.resource.data.u == request.auth.uid
+        && request.resource.data.exp is int && request.resource.data.exp <= request.time.toMillis() + 660000;
+      allow read, update, delete: if false;
+    }
     // srv/{doc} (the reminder's VAPID key pair) matches no rule here, so no app user can read or write it
 
     // usage, one document per person: counts and dates only (no amounts, notes or names)

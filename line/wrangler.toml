@@ -1,0 +1,5 @@
+# Lemoney's LINE bot (see worker.mjs). Deployed by .github/workflows/line-bot.yml.
+name = "lemoney-line"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
