@@ -6070,7 +6070,7 @@ function fsPlain(d) {
    to this account: the bot writes lid into users/{uid}/meta/line. While linked, this app keeps a snapshot there (field s) after each
    sync: balances worked out here (friends' loans included), which accounts are hidden, day totals, recent entries and how notes map to
    categories, so the bot answers like the app. Entries typed in LINE are written as ordinary entries in users/{uid}/tx. */
-const LINE_OA = '';   // the LINE Official Account's basic ID, e.g. '@123abcde'
+const LINE_OA = '@854hbebw';   // the LINE Official Account's basic ID, e.g. '@123abcde'
 let lineSt = { got: false, on: false, code: '', exp: 0, busy: false, err: '' }, linePoll = 0, lineLast = '', linePullAt = 0;
 const lineDoc = () => 'users/' + fbUser.uid + '/meta/line';
 async function lineLoad() {
