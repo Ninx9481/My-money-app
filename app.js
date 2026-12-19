@@ -4319,6 +4319,15 @@ async function showSubDetail(id) {
 // an account with sub-accounts: its own money plus theirs
 const topBalances = () => { const l = balances(); return l.filter(r => !parentOf(r.key)).map(r => Object.assign({}, r, { bal: acctTotal(l, r.key) })); };
 // an account's card is hidden when it is, or (totals hidden too) when one of its sub-accounts is
+// press and hold a card: hide or show that account, pocket or asset (kept in settings, so every device follows); returns the new state, or null
+window.LMHOLD = id => {
+  id = String(id || '');
+  if (id.startsWith('as:')) { const aid = id.slice(3), a = assetsList().find(x => String(x.id) === aid); if (!a) return null;
+    const on = !a.hid; saveAssets(assetsList().map(x => x === a ? Object.assign({}, x, { hid: on ? 1 : undefined }) : x)); sync(); render(); return on; }
+  if (!accountNames().includes(id)) return null;
+  const cur = Array.isArray(settings.hideAcc) ? settings.hideAcc : [], on = !cur.includes(id);
+  settings = Object.assign({}, settings, { hideAcc: on ? cur.concat([id]) : cur.filter(x => x !== id) }); pushSettings(); sync(); render(); return on;
+};
 const acctHid = key => hidA(key) || (!!settings.hideTot && subsOf(key).some(hidA));
 const acctTotal = (list, key) => r2(list.filter(x => x.key === key || parentOf(x.key) === key).reduce((s, x) => s + x.bal, 0));
 function showBalanceDetail(key, own) {   // own: only this account's own part, not its sub-accounts
@@ -4660,7 +4669,7 @@ function acctModel(colors) {
     { rows: [{ type: 'row', title: th ? 'ยอดรวม' : 'Total', sub: th ? keys.length + ' กระเป๋า' : keys.length + ' pockets', value: acctHid(key) ? HB : baht(tot), vk: tot < 0 && !acctHid(key) ? 'neg' : '' }] },
     { header: { title: th ? 'กระเป๋า' : 'Pockets' }, tiles: true,
       rows: keys.map(k => ({ type: 'row', id: k, tap: true, logo: logoOf(k), title: k === key ? (th ? 'บัญชีหลัก' : 'Main') : subLabel(k), value: hidA(k) ? HB : baht(b(k)), vk: b(k) < 0 && !hidA(k) ? 'neg' : '' })) },
-    { footer: th ? 'แตะกระเป๋าเพื่อดูยอดเข้าออก ย้ายเงินระหว่างกระเป๋าใช้ “โอนเงิน” เพิ่มหรือลบกระเป๋าได้ที่ ตั้งค่า › บัญชี' : 'Tap a pocket for its money in and out. Move money between pockets with Transfer. Add or remove pockets in Settings › Accounts.',
+    { footer: th ? 'แตะกระเป๋าเพื่อดูยอดเข้าออก กดค้างเพื่อซ่อนหรือแสดงยอด ย้ายเงินระหว่างกระเป๋าใช้ “โอนเงิน” เพิ่มหรือลบกระเป๋าได้ที่ ตั้งค่า › บัญชี' : 'Tap a pocket for its money in and out; press and hold to hide or show its amount. Move money between pockets with Transfer. Add or remove pockets in Settings › Accounts.',
       rows: [{ type: 'button', id: 'acctrec', title: th ? 'ดูรายการของบัญชีนี้' : 'See this account’s entries' }] }
   ] };
 }

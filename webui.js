@@ -23,7 +23,7 @@
     'Savings goals': 'เป้าหมายการออม', '+ New goal': '+ เป้าหมายใหม่', 'What are you saving for? Add a goal': 'เก็บเงินเพื่ออะไรอยู่? เพิ่มเป้าหมาย', 'Goal reached': 'ถึงเป้าแล้ว',
     'Tools': 'เครื่องมือ', 'Tax estimate': 'ประมาณภาษี', 'Train fare type': 'ประเภทค่าโดยสารรถไฟฟ้า', 'PromptPay number': 'เบอร์พร้อมเพย์', 'Not set': 'ยังไม่ตั้ง',
     'Account & sign out': 'บัญชีและออกจากระบบ', 'Sign in or create account': 'เข้าสู่ระบบหรือสร้างบัญชี', 'entries': 'รายการ', 'day streak': 'วันติดกัน', 'days tracking': 'วันที่บันทึก', 'day tracking': 'วันที่บันทึก',
-    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Forecast · cycle': 'คาดสิ้นรอบ', 'Forecast · month': 'คาดสิ้นเดือน', 'Same as last week': 'เท่ากับสัปดาห์ก่อน', 'No spending yet this week': 'สัปดาห์นี้ยังไม่ได้ใช้เงิน', 'Average per day': 'เฉลี่ยวันละ', 'Over budget by': 'เกินงบ', 'Under budget by': 'ต่ำกว่างบ', 'Spent so far': 'ใช้ไปแล้ว', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Friends': 'เพื่อน', 'Notifications': 'แจ้งเตือน', 'Amounts hidden': 'ซ่อนยอดเงินแล้ว', 'Amounts shown': 'แสดงยอดเงินแล้ว', 'On': 'เปิด', 'Off': 'ปิด', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
+    'Duplicate entry': 'ทำซ้ำรายการนี้', 'Record again': 'จดซ้ำ', 'Forecast · cycle': 'คาดสิ้นรอบ', 'Forecast · month': 'คาดสิ้นเดือน', 'Same as last week': 'เท่ากับสัปดาห์ก่อน', 'No spending yet this week': 'สัปดาห์นี้ยังไม่ได้ใช้เงิน', 'Average per day': 'เฉลี่ยวันละ', 'Over budget by': 'เกินงบ', 'Under budget by': 'ต่ำกว่างบ', 'Spent so far': 'ใช้ไปแล้ว', 'Possible duplicates': 'อาจจดซ้ำ', 'Recurring': 'ประจำ', 'Looks like a monthly payment': 'ดูเหมือนจ่ายทุกเดือน', 'Not now': 'ไม่ใช่ตอนนี้', 'Add to Bills': 'เพิ่มในบิล', 'Frequent entries': 'รายการที่จดบ่อย', 'Hide amounts': 'ซ่อนยอดเงิน', 'Show amounts': 'แสดงยอดเงิน', 'Friends': 'เพื่อน', 'Notifications': 'แจ้งเตือน', 'Amounts hidden': 'ซ่อนยอดเงินแล้ว', 'Amounts shown': 'แสดงยอดเงินแล้ว', 'Amount hidden': 'ซ่อนยอดนี้แล้ว', 'Amount shown': 'แสดงยอดนี้แล้ว', 'On': 'เปิด', 'Off': 'ปิด', 'Save image': 'บันทึกรูป', 'Any amount': 'ไม่ระบุยอด', 'Fare': 'ค่าโดยสาร',
     'Theme': 'ธีม', 'Language': 'ภาษา', 'Week starts on': 'สัปดาห์เริ่มวัน', 'Sync now': 'ซิงก์ตอนนี้', 'How to use': 'วิธีใช้',
     'Home': 'หน้าแรก', 'Total balance': 'ยอดเงินรวม', 'Budget left this month': 'งบเหลือเดือนนี้', 'Spent this week': 'ใช้ไปสัปดาห์นี้', 'Budget left this week': 'งบเหลือสัปดาห์นี้', 'Tap to see the whole month': 'แตะเพื่อดูทั้งเดือน', 'Previous month': 'เดือนก่อน', 'Next month': 'เดือนถัดไป',
     'none': 'ไม่ใช้', 'No-spend days': 'วันไม่ใช้เงิน', 'Days well over': 'วันใช้เกินมาก', 'Today you can still spend': 'วันนี้ใช้ได้อีก', 'Over today’s share by': 'วันนี้เกินไป',
@@ -2177,9 +2177,17 @@
   const BANK_COL = { kbank: '#14a04a', ktb: '#1ba5e1', scb: '#4e2a84', bbl: '#1e4598', krungsri: '#f2b705', ttb: '#0050f0', gsb: '#e2187d', baac: '#00a651', ghb: '#f58220',
     uob: '#0b3979', cimb: '#7e2f36', kkp: '#5b4b9a', lhb: '#6d6e71', icbc: '#c4161c', dime: '#1fb86b', make: '#1aa9b8', truemoney: '#ff6a13', kept: '#2d3192', ibank: '#00694b' };
   const shipCol = logo => { const m = /bank-([a-z]+)\.png/.exec(String(logo || '')); return m ? BANK_COL[m[1]] || '' : ''; };
+  // tap: open · press and hold: hide or show this account / pocket / asset (like the Home balance card)
+  function holdable(id, tap) {
+    let t = 0, done = false; const end = () => clearTimeout(t);
+    return { onclick: () => { if (done) { done = false; return; } tap(); }, oncontextmenu: e => e.preventDefault(),
+      onpointerdown: () => { done = false; clearTimeout(t); t = setTimeout(() => { const on = window.LMHOLD ? window.LMHOLD(id) : null; if (on === null) return; done = true;
+        if (navigator.vibrate) navigator.vibrate(12); showToast(L(on ? 'Amount hidden' : 'Amount shown'), null, null, 'ok'); }, 550); },
+      onpointerup: end, onpointerleave: end, onpointercancel: end };
+  }
   function blobTile(r, logo) {
     const col = shipCol(logo) || (logo && blobTint[logo]) || (isCash(r.title) ? '#2f9e64' : nameCol(r.title));
-    const el = h('button', { class: 'w-tile w-btile', style: '--bc:' + col, onclick: () => send('screen', 'row', r.id) },
+    const el = h('button', Object.assign({ class: 'w-tile w-btile', style: '--bc:' + col }, holdable(r.id, () => send('screen', 'row', r.id))),
       h('span', { class: 'bb', 'aria-hidden': 'true', html: '<svg width="96" height="92" viewBox="0 0 96 92"><path d="' + BLOB_PATH + '"/></svg>' }),
       bankAv('tav', r.title, logo, '#fff'),
       h('span', { class: 'bt' }, h('span', { class: 'tn', text: r.title }), r.sub ? h('span', { class: 'ts', text: r.sub }) : null),
@@ -2322,7 +2330,7 @@
       } else if (isAssets) {   // other assets: tiles like the accounts above, with the type and last update under the value
         card = h('div', { class: 'w-tiles' }, rows.map(r => blobTile(r, '')));
       } else if (asList) {   // the same accounts / assets as a compact list, logo on the left
-        card = h('div', { class: 'w-group w-blist' }, rows.map(r => h('button', { class: 'w-row tap', onclick: () => send('screen', 'row', r.id) },
+        card = h('div', { class: 'w-group w-blist' }, rows.map(r => h('button', Object.assign({ class: 'w-row tap' }, holdable(r.id, () => send('screen', 'row', r.id))),
           bankAv('tav', r.title, r.logo || '', pastel(r.title)),
           h('div', { class: 'wmid' }, h('div', { class: 'ti', text: r.title || '' }), r.sub ? h('div', { class: 'su', text: r.sub }) : null),
           h('span', { class: 'va ' + fmtVk(r.vk), text: r.value || '' }))));
