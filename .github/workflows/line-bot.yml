@@ -1,0 +1,79 @@
+name: LINE bot
+
+# Lemoney's LINE chat (line/worker.mjs) on Cloudflare Workers. Tests run on every pull request that touches it; it is deployed
+# when such a change reaches main (or by hand from the Actions tab).
+# Secrets: CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"), CLOUDFLARE_ACCOUNT_ID, LINE_CHANNEL_SECRET,
+# LINE_CHANNEL_TOKEN (from the LINE Developers console), and PRICE_BOT_SA (already used by the reminders).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'line/**'
+      - 'catai.js'
+      - 'catai-model.json'
+      - '.github/workflows/line-bot.yml'
+  pull_request:
+    paths:
+      - 'line/**'
+      - 'catai.js'
+      - 'catai-model.json'
+      - '.github/workflows/line-bot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: line-bot
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        run: node line/test.mjs
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        id: chk
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LS: ${{ secrets.LINE_CHANNEL_SECRET }}
+          LT: ${{ secrets.LINE_CHANNEL_TOKEN }}
+          SA: ${{ secrets.PRICE_BOT_SA }}
+        run: |
+          missing=""
+          [ -n "$CF" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$ACC" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$LS" ] || missing="$missing LINE_CHANNEL_SECRET"
+          [ -n "$LT" ] || missing="$missing LINE_CHANNEL_TOKEN"
+          [ -n "$SA" ] || missing="$missing PRICE_BOT_SA"
+          if [ -n "$missing" ]; then echo "::notice::LINE bot not deployed, missing secrets:$missing"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Deploy
+        if: steps.chk.outputs.ok == '1'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: line
+          secrets: |
+            LINE_CHANNEL_SECRET
+            LINE_CHANNEL_TOKEN
+            PRICE_BOT_SA
+        env:
+          LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+          LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
+          PRICE_BOT_SA: ${{ secrets.PRICE_BOT_SA }}

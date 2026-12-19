@@ -1825,6 +1825,7 @@ async function sync(manual) {
     if (f === 'err') { setSync('err', 'Server error'); return; }
     if (f === 'net') { setSync('warn', queue.length ? pendingText() : 'Offline'); return; }
 
+    const pullAt = Date.now();
     let res = await backendGet();
     if (!res.ok) { statInc('sync_fail'); setSync('err', res.error === 'unauthorized' ? (fbUser ? 'Sign in again' : 'Wrong key') : 'Error'); return; }
     if (fbUser && !(res.tx || []).length && !Object.keys(res.settings || {}).length) {
@@ -1870,6 +1871,7 @@ async function sync(manual) {
     if (fbUser && LS.get('settingsPulled:' + fbUser.uid, false) && autoBankLogos()) { await flush(); render(); }
     setSync(queue.length ? 'warn' : 'ok', queue.length ? pendingText() : undefined);
     statInc('sync_ok'); statFlush(manual);
+    if (fbUser) { linePullAt = pullAt; if (!lineSt.got) lineLoad().then(() => lineSnapPush(pullAt)); else lineSnapPush(pullAt); }
     if (manual) toast('All synced');
   } catch (e) {
     setSync('warn', queue.length ? pendingText() : 'Offline');
@@ -4114,7 +4116,7 @@ function summaryModel(colors) {
 const SETTINGS_LISTS = [['accounts', 'Accounts'], ['expense', 'Expense categories'], ['income', 'Income categories'], ['travel', 'Travel types'], ['merchants', 'Shops & apps'], ['people', 'People']];
 // pages inside Settings (iPhone app): [full name, short title shown in the top bar]
 const SET_SUBS = { open: ['Starting balances', 'Start balances'], accounts: ['Accounts', 'Accounts'], expense: ['Expense categories', 'Expenses'],
-  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], taxinc: ['Income categories', 'Income'] };
+  income: ['Income categories', 'Income'], travel: ['Travel types', 'Travel'], merchants: ['Shops & apps', 'Shops'], groups: ['Category groups', 'Groups'], people: ['People', 'People'], cards: ['Credit cards', 'Cards'], appearance: ['Appearance', 'Appearance'], connect: ['Google Sheet (old)', 'Google Sheet'], account: ['Account', 'Account'], backup: ['Backup & restore', 'Backup'], pay: ['PromptPay QR', 'PromptPay'], fare: ['Fare type', 'Fare type'], help: ['How to use', 'How to use'], tax: ['Tax', 'Tax'], line: ['LINE', 'LINE'], taxinc: ['Income categories', 'Income'] };
 const settingsTitle = () => ui.page === 'import' ? (curLang() === 'th' ? 'ตรวจก่อนนำเข้า' : 'Review import') : (ui.page === 'settings' && ui.settingsSub) ? SET_SUBS[ui.settingsSub][1] : (ui.page === 'summary' && ui.sumView === 'balance') ? 'Balance' : (ui.page === 'summary' && ui.sumView === 'goals') ? 'Goals' : (ui.page === 'person') ? personName() : (ui.page === 'acct') ? (ui.acctSel || 'Account') : (ui.page === 'friend') ? ((frState.list.find(x => x.uid === frSel) || {}).name || 'Friend') : (ui.page === 'goal') ? goalName() : (ui.page === 'txn') ? 'Entry details' : TITLES[ui.page];
 const FARE_TL = { general: 'General', student: 'Student', senior: 'Senior' };
 function fareSummary() {
@@ -4175,7 +4177,7 @@ function settingsModel(colors) {
     const cnt = key => String((draft[key] || []).length);
     secs.push({ header: { title: 'Accounts & money' }, rows: [nav('accounts', cnt('accounts')), nav('cards', String(cardsList().length || '')), nav('open', nOpen ? String(nOpen) : ''), nav('pay', (settings.profile && settings.profile.pp) ? '•••' + String(settings.profile.pp).slice(-4) : '')] });
     secs.push({ header: { title: 'Categories & lists' }, rows: [nav('expense', cnt('expense')), nav('income', cnt('income')), nav('travel', cnt('travel')), nav('merchants', cnt('merchants')), nav('people', cnt('people')), nav('groups', '')] });
-    secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')] });
+    secs.push({ header: { title: 'Tools' }, rows: [nav('fare', fareSummary()), nav('tax', '')].concat(fbUser ? [nav('line', LS.get('lineOn', false) ? (curLang() === 'th' ? 'เชื่อมแล้ว' : 'Linked') : '')] : []) });
     { const th = curLang() === 'th';
       secs.push({ header: { title: th ? 'ความเป็นส่วนตัว' : 'Privacy' }, keepFoot: true,
         footer: th ? 'ซ่อนยอดบัญชี กระเป๋า หรือทรัพย์สินทีละอันได้ในหน้าแก้ไขของมัน เปิดตัวนี้ถ้าอยากให้ยอดรวมที่นับรายการที่ซ่อนอยู่ (ยอดเงินรวม การ์ดบัญชีที่มีกระเป๋าซ่อน ความมั่งคั่งสุทธิ) ซ่อนด้วย'
@@ -4256,6 +4258,7 @@ function settingsModel(colors) {
   }
   if (sub === 'account') return accountModel(base);
   if (sub === 'help') return helpModel(base);
+  if (sub === 'line') return lineModel(base);
   if (sub === 'backup') return backupModel(base);
   if (sub === 'tax') return taxModel(base);
   if (sub === 'taxinc') return taxIncomeModel(base);
@@ -5905,6 +5908,7 @@ function screenAction(kind, v) {
     else if (ui.page === 'subs') { if (String(v).startsWith('pc:')) payCard(String(v).slice(3)); else if (v === 'addplan') { ui.billTab = 'card'; openSub(''); } else payTap(v); }
     else if (ui.page === 'recent') { if (v === 'more') { ui.recentN += 50; renderRecent(); } else if (v === 'recadd') { const r = recSuggestion(); if (r) addRecAsSub(r); } }
     else if (ui.page === 'profile') { if (v === 'rmphoto') setProfile({ photo: '' }); }
+    else if (ui.page === 'settings' && ui.settingsSub === 'line') { if (v === 'linecode') lineCode(); else if (v === 'lineoff') lineOff(); else if (v === 'lineadd') window.open('https://line.me/R/ti/p/' + encodeURIComponent(LINE_OA), '_blank'); }
     else if (ui.page === 'settings' && ui.settingsSub === 'help') { if (v === 'tour' && window.WEBUI && window.WEBUI.tour) window.WEBUI.tour(true); else if (v === 'mis') { missionStart(); if (window.WEBUI && window.WEBUI.home) window.WEBUI.home(); } }
     else if (ui.page === 'person' && v === 'offset') offsetPerson(ui.person);
     else if (ui.page === 'acct' && v === 'acctrec') { ui.q = ''; ui.f = Object.assign({}, F_EMPTY, { acc: ui.acctSel }); ui.recentN = 50; showPage('recent'); }
@@ -6060,6 +6064,95 @@ function fsPlain(d) {
   Object.keys(f).forEach(k => { o[k] = fsUnval(f[k]); });
   if (d && d.name) o._id = d.name.split('/').pop();
   return o;
+}
+/* ================= LINE (line/worker.mjs answers the LINE chat) =================
+   Settings › LINE makes a 6-digit code in lnk/{code} { u, exp } (10 minutes, used once). Typed in the LINE chat, it links that LINE user
+   to this account: the bot writes lid into users/{uid}/meta/line. While linked, this app keeps a snapshot there (field s) after each
+   sync: balances worked out here (friends' loans included), which accounts are hidden, day totals, recent entries and how notes map to
+   categories, so the bot answers like the app. Entries typed in LINE are written as ordinary entries in users/{uid}/tx. */
+const LINE_OA = '';   // the LINE Official Account's basic ID, e.g. '@123abcde'
+let lineSt = { got: false, on: false, code: '', exp: 0, busy: false, err: '' }, linePoll = 0, lineLast = '', linePullAt = 0;
+const lineDoc = () => 'users/' + fbUser.uid + '/meta/line';
+async function lineLoad() {
+  if (!fbUser) return;
+  try {
+    const d = await fsRest('GET', lineDoc()), p = d ? fsPlain(d) : {}, was = lineSt.on;
+    lineSt.on = !!p.lid; lineSt.got = true; LS.set('lineOn', lineSt.on);
+    if (lineSt.on && !was) { lineSt.code = ''; lineLast = ''; clearInterval(linePoll); lineSnapPush(linePullAt || Date.now()); if (ui.page === 'settings' && ui.settingsSub === 'line') toast(curLang() === 'th' ? 'เชื่อม LINE แล้ว' : 'LINE linked'); }
+    if (ui.page === 'settings' && ui.settingsSub === 'line') render();
+  } catch (e) { /* offline: try again later */ }
+}
+function lineSnap(ft) {
+  const th = curLang() === 'th', disp = n => th ? T(n) : n;
+  const acc = balances().filter(r => r.editable || r.bal).map(r => ({ k: r.key, n: r.key === CASH_KEY ? disp('Cash') : parentOf(r.key) ? subLabel(r.key) : r.name, p: parentOf(r.key), b: r.bal, h: hidA(r.key) }));
+  const cyc = window.LMCYCLE ? window.LMCYCLE() : { s: todayStr().slice(0, 8) + '01', e: todayStr() };
+  const from = [cyc.s, ymd(addDays(new Date(), -40))].sort()[0], days = {};
+  tx.forEach(t => { if (t.date < from || t.type === 'transfer') return; const d = days[t.date] || (days[t.date] = [0, 0]); d[t.type === 'income' ? 1 : 0] = r2(d[t.type === 'income' ? 1 : 0] + (Number(t.amount) || 0)); });
+  const rec = sortTx(tx).filter(t => t.type !== 'transfer').slice(0, 8).map(t => { const c = t.travel ? t.sub : t.category;
+    return { id: t.id, d: t.date, t: t.type, a: t.amount, n: t.note || disp(c), c: disp(c), ac: t.method === 'cash' ? CASH_KEY : t.account, at: Date.parse(t.createdAt) || 0 }; });
+  const hist = {}; Object.entries(qkHistory()).slice(-600).forEach(([k, h]) => { hist[k] = [h.type, h.travel ? 1 : 0, h.cat]; });
+  const km = {}; Object.keys(QK_AI_EXP).concat(Object.keys(QK_AI_TRV), Object.keys(QK_AI_INC)).forEach(c => { const r = qkAiMap(c); if (r) km[c] = [r.type, r.travel ? 1 : 0, r.cat]; });
+  const cn = {}; [NONE, TRAVEL].concat(settings.expense, settings.income, settings.travel).forEach(x => { const n = parseItem(x).name; cn[n] = disp(n); });
+  return { v: 1, lang: curLang(), tz: new Date().getTimezoneOffset(), ft, ht: !!settings.hideTot, acc, cs: cyc.s, ce: cyc.e, days, rec, hist, km, cn, da: dfDefaultAcct() };
+}
+async function lineSnapPush(ft) {
+  if (!fbUser || !LS.get('lineOn', false)) return;
+  try {
+    const s = lineSnap(ft), same = JSON.stringify(Object.assign({}, s, { ft: 0 }));
+    if (same === lineLast) return;
+    await fsRest('PATCH', lineDoc() + '?updateMask.fieldPaths=s', { fields: fsFields({ s: JSON.stringify(s) }) });
+    lineLast = same;
+  } catch (e) { /* next sync tries again */ }
+}
+async function lineCode() {
+  if (!fbUser || lineSt.busy) return;
+  lineSt.busy = true; lineSt.err = ''; render();
+  for (let i = 0; i < 3 && !lineSt.code; i++) {
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), exp = Date.now() + 600e3;
+    try { await fsRest('PATCH', 'lnk/' + code + '?currentDocument.exists=false', { fields: fsFields({ u: fbUser.uid, exp }) }); lineSt.code = code; lineSt.exp = exp; }
+    catch (e) { lineSt.err = String(e && e.message || e); }
+  }
+  lineSt.busy = false; render();
+  if (!lineSt.code) { toast(curLang() === 'th' ? 'ขอรหัสไม่สำเร็จ ลองใหม่อีกครั้ง' : 'Could not get a code. Try again.'); return; }
+  clearInterval(linePoll);
+  linePoll = setInterval(() => {
+    const here = ui.page === 'settings' && ui.settingsSub === 'line';
+    if (!here || Date.now() > lineSt.exp || lineSt.on) { clearInterval(linePoll); if (Date.now() > lineSt.exp) { lineSt.code = ''; if (here) render(); } return; }
+    lineLoad();
+  }, 3000);
+}
+async function lineOff() {
+  if (!fbUser) return;
+  try { await fsRest('PATCH', lineDoc() + '?updateMask.fieldPaths=lid&updateMask.fieldPaths=s&updateMask.fieldPaths=ln', { fields: fsFields({ lid: '', s: '', ln: '' }) }); }
+  catch (e) { toast(curLang() === 'th' ? 'ยังเลิกเชื่อมไม่ได้ ลองใหม่อีกครั้ง' : 'Could not unlink. Try again.'); return; }
+  lineSt.on = false; lineLast = ''; LS.set('lineOn', false); render(); toast(curLang() === 'th' ? 'เลิกเชื่อม LINE แล้ว' : 'LINE unlinked');
+}
+function lineModel(base) {
+  const th = curLang() === 'th', secs = [];
+  if (!fbUser) { secs.push({ rows: [{ type: 'empty', text: th ? 'ล็อกอินก่อนเพื่อเชื่อม LINE' : 'Sign in first to link LINE', mascot: 'smile' }] }); return Object.assign({ page: 'settings:line', sections: secs }, base); }
+  if (!lineSt.got) lineLoad();
+  if (lineSt.on) {
+    secs.push({ rows: [{ type: 'row', title: th ? 'สถานะ' : 'Status', value: th ? 'เชื่อมแล้ว ✓' : 'Linked ✓', vk: 'income' }] });
+    secs.push({ header: { title: th ? 'พิมพ์ในแชต LINE ได้แบบนี้' : 'Type in the LINE chat' }, keepFoot: true,
+      footer: th ? 'บัญชีที่ซ่อนยอดไว้ในแอป ในไลน์ก็ขึ้นเป็น ฿**** เหมือนกัน รายการที่จดทางไลน์จะขึ้นในแอปเมื่อซิงก์ครั้งถัดไป' : 'Accounts hidden in the app show as ฿**** in LINE too. Entries typed in LINE appear here at the next sync.',
+      rows: (th ? [['กาแฟ 60', 'จดรายจ่าย'], ['ข้าว 50 น้ำ 15', 'หลายรายการ'], ['+เงินเดือน 30000', 'รายรับ'], ['ข้าว 80 เมื่อวาน', 'ย้อนวัน'], ['ข้าว 80 จาก KBank', 'เลือกบัญชี'],
+          ['ยอด / ยอด MAKE', 'ดูยอดเงิน'], ['วันนี้ / เดือนนี้', 'ใช้ไปเท่าไหร่'], ['ล่าสุด', 'รายการล่าสุด'], ['ยกเลิก', 'ลบที่เพิ่งจด']]
+        : [['coffee 60', 'an expense'], ['rice 50 water 15', 'several'], ['+salary 30000', 'income'], ['lunch 80 yesterday', 'an earlier day'], ['lunch 80 from KBank', 'pick the account'],
+          ['balance / balance MAKE', 'balances'], ['today / month', 'spending'], ['recent', 'last entries'], ['undo', 'remove the last one']]).map(([a, b]) => ({ type: 'row', title: a, value: b, vk: 'muted', light: true })) });
+    secs.push({ rows: [{ type: 'button', id: 'lineoff', title: th ? 'เลิกเชื่อม LINE' : 'Unlink LINE', style: 'danger' }] });
+  } else {
+    secs.push({ keepFoot: true, footer: th ? 'จดรายการและถามยอดได้จากแชต LINE ข้อความที่พิมพ์ในแชตผ่านเซิร์ฟเวอร์ของ LINE และของ Lemoney สลิปยังอ่านในเครื่องเหมือนเดิม'
+        : 'Write things down and ask for balances in a LINE chat. What you type there passes through LINE\u2019s servers and Lemoney\u2019s. Slips are still read on this device.',
+      rows: (th ? ['เพิ่มเพื่อน LINE ของ Lemoney' + (LINE_OA ? ' ' + LINE_OA : ''), 'กด "ขอรหัสเชื่อม"', 'พิมพ์รหัส 6 หลักในแชต LINE ภายใน 10 นาที']
+        : ['Add Lemoney on LINE' + (LINE_OA ? ' ' + LINE_OA : ''), 'Tap "Get a link code"', 'Type the 6-digit code in the LINE chat within 10 minutes']).map((x, i) => ({ type: 'row', title: (i + 1) + '. ' + x, light: true })) });
+    if (LINE_OA) secs.push({ rows: [{ type: 'button', id: 'lineadd', title: th ? 'เพิ่มเพื่อนใน LINE' : 'Add friend on LINE', glass: true }] });
+    if (lineSt.code && Date.now() < lineSt.exp) {
+      const m = Math.max(1, Math.ceil((lineSt.exp - Date.now()) / 60000));
+      secs.push({ header: { title: th ? 'รหัสเชื่อม' : 'Link code' }, footer: th ? 'พิมพ์รหัสนี้ในแชต LINE ของ Lemoney ใช้ได้อีก ' + m + ' นาที' : 'Type this code in the Lemoney LINE chat. Good for ' + m + ' more min.',
+        rows: [{ type: 'hero', small: th ? 'รหัส' : 'Code', big: lineSt.code.slice(0, 3) + ' ' + lineSt.code.slice(3), sub: '' }] });
+    } else secs.push({ rows: [{ type: 'button', id: 'linecode', title: lineSt.busy ? (th ? 'กำลังขอรหัส…' : 'Getting a code…') : (th ? 'ขอรหัสเชื่อม' : 'Get a link code'), glass: true }] });
+  }
+  return Object.assign({ page: 'settings:line', sections: secs }, base);
 }
 async function fsList(path) { const r = await fsRest('GET', path + '?pageSize=300'); return ((r && r.documents) || []).map(fsPlain); }
 /* Notifications between friends: a small note in nq/{id} { to, k (what happened), n (my name), by, at }, no amounts or items.
