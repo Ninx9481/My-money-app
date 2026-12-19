@@ -1044,7 +1044,10 @@ function goalInfo(g) {
     if (!past) per = Math.ceil(left / Math.max(months, 1));
     note += past ? ' · Past target date' : ' · ' + baht(per) + ' / month until ' + F_DM.format(d);
   }
-  return { bal, target, left, pct, note, done, per, past };
+  // a goal on a hidden account or pocket: no saved amount, nothing left to go, no monthly figure (each would give the balance away)
+  const hid = acctHid(g.acct);
+  if (hid && !done) note = g.date ? (past ? 'Past target date' : 'Until ' + F_DM.format(parseYmd(g.date))) : '';
+  return { bal, target, left, pct, note, done, per, past, hid };
 }
 function goalsModel(colors) {
   const list = goalsList();
@@ -1055,7 +1058,7 @@ function goalsModel(colors) {
   } else {
     secs.push({ rows: list.map(g => {
       const i = goalInfo(g);
-      return { type: 'bar', id: 'g:' + g.id, tap: true, title: g.name || 'Goal', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: i.note, mas: 'goal' };
+      return { type: 'bar', id: 'g:' + g.id, tap: true, title: g.name || 'Goal', value: (i.hid ? HB : baht(i.bal)) + ' / ' + baht(i.target), w: i.hid && !i.done ? 0 : i.pct, hp: i.hid && !i.done, k: i.done ? 'ok' : 'warn', note: i.note, mas: 'goal' };
     }) });
     secs.push({ rows: [{ type: 'button', id: 'gadd', title: 'Add a goal', glass: true }] });
   }
@@ -1151,15 +1154,15 @@ function goalPageModel(colors) {
   const th = curLang() === 'th', i = goalInfo(g);
   const secs = [];
   if (i.done) secs.push({ rows: [{ type: 'empty', text: 'You made it!', mascot: 'tears' }] });
-  secs.push({ header: { title: 'Progress' }, rows: [{ type: 'bar', title: i.done ? 'Goal reached' : Math.round(i.pct * 100) + '%', value: baht(i.bal) + ' / ' + baht(i.target), w: i.pct, k: i.done ? 'ok' : 'warn', note: '', mas: 'goal' }] });
+  secs.push({ header: { title: 'Progress' }, rows: [{ type: 'bar', title: i.done ? 'Goal reached' : i.hid ? '**%' : Math.round(i.pct * 100) + '%', value: (i.hid ? HB : baht(i.bal)) + ' / ' + baht(i.target), w: i.hid && !i.done ? 0 : i.pct, hp: i.hid && !i.done, k: i.done ? 'ok' : 'warn', note: '', mas: 'goal' }] });
   const rows = [
-    { type: 'row', title: 'Saved so far', value: baht(i.bal), vk: 'muted', light: true },
+    { type: 'row', title: 'Saved so far', value: i.hid ? HB : baht(i.bal), vk: 'muted', light: true },
     { type: 'row', title: 'Target', value: baht(i.target), vk: 'muted', light: true },
-    { type: 'row', title: 'Left to go', value: baht(i.left), vk: 'muted', light: true },
+    { type: 'row', title: 'Left to go', value: i.hid ? HB : baht(i.left), vk: 'muted', light: true },
     { type: 'row', title: 'Target date', value: g.date ? F_FULL.format(parseYmd(g.date)) : 'Not set', vk: 'muted', light: true },
     { type: 'row', title: 'Account', value: g.acct === CASH_KEY ? 'Cash' : g.acct, vk: 'muted', light: true }
   ];
-  if (g.date && !i.done) rows.push({ type: 'row', title: 'Needed per month', value: i.past ? 'Past target date' : baht(i.per), vk: i.past ? 'neg' : 'muted', light: true });
+  if (g.date && !i.done) rows.push({ type: 'row', title: 'Needed per month', value: i.past ? 'Past target date' : i.hid ? HB : baht(i.per), vk: i.past ? 'neg' : 'muted', light: true });
   secs.push({ header: { title: 'Details' }, rows });
   if (g.photo) secs.push({ rows: [{ type: 'photo', photo: g.photo }] });
   return { page: 'goal', colors, sections: secs };
@@ -4562,8 +4565,8 @@ function yearRecapData(y) {
   const gs = goalsList().map(g => Object.assign({ name: g.name || 'Goal' }, goalInfo(g))).filter(g => g.target > 0);
   if (gs.length) {
     const done = gs.filter(g => g.done).length;
-    pages.push({ color: 'pink', mood: done ? 'sparkle' : 'smile', small: S('Savings goals', 'เป้าหมายออม'), title: done ? S('Goals reached', 'ทำสำเร็จแล้ว') : Math.max(...gs.map(g => g.pct)) >= 0.25 ? S('On the way', 'กำลังไปได้สวย') : S('Every baht counts', 'ค่อยๆ เก็บไปนะ'), big: done ? done + ' / ' + gs.length : Math.round(Math.max(...gs.map(g => g.pct)) * 100) + '%',
-      lines: gs.slice().sort((a, b) => b.pct - a.pct).slice(0, 3).map(g => (g.done ? '✓ ' : '') + g.name + ' · ' + Math.round(g.pct * 100) + '%') });
+    pages.push({ color: 'pink', mood: done ? 'sparkle' : 'smile', small: S('Savings goals', 'เป้าหมายออม'), title: done ? S('Goals reached', 'ทำสำเร็จแล้ว') : Math.max(...gs.map(g => g.hid ? 0 : g.pct)) >= 0.25 ? S('On the way', 'กำลังไปได้สวย') : S('Every baht counts', 'ค่อยๆ เก็บไปนะ'), big: done ? done + ' / ' + gs.length : Math.round(Math.max(...gs.map(g => g.hid ? 0 : g.pct)) * 100) + '%',
+      lines: gs.slice().sort((a, b) => b.pct - a.pct).slice(0, 3).map(g => (g.done ? '✓ ' : '') + g.name + ' · ' + (g.hid && !g.done ? '**%' : Math.round(g.pct * 100) + '%')) });
   }
   const lines = [S('Wrote down ', 'จดไป ') + all.length.toLocaleString() + S(' entries', ' รายการ')];
   if (cats.length) lines.push(S('Top: ', 'จ่ายมากสุด: ') + T(cats[0]));

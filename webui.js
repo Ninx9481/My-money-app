@@ -2137,7 +2137,7 @@
       const r = rows[0], w = Math.min(1, Math.max(0, r.w || 0)), C = 2 * Math.PI * 80;
       const mood = r.k === 'ok' ? 'love' : w < 0.1 ? 'sleepy' : w >= 0.5 ? 'wave' : 'smile';
       return h('section', { class: 'w-sec w-gbig' }, h('div', { class: 'ring', html: '<svg viewBox="0 0 200 200" width="200" height="200"><circle cx="100" cy="100" r="80" fill="none" stroke="var(--chip)" stroke-width="22"/><circle cx="100" cy="100" r="80" fill="none" stroke="var(--lem)" stroke-width="22" stroke-linecap="round" stroke-dasharray="' + (C * w).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 100 100)"/></svg>' },
-        h('div', { class: 'in' }, lemon(mood, 54, r.k === 'ok' ? { celebrate: true } : null), h('b', { text: Math.round(w * 100) + '%' }))),
+        h('div', { class: 'in' }, lemon(mood, 54, r.k === 'ok' ? { celebrate: true } : null), h('b', { text: r.hp ? '**%' : Math.round(w * 100) + '%' }))),
         h('div', { class: 'gv', text: r.value || '' }), r.note ? h('div', { class: 'gn', text: r.note }) : null);
     }
     return null;
@@ -2431,7 +2431,7 @@
         if (bm) tapBar.class += ' has-lm';
         if (r.mas === 'goal') {
           const w = Math.min(1, Math.max(0, r.w || 0)), C = 2 * Math.PI * 27;
-          const ring = h('span', { class: 'w-ring', html: '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--chip)" stroke-width="8"/><circle cx="32" cy="32" r="27" fill="none" stroke="var(--lem)" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * w).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/></svg>' }, h('b', { text: Math.round(w * 100) + '%' }));
+          const ring = h('span', { class: 'w-ring', html: '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--chip)" stroke-width="8"/><circle cx="32" cy="32" r="27" fill="none" stroke="var(--lem)" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * w).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/></svg>' }, h('b', { text: (r.hp ? '**%' : Math.round(w * 100) + '%') }));
           const g = h('div', { class: 'w-goal' + (r.tap ? ' tap' : '') }, ring, h('div', { class: 'gm' }, h('div', { class: 'gt', text: r.title || '' }), h('div', { class: 'gv', text: r.value || '' }), r.note ? h('div', { class: 'gn k-' + k, text: r.note }) : null), bm ? h('span', { class: 'gl' }, lemon(bm, 40, k === 'ok' ? { celebrate: true } : null)) : null);
           if (r.tap) { g.setAttribute('role', 'button'); g.tabIndex = 0; g.addEventListener('click', () => send('screen', 'row', id)); }
           return g;
